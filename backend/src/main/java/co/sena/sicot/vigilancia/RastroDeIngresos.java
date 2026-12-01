@@ -70,6 +70,9 @@ public class RastroDeIngresos {
 
     private final ConcurrentHashMap<String, Instant> ultimaEscritura = new ConcurrentHashMap<>();
 
+    /** Ver la nota de {@code MuestreadorDeRendimiento.habilitada}. */
+    private final boolean habilitada;
+
     private final IngresoRepository repositorio;
     private final TransactionTemplate enSuPropiaTransaccion;
     private final Duration vidaDelToken;
@@ -78,7 +81,9 @@ public class RastroDeIngresos {
     public RastroDeIngresos(IngresoRepository repositorio,
                             PlatformTransactionManager transacciones,
                             @Value("${sicot.security.jwt-expiration-ms}") long vidaDelTokenMs,
-                            @Value("${sicot.vigilancia.retencion-dias:90}") int retencionDias) {
+                            @Value("${sicot.vigilancia.retencion-dias:90}") int retencionDias,
+                            @Value("${sicot.vigilancia.habilitada:true}") boolean habilitada) {
+        this.habilitada = habilitada;
         this.repositorio = repositorio;
         this.enSuPropiaTransaccion = new TransactionTemplate(transacciones);
         this.enSuPropiaTransaccion.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -168,6 +173,12 @@ public class RastroDeIngresos {
      * actividad, que es lo que ocurrió de verdad.
      */
     @Scheduled(fixedDelay = 30, initialDelay = 5, timeUnit = TimeUnit.MINUTES)
+    void cerrarAbandonadasPorHorario() {
+        if (habilitada) {
+            cerrarAbandonadas();
+        }
+    }
+
     public void cerrarAbandonadas() {
         try {
             Instant limite = Instant.now().minus(vidaDelToken);

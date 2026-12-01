@@ -89,6 +89,9 @@ public class VigilanciaDeSeguridad implements AvisoDeSeguridad {
     /** Cuándo se avisó por última vez de cada tipo grave. */
     private final ConcurrentHashMap<TipoEventoDeSeguridad, Instant> ultimoAviso = new ConcurrentHashMap<>();
 
+    /** Ver la nota de {@code MuestreadorDeRendimiento.habilitada}. */
+    private final boolean habilitada;
+
     private final EventoDeSeguridadRepository repositorio;
     private final UsuarioRepository usuarioRepository;
     private final InformeParaElTecnico informe;
@@ -99,7 +102,9 @@ public class VigilanciaDeSeguridad implements AvisoDeSeguridad {
                                  UsuarioRepository usuarioRepository,
                                  InformeParaElTecnico informe,
                                  PlatformTransactionManager transacciones,
-                                 @Value("${sicot.vigilancia.retencion-dias:90}") int retencionDias) {
+                                 @Value("${sicot.vigilancia.retencion-dias:90}") int retencionDias,
+                                 @Value("${sicot.vigilancia.habilitada:true}") boolean habilitada) {
+        this.habilitada = habilitada;
         this.repositorio = repositorio;
         this.usuarioRepository = usuarioRepository;
         this.informe = informe;
@@ -179,6 +184,12 @@ public class VigilanciaDeSeguridad implements AvisoDeSeguridad {
      * informe que miente.
      */
     @Scheduled(fixedDelay = 5, initialDelay = 5, timeUnit = TimeUnit.MINUTES)
+    void volcarPorHorario() {
+        if (habilitada) {
+            volcarAgrupados();
+        }
+    }
+
     public void volcarAgrupados() {
         if (agrupados.isEmpty()) return;
         List<Clave> claves = new ArrayList<>(agrupados.keySet());

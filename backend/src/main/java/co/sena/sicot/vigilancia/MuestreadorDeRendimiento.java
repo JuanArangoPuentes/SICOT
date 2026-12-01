@@ -57,6 +57,20 @@ public class MuestreadorDeRendimiento {
     private final TransactionTemplate enSuPropiaTransaccion;
     private final Duration retencion;
 
+    /**
+     * Si el muestreo automático corre. Falso en las pruebas, por el mismo
+     * motivo que {@code sicot.automatizacion.habilitado}: esta tarea ESCRIBE EN
+     * LA BASE cada pocos minutos, y la clase base de las pruebas vacía todas las
+     * tablas antes de cada una. Un proceso de fondo insertando filas mientras el
+     * arnés trunca tablas es contención de bloqueos y fallos intermitentes que
+     * no se parecen a su causa.
+     *
+     * <p>El interruptor está en el DISPARO, no dentro del método: las pruebas
+     * llaman a {@link #muestrear()} directamente, y si el método se guardara a sí
+     * mismo se volverían no-ops que pasan sin comprobar nada.
+     */
+    private final boolean habilitada;
+
     /** Lo de la muestra anterior, para poder restar. */
     private long peticionesAntes = -1;
     private double milisegundosAntes = -1;
@@ -64,7 +78,9 @@ public class MuestreadorDeRendimiento {
     public MuestreadorDeRendimiento(MuestraDeRendimientoRepository repositorio,
                                     MeterRegistry registro,
                                     PlatformTransactionManager transacciones,
-                                    @Value("${sicot.vigilancia.retencion-dias:90}") int retencionDias) {
+                                    @Value("${sicot.vigilancia.retencion-dias:90}") int retencionDias,
+                                    @Value("${sicot.vigilancia.habilitada:true}") boolean habilitada) {
+        this.habilitada = habilitada;
         this.repositorio = repositorio;
         this.registro = registro;
         this.enSuPropiaTransaccion = new TransactionTemplate(transacciones);
@@ -73,6 +89,12 @@ public class MuestreadorDeRendimiento {
     }
 
     @Scheduled(fixedDelay = 5, initialDelay = 1, timeUnit = TimeUnit.MINUTES)
+    void muestrearPorHorario() {
+        if (habilitada) {
+            muestrear();
+        }
+    }
+
     public void muestrear() {
         try {
             Collection<Timer> medidores = registro.find(PETICIONES).timers();
