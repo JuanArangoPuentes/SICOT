@@ -1,7 +1,7 @@
 [package]
 name = "sicot"
 version = "1.0.0"
-description = "SICOT — Supervision de contratos del Centro Tecnologico del Mobiliario (SENA)"
+description = "SICOT — Sistema Inteligente para la Gestión y Acompañamiento de Contratos (SENA, Centro Tecnológico del Mobiliario)"
 authors = ["Juan Santiago Arango Puentes"]
 license = "MIT"
 repository = "https://github.com/JuanArangoPuentes/SICOT"
