@@ -35,13 +35,22 @@ preparar() {
     # tapar ni borrar.
     printf 'PGDMP volcado completo' > "$TRABAJO/destino/sicot-20260101-020000.dump"
 
+    # `docker exec … pg_restore` es la verificación (por entrada estándar, con
+    # el pg_restore del mismo contenedor) y termina según $2; cualquier otro
+    # `docker exec` es el volcado y termina según $1.
     cat > "$TRABAJO/bin/docker" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
     ps)   echo sicot-db ;;
-    # Escribe parte del volcado antes de terminar, como un pg_dump al que se le
-    # llena el disco o se le reinicia la base a mitad.
-    exec) printf 'PGDMP volcado a medias'; [ "$1" = bien ] ;;
+    exec)
+        if [[ " \$* " == *" pg_restore "* ]]; then
+            cat > /dev/null
+            [ "$2" = bien ]
+            exit
+        fi
+        # Escribe parte del volcado antes de terminar, como un pg_dump al que
+        # se le llena el disco o se le reinicia la base a mitad.
+        printf 'PGDMP volcado a medias'; [ "$1" = bien ] ;;
     *)    exit 1 ;;
 esac
 EOF
@@ -114,6 +123,24 @@ if [[ "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* && -n "$quedo" ]]; then
     else
         falla "el volcado quedó con permisos $permisos: cualquier cuenta del servidor puede leer la base entera"
     fi
+fi
+
+
+echo "hay un pg_restore local más viejo que la base"
+# El postgresql-client de Ubuntu 24.04 es el 16 y no lee volcados de
+# PostgreSQL 18. Con la base en Docker, la verificación tiene que usar el
+# pg_restore del contenedor y no ese: si no, cada respaldo se descarta.
+preparar bien bien
+cat > "$TRABAJO/bin/pg_restore" <<'EOF'
+#!/usr/bin/env bash
+echo "pg_restore: error: unsupported version (1.16) in file header" >&2
+exit 1
+EOF
+chmod +x "$TRABAJO/bin/pg_restore"
+if ejecutar; then
+    ok "verifica con el pg_restore del contenedor y termina con éxito"
+else
+    falla "usó el pg_restore local y descartó un volcado bueno: $(cat "$TRABAJO/salida")"
 fi
 
 

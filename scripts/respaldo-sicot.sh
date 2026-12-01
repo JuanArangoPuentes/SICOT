@@ -219,7 +219,15 @@ log "Verificando la integridad del volcado…"
 #
 # Sin pg_restore local se usa el contenedor, pero por ENTRADA ESTÁNDAR en vez de
 # por volumen — `-i` sin `-t`, que no traduce el binario.
-if command -v pg_restore >/dev/null 2>&1; then
+#
+# En modo docker se usa SIEMPRE el del contenedor, aunque haya uno local (desde
+# el 30-11-2026). El formato del volcado es el del pg_dump del contenedor
+# (PostgreSQL 18), y un pg_restore más viejo no lo lee: el postgresql-client de
+# Ubuntu 24.04 es el 16, y responde «unsupported version in file header». Bastaba
+# con instalar el cliente en el servidor para diagnosticar otra cosa y todos los
+# respaldos pasaban a descartarse como ilegibles, y con ellos la actualización
+# automática, que no despliega sin respaldo previo.
+if [[ "$MODO" == "nativo" ]] && command -v pg_restore >/dev/null 2>&1; then
     verificar() { pg_restore -f - "$PARCIAL"; }
 elif [[ "$MODO" == "docker" ]]; then
     # Con el pg_restore del MISMO contenedor de la base, no con una imagen

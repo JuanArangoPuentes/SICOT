@@ -54,6 +54,28 @@
 
 version: 2
 updates:
+  # Rust de la aplicación de escritorio y del APK (Tauri). Son justo los
+  # artefactos que corren en los equipos de los supervisores, y hasta el
+  # 30-11-2026 no había ecosistema para ellos: Trivy avisaba de una CVE en
+  # Cargo.lock, pero ninguna actualización llegaba como PR.
+  - package-ecosystem: cargo
+    directory: /frontend/src-tauri
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    # Enfriamiento — ver la nota de arriba.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    open-pull-requests-limit: 3
+    labels: [dependencias, frontend]
+    commit-message:
+      prefix: "chore(tauri)"
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
   - package-ecosystem: maven
     directory: /backend
     target-branch: develop

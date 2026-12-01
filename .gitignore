@@ -41,3 +41,4 @@ respaldos/
 *.parcial
 .ultimo-despliegue
 .ultimo-fallo
+.ultimo-aviso-respaldo
