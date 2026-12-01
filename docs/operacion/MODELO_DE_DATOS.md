@@ -227,6 +227,92 @@ está acotado por lo que el centro alcanza a tramitar. De ahí dos decisiones:
 modifican ni se borran. `alertas.contrato_id` puede ser nulo (alerta del sistema,
 no de un contrato concreto).
 
+### `sesiones_cerradas`
+
+Los tokens cuya sesión se cerró, añadida en `V25`. Es lo que hace que «cerrar
+sesión» cierre la sesión **en el servidor**: hasta el 20-11-2026 era una
+operación solo del cliente —se borraba el token del equipo y seguía siendo
+válido ocho horas más— y no existía ningún endpoint de cierre.
+
+Es una lista de **negación**, no de sesiones válidas, y eso es la decisión de
+diseño: la autenticación sigue sin estado (el JWT se valida por su firma) y lo
+único que se guarda son las excepciones, que son pocas y se borran solas.
+
+- La clave primaria es el `jti` del token (RFC 7519), no un id propio: la
+  comprobación que corre en **cada petición autenticada** es exactamente
+  «¿existe esta clave?», y así es una búsqueda por índice único que además no
+  se puede duplicar. Cerrar sesión dos veces con el mismo token es idempotente
+  por construcción.
+- `expira_en` es la expiración del propio token. Pasada esa fecha la fila ya no
+  protege de nada y `SesionesCerradas.limpiarCaducadas` la borra a diario. Sin
+  esa columna habría que conservarlas para siempre o adivinar cuándo sobran.
+- `usuario_id` no hace falta para la comprobación y se guarda igual: sin él, una
+  revisión de seguridad no puede responder «¿de quién era la sesión que se cerró
+  a las 15:40?».
+
+Un token emitido **antes** de `V25` no lleva `jti`, así que no se puede anotar
+aquí: para esos, cerrar sesión recurre a `usuarios.version_credenciales` y
+cierra la cuenta entera. Es más de lo pedido pero nunca menos, y el caso
+desaparece solo en ocho horas.
+
+### `ingresos`, `eventos_de_seguridad` y `muestras_de_rendimiento`
+
+Las tres se añaden en `V27` y existen por el mismo motivo: **el informe semanal
+del estado del servidor no se podía escribir sin inventárselo.** Se pidió que
+dijera desde qué dispositivos se entró, cuánto tiempo y si el servidor estuvo
+lento, y ninguno de esos tres datos se guardaba en ninguna parte.
+
+Lo que había antes y por qué no alcanzaba:
+
+| Pregunta | Qué existía | Por qué no servía |
+| --- | --- | --- |
+| ¿Desde qué dispositivo se entró? | Nada | `registros` guarda **qué** se hizo, no desde dónde |
+| ¿Cuánto tiempo? | Nada | — |
+| ¿Cuántos intentos de acceso fallidos? | `LoginAttemptService`, **en memoria** | Un reinicio del contenedor los borraba |
+| ¿Estuvo lento el martes? | Micrometer, **en el presente** | Nadie guardaba las medidas |
+
+**`ingresos`** — una fila por sesión: quién, desde qué IP, con qué cliente,
+cuándo empezó, hasta cuándo hubo actividad y por qué terminó.
+
+- `ultima_actividad` es la columna que hace honesto el «cuánto tiempo». La
+  duración **no** se calcula con `fin`: cerrar el portátil no cierra la sesión,
+  así que el token caduca ocho horas después y usar esa fecha diría que una
+  visita de diez minutos duró una jornada. La refresca el filtro JWT con las
+  peticiones que de verdad llegan, como mucho una vez cada cinco minutos, y de
+  ahí sale la precisión que el informe declara.
+- `cliente` y `dispositivo` vienen de cabeceras que **declara el cliente**. El
+  servidor no lo puede deducir: la instalación de escritorio usa el motor web
+  del sistema y su `User-Agent` es idéntico al de un navegador. El informe lo
+  presenta como declaración, no como prueba.
+
+**`eventos_de_seguridad`** — lo que no debería haber pasado, de forma que
+sobreviva al reinicio. La columna `veces` no es una optimización: dos de los
+tipos (token no válido y petición mal formada) los puede provocar cualquiera
+**sin autenticarse**, así que se cuentan agrupados en memoria y se vuelcan cada
+pocos minutos como una fila con su total. Con una fila por hecho, llenar el
+disco del servidor costaría minutos y la tabla que detecta ataques sería el
+ataque. El conteo sigue siendo exacto porque el informe **suma `veces`**, no
+filas.
+
+`tipo` y `gravedad` llevan las dos restricción `CHECK`, igual que el resto de
+los enums guardados como texto: lo exige
+`RestriccionesDeEnumEnMigracionesTest`. Así que **añadir un tipo de detección
+nuevo son dos cosas**, el valor en el enum de Java y una migración que recree la
+restricción, exactamente como hizo `V26` con `registros.origen`.
+
+**`muestras_de_rendimiento`** — una foto cada cinco minutos. Los contadores son
+**del intervalo**, no acumulados; cuando la resta no se puede hacer (al
+arrancar, o tras un reinicio, cuando los contadores de Micrometer vuelven a
+cero) la fila queda marcada `comparable = FALSE` con los contadores nulos. Un
+hueco honesto en la serie es mejor que un número falso, y contar esas filas da
+gratis **el número de reinicios de la semana**.
+
+**Las tres son datos personales y las tres se purgan solas.** Guardan IP,
+dispositivo y los correos con los que se intentó entrar (Ley 1581 de 2012). El
+plazo es una sola variable, `sicot.vigilancia.retencion-dias`, con 90 días por
+omisión, y cada componente borra lo suyo a diario. Ninguna de las tres es camino
+crítico: si escribir falla, la petición de la persona **no** falla por eso.
+
 ### `tareas_automatizadas`
 
 La cola del motor de automatizaciones (ADR-008), añadida en `V15`. Es la
@@ -335,6 +421,9 @@ comportamiento correcto.
 | `V22__acuerdo_de_entregas_y_contactos.sql` | Fechas de entrega acordadas, contactos de SST y ambiental, teléfono del contratista |
 | `V23__entregas_acordadas_tambien_al_reabrir.sql` | La exigencia del 2.4 también para los cerrados antes de la `V22` |
 | `V24__hora_declarada_sin_conexion.sql` | `registros.hecho_sin_conexion_en`: la hora que declara el equipo para lo hecho sin red (ADR-015) |
+| `V25__cierre_de_sesion_real.sql` | Tabla `sesiones_cerradas`: cerrar sesión invalida el token en el servidor y no solo en el cliente |
+| `V26__quien_actuo_fue_un_agente.sql` | `registros.origen = AGENTE` y `registros.agente`: una acción del servidor MCP deja de ser indistinguible de una de la persona |
+| `V27__rastro_de_accesos_seguridad_y_rendimiento.sql` | Tablas `ingresos`, `eventos_de_seguridad` y `muestras_de_rendimiento`: lo que hacía falta para que el informe semanal del servidor no tuviera que inventar nada |
 
 El salto de `V1` a `V9` es intencional: las `V1`–`V8` originales se consolidaron
 en la `V1` actual y la `V9` se conservó porque ya estaba aplicada en bases

@@ -23,6 +23,23 @@ export function enAndroid(): boolean {
 }
 
 /**
+ * Qué es este cliente, para decírselo al servidor al abrir sesión.
+ *
+ * El servidor NO lo puede averiguar solo: la instalación de escritorio usa el
+ * motor web del sistema (WebView2 en Windows), así que su `User-Agent` es
+ * indistinguible del de un navegador. Sin esta declaración, el informe semanal
+ * del servidor diría «navegador» de todo el mundo y la aplicación de escritorio
+ * no aparecería nunca, aunque sea con la que trabaja el supervisor.
+ *
+ * Aquí no se adivina nada: `enAplicacionEmpaquetada()` comprueba si existe el
+ * puente de Tauri, que solo existe dentro de la aplicación empaquetada.
+ */
+export function clienteQueSeConecta(): 'escritorio' | 'android' | 'navegador' {
+  if (!enAplicacionEmpaquetada()) return 'navegador'
+  return enAndroid() ? 'android' : 'escritorio'
+}
+
+/**
  * ¿El APK instalado es el de pruebas, que acepta `http://`?
  *
  * Lo responde el puente nativo `SicotCompilacion` (Compilacion.kt). Cualquier

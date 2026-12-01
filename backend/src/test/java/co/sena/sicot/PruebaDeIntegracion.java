@@ -76,6 +76,12 @@ public abstract class PruebaDeIntegracion {
     @Autowired
     private LimitadorDeUsoIa limitadorDeUsoIa;
 
+    @Autowired
+    private co.sena.sicot.vigilancia.RastroDeIngresos rastroDeIngresos;
+
+    @Autowired
+    private co.sena.sicot.vigilancia.VigilanciaDeSeguridad vigilanciaDeSeguridad;
+
     @BeforeEach
     void devolverElSistemaASuEstadoDeArranque() throws Exception {
         vaciarTodasLasTablas();
@@ -85,6 +91,11 @@ public abstract class PruebaDeIntegracion {
         // alcanza. Son las dos fuentes de contagio entre clases que quedaban.
         loginAttemptService.reiniciar();
         limitadorDeUsoIa.reiniciar();
+        // Mismo motivo: estos dos cuentan en memoria (el refresco de actividad
+        // de cada sesión y los hechos de seguridad agrupados antes de
+        // escribirlos), así que vaciar las tablas no los alcanza.
+        rastroDeIngresos.reiniciar();
+        vigilanciaDeSeguridad.reiniciar();
 
         // Una prueba que autentica a mano y no limpia dejaría al siguiente test
         // corriendo con la identidad de otro.

@@ -1,6 +1,8 @@
 package co.sena.sicot.security;
 
+import co.sena.sicot.entity.enums.TipoEventoDeSeguridad;
 import co.sena.sicot.exception.DemasiadasSolicitudesException;
+import co.sena.sicot.vigilancia.AvisoDeSeguridad;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -70,6 +72,39 @@ public class LoginAttemptService {
     private final ConcurrentHashMap<String, Estado> intentos = new ConcurrentHashMap<>();
 
     /**
+     * Por dónde se avisa de un bloqueo, que es la señal más clara de fuerza
+     * bruta que produce el sistema. Hasta ahora solo iba al log, y el log de
+     * Docker se pierde al recrear el contenedor: no se podía responder «¿hubo
+     * ataques esta semana?».
+     *
+     * <p>Interfaz y no el componente concreto, por lo mismo que
+     * {@code AvisoDeSalud}: esta clase es en memoria y se prueba sin levantar
+     * Spring. Con {@link AvisoDeSeguridad#NINGUNO} sigue bloqueando igual.
+     */
+    private final AvisoDeSeguridad seguridad;
+
+    /**
+     * Para las pruebas unitarias, que no tienen dónde anotar nada.
+     *
+     * <p>Lo que sigue NO es un detalle de estilo: va anotado con
+     * {@code @Autowired} el constructor de ABAJO porque, con dos constructores y
+     * ninguno anotado, <b>Spring elige el que no tiene argumentos</b>. Eso dejó
+     * el avisador en {@link AvisoDeSeguridad#NINGUNO} en producción y los
+     * bloqueos por fuerza bruta no se anotaban en ninguna parte, con todo
+     * compilando y el log diciendo lo de siempre. Lo cazó
+     * {@code AccesosPorLaApiIntegrationTest}, que comprueba el camino entero por
+     * la API en vez de la clase aislada.
+     */
+    public LoginAttemptService() {
+        this(AvisoDeSeguridad.NINGUNO);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public LoginAttemptService(AvisoDeSeguridad seguridad) {
+        this.seguridad = seguridad == null ? AvisoDeSeguridad.NINGUNO : seguridad;
+    }
+
+    /**
      * Cuenta un intento de inicio de sesión <b>antes</b> de comprobar la
      * contraseña, o lo rechaza con 429 si ya se llegó al tope.
      *
@@ -94,8 +129,16 @@ public class LoginAttemptService {
      */
     public void reservarIntento(String email, String origen) {
         String claveCorreo = clavePorCorreo(email);
-        reservar(claveCorreo, MAX_INTENTOS_POR_CORREO,
-                "Demasiados intentos fallidos con este correo. Intente de nuevo en unos minutos.");
+        try {
+            reservar(claveCorreo, MAX_INTENTOS_POR_CORREO,
+                    "Demasiados intentos fallidos con este correo. Intente de nuevo en unos minutos.");
+        } catch (DemasiadasSolicitudesException e) {
+            seguridad.anotar(TipoEventoDeSeguridad.BLOQUEO_POR_INTENTOS, origen, email,
+                    "Se alcanzó el tope de " + MAX_INTENTOS_POR_CORREO
+                            + " intentos fallidos sobre esta cuenta; queda bloqueada "
+                            + DURACION_BLOQUEO.toMinutes() + " minutos.");
+            throw e;
+        }
         if (origen != null && !origen.isBlank()) {
             try {
                 reservar(clavePorOrigen(origen), MAX_INTENTOS_POR_ORIGEN,
@@ -104,6 +147,10 @@ public class LoginAttemptService {
                 // El intento no llega a hacerse, así que tampoco puede quedar
                 // contado contra el correo.
                 devolver(claveCorreo, MAX_INTENTOS_POR_CORREO);
+                seguridad.anotar(TipoEventoDeSeguridad.BLOQUEO_POR_INTENTOS, origen, email,
+                        "Se alcanzó el tope de " + MAX_INTENTOS_POR_ORIGEN
+                                + " intentos fallidos desde esta dirección, sobre una o varias cuentas. "
+                                + "Es el patrón del rociado de contraseñas.");
                 throw e;
             }
         }

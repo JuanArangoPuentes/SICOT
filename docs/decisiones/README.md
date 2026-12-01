@@ -65,3 +65,5 @@ parte del valor.
 | [015](./ADR-015-trabajo-sin-conexion-del-supervisor.md) | Trabajo sin conexión del supervisor (sustituye la decisión de la 001) | Aceptada (puntos 1, 3, 4 y 5 ejecutados el 30-10-2026) |
 | [016](./ADR-016-propagacion-entre-equipos.md) | Que dos equipos se vean casi al instante | Aceptada (ejecutada el 03-11-2026) |
 | [017](./ADR-017-actualizacion-automatica.md) | Que el servidor y la aplicación se actualicen solos | Aceptada (ejecutada el 10-11-2026) |
+| [018](./ADR-018-imagen-del-frontend.md) | Cómo se construye la imagen que sirve la aplicación web | Aceptada (ejecutada el 01-12-2026) |
+| [019](./ADR-019-que-vigila-sicot-de-si-mismo.md) | Qué vigila SICOT de sí mismo, y qué queda fuera | Aceptada (ejecutada el 01-12-2026) |
