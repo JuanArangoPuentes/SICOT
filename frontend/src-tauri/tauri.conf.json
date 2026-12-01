@@ -41,6 +41,9 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": ["Spanish"]
+      },
+      "wix": {
+        "language": "es-ES"
       }
     }
   },
