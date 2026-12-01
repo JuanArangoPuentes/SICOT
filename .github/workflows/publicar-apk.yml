@@ -106,9 +106,18 @@ jobs:
 
       - name: Compilar el APK firmado
         working-directory: frontend
+        # VITE_API_URL es la dirección del servidor que la instalación usa
+        # mientras nadie escriba otra en Configuración → Servidor (la guardada
+        # en el equipo siempre manda, así que el mismo artefacto sirve para
+        # otro Centro). Hasta la 1.0.0 se compilaba sin ella y el defecto era
+        # http://localhost:8080: en un teléfono, el propio teléfono, y además
+        # http en claro, que el APK de publicación no permite. Cada instalación
+        # nueva fallaba al primer intento hasta que alguien escribía la
+        # dirección a mano. Desde el 05-11-2026 el servidor oficial existe.
         env:
           SICOT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SICOT_ANDROID_KEYSTORE_PASSWORD }}
           SICOT_ANDROID_KEY_ALIAS: ${{ secrets.SICOT_ANDROID_KEY_ALIAS }}
+          VITE_API_URL: https://sicot.medialab-sena.com
         run: npm run tauri android build -- --apk --target aarch64
 
       - name: Comprobar que lo firmó la llave del proyecto
