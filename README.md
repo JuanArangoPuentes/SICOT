@@ -6,23 +6,59 @@ de contratos: etapas del flujo GCCON-P-010, documentos, alertas, registros de au
 inventa datos ni reglas de negocio — lo que se ve viene de la API real o de un estado vacío
 honesto.
 
+> **Versión 1.0.0 — en producción desde el 1 de diciembre de 2026** en
+> <https://sicot.medialab-sena.com>.
+> [Historial de versiones](./CHANGELOG.md) · [Notas de la 1.0.0](./docs/versiones/v1.0.0.md) ·
+> [Autoría](./AUTORIA.md) · [Licencia MIT](./LICENSE)
+
+## Quién lo usa
+
+| Rol | Qué hace en SICOT |
+| --- | --- |
+| `GESTION` | Crea y carga los contratos (con la ficha extraída del PDF o `.docx` por la IA local), designa al supervisor y le entrega los documentos de asignación |
+| `SUPERVISOR` | Recorre cada contrato por el procedimiento **GCCON-P-010** —6 etapas y 21 sub-pasos—, carga evidencias y fotos, genera y firma los documentos del Centro, atiende las alertas y consulta al Copiloto. Puede trabajar sin red desde el escritorio o el teléfono |
+| `ADMINISTRADOR` | Supervisa el avance de los supervisores, administra las cuentas y asigna las firmas |
+
+Cómo se usa, pantalla por pantalla: [**Manual de usuario**](./docs/producto/MANUAL_DE_USUARIO.md).
+Las siglas del proceso (CDP, RP, ESUCON, GCCON-F-0xx…): [**Glosario**](./docs/producto/GLOSARIO.md).
+
+## Documentación
+
+| Para | Documento |
+| --- | --- |
+| Entender SICOT de cero | [Informe de empalme](./docs/producto/INFORME_DE_EMPALME.md) y [proceso real del supervisor](./docs/producto/PROCESO_REAL_EN_SICOT.md) |
+| Usarlo | [Manual de usuario](./docs/producto/MANUAL_DE_USUARIO.md) y [glosario](./docs/producto/GLOSARIO.md) |
+| Instalarlo en un servidor | [`INSTALACION.md`](./INSTALACION.md) y la [guía de la salida a producción](./docs/operacion/SALIDA_A_PRODUCCION.md) |
+| Operarlo | [Cuando algo falla](./docs/operacion/CUANDO_ALGO_FALLA.md), [actualización automática](./docs/operacion/ACTUALIZACION_AUTOMATICA.md), [respaldo y restauración](./docs/operacion/BACKUP_Y_RESTAURACION.md), [secretos](./docs/operacion/GESTION_DE_SECRETOS.md) |
+| Desarrollar sobre él | [`CONTRIBUTING.md`](./CONTRIBUTING.md), [backend](./backend/README.md), [frontend](./frontend/README.md), [MCP](./mcp/README.md), [modelo de datos](./docs/operacion/MODELO_DE_DATOS.md), [endpoints](./docs/api/INVENTARIO_ENDPOINTS.md) |
+| Saber por qué es así | [Decisiones de arquitectura (18 ADR)](./docs/decisiones/README.md) |
+| Reportar un fallo de seguridad | [`SECURITY.md`](./SECURITY.md) |
+
 ## Arquitectura
 
+En producción:
+
+```mermaid
+flowchart LR
+    subgraph Clientes
+        N[Navegador]
+        E[Escritorio Windows<br/>Tauri · se actualiza solo]
+        A[APK Android<br/>Tauri · trabaja sin red]
+    end
+    N & E & A -->|HTTPS| CF[Túnel de Cloudflare<br/>sicot.medialab-sena.com]
+    subgraph Servidor del Centro · Docker Compose
+        CF --> P[Caddy<br/>proxy]
+        P -->|/| F[nginx<br/>aplicación web]
+        P -->|/api · /actuator/health| B[Backend<br/>Spring Boot 4 · Java 25]
+        B --> DB[(PostgreSQL 18)]
+        B --> O[Ollama<br/>qwen2.5:7b, IA local]
+    end
+    T[sicot-auto-actualizar.timer<br/>cada 10 min mira master] -.->|respalda, reconstruye<br/>y vuelve atrás si falla| B
+    M[Servidor MCP<br/>para asistentes de IA] -->|misma API, como una cuenta real| P
 ```
-┌───────────────────────┐        ┌───────────────────────┐        ┌────────────────┐
-│       frontend         │ ─────▶ │        backend         │ ─────▶ │   PostgreSQL   │
-│  React 19 + Vite + TS  │  HTTP  │  Spring Boot 4 + JWT   │  JDBC  │   BD: sicot    │
-│  :8443                 │ ◀───── │  :8080                 │ ◀───── │                │
-└───────────────────────┘  JSON  └───────────────────────┘        └────────────────┘
-                                            ▲
-                                            │ mismos endpoints REST,
-                                            │ como una cuenta real
-                                  ┌───────────────────────┐
-                                  │          mcp           │
-                                  │  servidor MCP para IA  │
-                                  │  (Claude Desktop/Code) │
-                                  └───────────────────────┘
-```
+
+En desarrollo, `docker compose up` levanta lo mismo sin el proxy ni el túnel: el
+frontend en `:8443`, el backend en `:8080` y PostgreSQL en `127.0.0.1:5433`.
 
 Dentro del backend corre además el **motor de automatizaciones** (ADR-008): un
 módulo que genera las alertas del sistema —vencimientos, atrasos de cronograma,
@@ -119,6 +155,15 @@ En el `.env` del servidor conviene descomentar `COMPOSE_FILE` (ver
 carpeta carga el archivo de producción aunque se olviden los `-f`, y un comando
 escrito deprisa no recrea el backend con la configuración de desarrollo.
 
+El servidor del Centro corre además la capa del túnel de Cloudflare
+(`docker-compose.tunel.yml`, que publica SICOT por HTTPS sin abrir puertos) y se
+actualiza solo: cada diez minutos mira `master` y, si avanzó, respalda,
+reconstruye y vuelve atrás si la versión nueva no queda sana
+([ADR-017](./docs/decisiones/ADR-017-actualizacion-automatica.md)). Por eso
+fusionar a `master` **es** desplegar. La salida a producción de la 1.0.0 está
+escrita paso a paso en
+[`docs/operacion/SALIDA_A_PRODUCCION.md`](./docs/operacion/SALIDA_A_PRODUCCION.md).
+
 Backup/restauración de la base de datos: ver
 [`docs/operacion/BACKUP_Y_RESTAURACION.md`](./docs/operacion/BACKUP_Y_RESTAURACION.md).
 
@@ -126,7 +171,7 @@ Backup/restauración de la base de datos: ver
 
 1. PostgreSQL nativo en `localhost:5432`, base `sicot` (detalle en
    [`backend/README.md`](./backend/README.md)).
-2. Backend: `cd backend && mvn spring-boot:run` → http://localhost:8080
+2. Backend: `cd backend && ./mvnw spring-boot:run` → http://localhost:8080
 3. Frontend: `cd frontend && npm install && npm run dev` → http://localhost:8443
 
 > ⚠️ **Este modo NO es el entorno estándar** — ver la sección de Docker arriba.
@@ -181,6 +226,17 @@ administración en cuanto entre.
 | [`GESTION_DE_SECRETOS.md`](./docs/operacion/GESTION_DE_SECRETOS.md) | Dónde viven las credenciales, cómo rotarlas y qué hacer ante una filtración |
 | [`MODELO_DE_DATOS.md`](./docs/operacion/MODELO_DE_DATOS.md) | Las tablas, sus reglas y el inventario de migraciones |
 | [`LOCAL_DATABASE.md`](./docs/operacion/LOCAL_DATABASE.md) | Base de datos local para desarrollo |
+| [`SALIDA_A_PRODUCCION.md`](./docs/operacion/SALIDA_A_PRODUCCION.md) | La salida a producción de la 1.0.0, paso a paso y con qué comprobar |
+| [`ACTUALIZACION_AUTOMATICA.md`](./docs/operacion/ACTUALIZACION_AUTOMATICA.md) | Cómo se actualizan solos el servidor y la aplicación de escritorio, y cómo publicar una versión |
+| [`CUANDO_ALGO_FALLA.md`](./docs/operacion/CUANDO_ALGO_FALLA.md) | Qué vigila SICOT de sí mismo, qué repara solo y a quién avisa |
+| [`PRUEBA_MANUAL_APK.md`](./docs/operacion/PRUEBA_MANUAL_APK.md) | La prueba manual del APK antes de publicar una versión |
+| [`PROBAR_EN_OTRO_DISPOSITIVO.md`](./docs/operacion/PROBAR_EN_OTRO_DISPOSITIVO.md) | Probar SICOT desde otro equipo o un teléfono en la red local |
+| [`PRUEBA_DEL_SUPERVISOR.md`](./docs/operacion/PRUEBA_DEL_SUPERVISOR.md) | Hoja para acompañar una prueba con un supervisor, con el PC de desarrollo como servidor (`Prender SICOT.bat`, `Apagar SICOT.bat`, `Estado de SICOT.bat`) |
+
+Para ensayar una migración contra una copia de los datos reales antes de
+llevarla a producción está `docker-compose.ensayo.yml`; la regla de migraciones
+compatibles hacia atrás, en
+[`ACTUALIZACION_AUTOMATICA.md`](./docs/operacion/ACTUALIZACION_AUTOMATICA.md).
 
 ## Decisiones de arquitectura
 
@@ -200,6 +256,14 @@ que volver a tomar, probablemente mal, si no estuvieran escritas— viven en
 | [008](./docs/decisiones/ADR-008-motor-de-automatizaciones.md) | Dónde viven las automatizaciones: dentro del backend, ni n8n ni un proceso aparte |
 | [009](./docs/decisiones/ADR-009-terminacion-tls.md) | Dónde termina TLS: un proxy inverso delante del stack |
 | [010](./docs/decisiones/ADR-010-versionado-de-la-api.md) | Versionado de la API: política de compatibilidad en vez de prefijo |
+| [011](./docs/decisiones/ADR-011-arranque-fail-closed-y-compuertas-de-seguridad.md) | Arranque *fail closed* y qué escáner es compuerta en el CI |
+| [012](./docs/decisiones/ADR-012-aplicacion-movil.md) | Qué es «la aplicación móvil» de SICOT |
+| [013](./docs/decisiones/ADR-013-firma-y-distribucion-del-apk.md) | Cómo se firma y se reparte la aplicación de Android |
+| [014](./docs/decisiones/ADR-014-salir-de-spring-boot-3-5.md) | Cuándo y cómo salir de Spring Boot 3.5 (hecho: Spring Boot 4.1.2) |
+| [015](./docs/decisiones/ADR-015-trabajo-sin-conexion-del-supervisor.md) | Trabajo sin conexión del supervisor |
+| [016](./docs/decisiones/ADR-016-propagacion-entre-equipos.md) | Que dos equipos del mismo supervisor se vean casi al instante |
+| [017](./docs/decisiones/ADR-017-actualizacion-automatica.md) | Que el servidor y la aplicación se actualicen solos |
+| [018](./docs/decisiones/ADR-018-lo-que-se-pulsa-es-un-boton.md) | Lo que se pulsa es un `<button>` |
 
 Un ADR **no se edita para cambiar la decisión**: se escribe uno nuevo que lo
 reemplaza. El historial de por qué el sistema tuvo una forma anterior es parte
@@ -214,10 +278,15 @@ persona o agente que contribuya. Su §33 define además qué áreas piden cuidad
 ## Integración continua
 
 [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) corre en cada PR hacia `develop` o
-`master`: pruebas del backend (`mvnw verify`) y chequeo de tipos + build del frontend. Un PR
-con la CI en rojo no se mergea. La suite end-to-end de Playwright queda fuera de esa compuerta
-porque necesita backend, PostgreSQL y las cuentas del perfil `dev`; se corre a mano con
-`npm run test:e2e`.
+`master` nueve trabajos: las pruebas del backend con PostgreSQL 18 real y umbral de cobertura;
+tipos, linter con accesibilidad, formato, pruebas con umbral y build del frontend; el MCP; las
+imágenes Docker escaneadas con Trivy; vulnerabilidades en dependencias; análisis estático
+(Semgrep y Gitleaks sobre todo el historial); la suite de extremo a extremo con Playwright en
+escritorio y en teléfono; la prueba del script de respaldo y un informe OWASP. Un PR con el CI
+en rojo no se fusiona. Qué hace cada trabajo y cuáles son obligatorios:
+[`CONTRIBUTING.md`](./CONTRIBUTING.md#pull-requests).
+
+Al 30-11-2026: **1 164 pruebas del backend y 479 del frontend**, todas en verde.
 
 ## Distribución a los usuarios finales
 
@@ -260,12 +329,12 @@ npm run tauri:dev       # abre la ventana de escritorio contra el frontend en de
 Requiere la cadena de herramientas de Rust (`rustup`) y las *Build Tools* de Visual Studio con el
 componente C++. WebView2 ya viene con Windows 11.
 
-**A qué servidor se conecta.** El instalador **no lleva la dirección del servidor dentro**. Si la
-llevara, el ejecutable que descarga un supervisor apuntaría para siempre a un servidor concreto y
-mover el servidor obligaría a recompilar y republicar el instalador para todo el mundo. En su
-lugar, la dirección se guarda en cada máquina y se cambia desde **Configuración → Servidor**; el
-valor de compilación queda solo como defecto. Así el instalador es un único artefacto válido para
-cualquier despliegue.
+**A qué servidor se conecta.** La dirección se guarda en cada máquina y se cambia desde
+**Configuración → Servidor**; la que viene de fábrica es solo el valor por defecto. Desde la
+1.0.0, el instalador y el APK oficiales vienen con el servidor del Centro
+(`https://sicot.medialab-sena.com`), así que una instalación nueva funciona sin tocar nada; la
+dirección guardada en el equipo siempre manda, de modo que el mismo artefacto sirve para otro
+despliegue. Desde la 0.10.0 la aplicación de escritorio se actualiza sola al abrirse.
 
 **Lo que todavía no tiene.** El instalador no está firmado con un certificado de código, así que
 Windows muestra una advertencia de editor desconocido al instalarlo. Firmarlo exige un certificado
@@ -294,3 +363,10 @@ para iPhone —exige macOS con Xcode y un programa de pago—.
 Cómo compilarlo y qué cadena de herramientas exige está en
 [`frontend/README.md`](./frontend/README.md). El estado medido de la interfaz en un teléfono, con
 el antes y el después, en [la auditoría del 16 de septiembre](./docs/historico/AUDITORIA_MOVIL_2026-09-16.md).
+
+## Autoría
+
+SICOT lo concibió, diseñó y construyó **Juan Santiago Arango Puentes**, con
+**Claude** (Anthropic) como asistente de desarrollo, para el SENA — Centro
+Tecnológico del Mobiliario, Regional Antioquia. El detalle está en
+[`AUTORIA.md`](./AUTORIA.md).
