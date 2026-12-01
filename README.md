@@ -294,14 +294,3 @@ para iPhone —exige macOS con Xcode y un programa de pago—.
 Cómo compilarlo y qué cadena de herramientas exige está en
 [`frontend/README.md`](./frontend/README.md). El estado medido de la interfaz en un teléfono, con
 el antes y el después, en [la auditoría del 16 de septiembre](./docs/historico/AUDITORIA_MOVIL_2026-09-16.md).
-
-## Herramientas de desarrollo asistido (opcional)
-
-El repo no versiona la maquinaria de asistentes de IA — es regenerable, y el
-asistente que se use es una elección de cada máquina. Si quiere los flujos de trabajo de GSD sobre este proyecto:
-
-```bash
-npx @opengsd/gsd-core@latest --local --claude
-```
-
-Instala bajo `.claude/`, que está ignorado por git salvo `launch.json`.
