@@ -6,7 +6,7 @@ Spring Boot 4 · Java 25 · PostgreSQL · JWT · Flyway · Swagger/OpenAPI. Las
 versiones exactas están en [`pom.xml`](./pom.xml), que es donde no pueden
 quedarse viejas.
 
-> ⚠️ **Fase actual:** monolito modular con autenticación JWT, CRUD de usuarios/contratos, flujo de etapas GCCON-P-010, alertas, documentos, auditoría, **Copiloto IA real (Ollama)** — extracción de datos de contrato, chat conversacional con memoria, redacción de documentos formales —, firma electrónica (referencia interna) y entrega de credenciales por correo. Pendiente: integración SECOP II y OCR de documentos escaneados.
+> **Estado en la 1.0.0:** monolito modular con autenticación JWT, CRUD de usuarios/contratos, flujo de etapas GCCON-P-010, alertas, documentos, auditoría, **Copiloto IA real (Ollama)** — extracción de datos de contrato, chat conversacional con memoria, redacción de documentos formales —, firma electrónica (referencia interna), entrega de credenciales por correo y consulta de los datos abiertos del SECOP II para contrastar la ficha del contrato. Quedan para una versión futura la descarga de los documentos del SECOP (las capturas del expediente) y el OCR de documentos escaneados.
 
 ---
 
@@ -24,15 +24,11 @@ El modelo de datos completo —tabla por tabla, con sus invariantes y dónde se
 imponen— está en
 [`docs/operacion/MODELO_DE_DATOS.md`](../docs/operacion/MODELO_DE_DATOS.md).
 
-En una base nueva, Flyway aplica cinco migraciones:
-
-| Archivo | Qué hace |
-|---|---|
-| `V1__create_sicot_schema.sql` | Línea base completa: tablas, constraints e índices |
-| `V9__add_indices_fecha_alertas_registros.sql` | Índices por fecha en `alertas` y `registros` (optimizan consultas por rango de fecha) |
-| `V10__reconcilia_esquema_con_la_linea_base.sql` | Restaura las siete restricciones que la consolidación de `V1` agregó pero que nunca llegaron a ejecutarse en las bases ya existentes. No-op en una base creada desde cero |
-| `V11__indices_compuestos_tablas_de_crecimiento_libre.sql` | `(contrato_id, fecha DESC)` en `alertas` y `registros`, las dos tablas que crecen sin techo |
-| `V12__bloqueo_optimista.sql` | Columna `lock_version` en siete tablas: convierte una actualización perdida silenciosa en un 409 reintentable |
+En una base nueva, Flyway aplica 19 migraciones: `V1` y de `V9` a `V26`, en
+[`src/main/resources/db/migration`](./src/main/resources/db/migration). Qué hace
+cada una y qué tabla toca está en
+[`docs/operacion/MODELO_DE_DATOS.md`](../docs/operacion/MODELO_DE_DATOS.md); este
+archivo no repite la lista para que no se quede atrás.
 
 La numeración salta de `V1` a `V9` a propósito: las migraciones `V1`–`V8`
 originales se consolidaron en la nueva `V1`, y `V9` se conservó porque ya se
@@ -93,20 +89,21 @@ Copie `.env.example` a un `.env` (o exporte las variables) — los valores por d
 ### Elegir el modelo de Ollama
 
 SICOT nunca llama a un servicio de IA pago — todo corre en un Ollama local, en la misma
-máquina que este backend. Qué modelo usar depende del hardware de esa máquina:
+máquina que este backend, es decir, en el servidor. Las aplicaciones de escritorio y de
+teléfono no llevan modelo: le preguntan al servidor.
 
-| Máquina | Modelo recomendado | Por qué |
-|---|---|---|
-| Servidor sin GPU (uso remoto de Gestión/Administrador — extracción ocasional de datos) | `qwen2.5:7b` (por defecto) | Chico, corre aceptable en CPU; la extracción es una acción esporádica, no interactiva |
-| Máquina del Supervisor con GPU potente (chat interactivo del Copiloto) | `qwen2.5:32b` | Modelos de ~30-40B siguen instrucciones de forma mucho más confiable que los de 7B — necesario para el chat conversacional, no solo para extraer datos |
+El modelo es **`qwen2.5:7b`**, y el porqué —y las mediciones contra las alternativas— está en
+[ADR-006](../docs/decisiones/ADR-006-modelo-de-ia.md). Corre en CPU; las preguntas del proceso
+que el Copiloto contesta sin pasar por el modelo no dependen de él.
 
-Para cambiar de modelo: `ollama pull <modelo>` en esa máquina, y ajustar `OLLAMA_MODEL` en
-su `.env`. No requiere ningún cambio de código — el backend es agnóstico al modelo.
+Si algún día se cambia, es `ollama pull <modelo>` en el servidor y ajustar `OLLAMA_MODEL` en
+su `.env`, sin cambiar código; pero un cambio de modelo es una decisión que se registra
+reabriendo ADR-006, no un ajuste de configuración.
 
 ## 4. Ejecutar
 
 ```bash
-mvn spring-boot:run
+./mvnw spring-boot:run
 ```
 
 `spring-boot:run` activa el perfil `dev` desde la configuración del plugin en el
@@ -119,7 +116,7 @@ publicado en este repositorio y las cuentas demo sembradas. Para ejecutarlo a
 mano en desarrollo hay que decirlo:
 
 ```bash
-mvn clean package
+./mvnw clean package
 SPRING_PROFILES_ACTIVE=dev java -jar target/sicot-backend-1.0.0.jar
 ```
 
@@ -132,7 +129,7 @@ SPRING_PROFILES_ACTIVE=dev java -jar target/sicot-backend-1.0.0.jar
 | Síntoma | Causa | Solución |
 |---|---|---|
 | `Fatal error compiling: error: release version 25 not supported` | La máquina tiene un JDK anterior (p. ej. 21). El proyecto compila con `--release 25` | Instalar JDK 25 (`winget install EclipseAdoptium.Temurin.25.JDK`) y apuntar `JAVA_HOME` ahí. El build vía Docker no se ve afectado: usa su propia imagen JDK 25 |
-| `Found more than one migration with version 1` | `target/classes` conserva una migración Flyway vieja que ya se eliminó del código fuente (Maven no borra artefactos huérfanos al renombrar un archivo) | `mvn clean` antes de volver a arrancar. **Correr `mvn clean` siempre después de un pull que consolide o renombre migraciones** |
+| `Found more than one migration with version 1` | `target/classes` conserva una migración Flyway vieja que ya se eliminó del código fuente (Maven no borra artefactos huérfanos al renombrar un archivo) | `./mvnw clean` antes de volver a arrancar. **Correr `./mvnw clean` siempre después de un pull que consolide o renombre migraciones** |
 | `Migration checksum mismatch` / `Detected applied migration not resolved locally` | La base local trae un historial de Flyway anterior a la consolidación de migraciones | No editar `flyway_schema_history` a mano; sobre una base local desechable, lo más simple es recrearla (`docker compose down -v`) |
 | `IaNoDisponibleException` al usar el Copiloto | Ollama no está corriendo | `ollama serve` en la misma máquina que el backend, y verificar `OLLAMA_URL` |
 
@@ -141,36 +138,38 @@ SPRING_PROFILES_ACTIVE=dev java -jar target/sicot-backend-1.0.0.jar
 1. `POST /api/auth/login` con `{"email": "...", "password": "..."}` → devuelve el `token`.
 2. Enviar el token en cada petición: `Authorization: Bearer <token>`.
 
-## 6. Endpoints principales
+## 6. Endpoints
 
-| Método | Ruta | Rol |
+La API tiene **63 endpoints en 18 controladores**. La lista completa —ruta, método,
+rol y, sobre todo, **dónde** se comprueba el acceso de cada una— está en
+[`docs/api/INVENTARIO_ENDPOINTS.md`](../docs/api/INVENTARIO_ENDPOINTS.md), y
+`InventarioDeEndpointsTest` falla si se añade una ruta sin documentarla allí. La
+forma exacta de cada petición y respuesta la da Swagger (`/swagger-ui.html`). Aquí
+solo el mapa:
+
+| Controlador | Rutas | Para qué |
 |---|---|---|
-| POST | `/api/auth/login` | público |
-| GET/POST/PUT | `/api/usuarios`, `/api/usuarios/{id}`, `PATCH /api/usuarios/{id}/estado` | ADMINISTRADOR |
-| GET | `/api/contratos` (`?supervisorId=&estado=`) | autenticados |
-| GET | `/api/contratos/{id}` | autenticados |
-| POST/PUT | `/api/contratos`, `/api/contratos/{id}` | GESTION, ADMINISTRADOR |
-| PATCH | `/api/contratos/{id}/supervisor` · `/api/contratos/{id}/estado` | GESTION, ADMINISTRADOR |
-| GET | `/api/contratos/{id}/etapas`, `/api/etapas/{id}/subetapas` | autenticados |
-| PATCH | `/api/subetapas/{id}/estado` | SUPERVISOR, GESTION, ADMINISTRADOR |
-| GET | `/api/contratos/{id}/documentos` | autenticados |
-| POST | `/api/contratos/{id}/documentos` (multipart, carga real) | GESTION, ADMINISTRADOR |
-| GET | `/api/contratos/{id}/documentos/{docId}/archivo` (descarga real) | autenticados |
-| POST | `/api/contratos/{id}/documentos/generar` (redacta el documento con IA) | SUPERVISOR, ADMINISTRADOR |
-| POST | `/api/contratos/{id}/documentos/{docId}/firmar` (lo generado exige `?huellaRevisada=`) | SUPERVISOR asignado |
-| POST | `/api/contratos/{id}/copiloto/chat` (chat real sobre Ollama) | SUPERVISOR asignado, ADMINISTRADOR |
-| POST | `/api/ia/extraer-contrato` (multipart PDF; propone campos, **no persiste**) | GESTION, ADMINISTRADOR |
-| GET/PATCH | `/api/contratos/{id}/alertas`, `/api/alertas/{id}/leida` | autenticados |
-| GET | `/api/contratos/{id}/registros`, `/api/registros` | autenticados (todos: ADMINISTRADOR) |
-| GET | `/api/formatos` | autenticados |
-| POST | `/api/formatos` (multipart: `codigo`, `nombre`, `archivo`) | ADMINISTRADOR |
-| GET | `/api/formatos/{id}/archivo` (descarga real del archivo) | autenticados |
-| DELETE | `/api/formatos/{id}` | ADMINISTRADOR |
-| GET | `/api/listas-chequeo` (`?tipo=MODALIDAD_SELECCION\|TRAMITE_CONTRACTUAL\|TRAMITE_PAGO`) | autenticados |
-| GET | `/api/listas-chequeo/{codigo}` (ej. `GCCON-F-053`) | autenticados |
-| GET | `/api/firmas` · `/api/firmas/mia` | ADMINISTRADOR · autenticados |
-| POST/PATCH | `/api/firmas`, `/api/firmas/{id}/estado` | ADMINISTRADOR |
-| POST | `/api/usuarios/{id}/enviar-credenciales` | ADMINISTRADOR |
+| `AuthController` | 1 | Iniciar sesión (`POST /api/auth/login`, la única pública) |
+| `CuentaController` | 2 | Cambiar la contraseña propia y cerrar la sesión en el servidor |
+| `UsuarioController` | 6 | Cuentas de usuario y envío de credenciales (ADMINISTRADOR) |
+| `FirmaElectronicaController` | 4 | Firmas electrónicas de las cuentas |
+| `ContratoController` | 12 | Contratos: alta, edición, asignar o invitar al supervisor, estado, cronograma, verificación contra los datos abiertos del SECOP y solicitud de pedido |
+| `ArranqueDelContratoController` | 6 | Paso 2: entregas acordadas, contactos de SST y ambiental, y contacto del contratista desde el SECOP |
+| `EtapaController` · `SubetapaController` | 2 · 2 | Las 6 etapas y 21 sub-pasos de GCCON-P-010 y su avance |
+| `DocumentoController` | 6 | Cargar, generar, firmar y descargar documentos, y verificar su integridad |
+| `CopilotoController` · `IAController` | 3 · 2 | Copiloto (respuesta completa, en vivo y precalentado) y extracción de datos de un PDF |
+| `AlertaController` | 3 | Alertas y marcarlas como leídas |
+| `RegistroController` | 3 | Auditoría (registros) y novedades del contrato, con las que dos equipos se ven (ADR-016) |
+| `FormatoDocumentalController` | 4 | Catálogo de formatos (sin pantalla desde el 06-11-2026) |
+| `ListaChequeoController` | 2 | Listas de chequeo oficiales, de solo lectura |
+| `AutomatizacionController` | 3 | Estado y operación del motor de automatizaciones (§9) |
+| `SeguimientoController` | 1 | Avance de los supervisores, para el Administrador |
+| `SaludController` | 1 | Qué servicios del sistema están caídos, para el aviso en pantalla |
+
+El acceso no siempre se decide por rol: la carga de documentos
+(`POST /api/contratos/{contratoId}/documentos`) admite SUPERVISOR, GESTION y
+ADMINISTRADOR, y el servicio limita al SUPERVISOR a su propio contrato. Por eso la
+fuente es el inventario y no esta tabla.
 
 **Reglas de negocio destacadas:**
 - Al cambiar el estado de una subetapa se recalcula automáticamente el porcentaje y estado de su etapa (todas COMPLETADA → etapa COMPLETADA 100%).
@@ -209,7 +208,7 @@ tools/extraer_listas_chequeo.py     → regenera ese catálogo desde los .xlsx d
 ## 8. Pruebas
 
 ```bash
-mvn test
+./mvnw test
 ```
 
 El grueso de la suite usa **H2 en memoria** (perfil `test`) por velocidad. Ese
@@ -222,12 +221,12 @@ entidades, así que siempre concuerda consigo mismo. Dos pruebas cubren ese huec
 | `RestriccionesDeEnumEnMigracionesTest` | No | Un enum de Java cuyos valores ya no coinciden con su `CHECK` en las migraciones |
 | `EsquemaPostgreSqlIntegrationTest` | Sí, PostgreSQL | Que Flyway construya el esquema y Hibernate lo valide; restricciones e índices ausentes; que `V10` sepa reparar una base desfasada |
 
-La segunda **se salta sola** si no hay base, así que `mvn verify` sigue en verde
+La segunda **se salta sola** si no hay base, así que `./mvnw verify` sigue en verde
 en cualquier máquina. En CI el servicio de PostgreSQL siempre está, así que allí
 siempre corre. Para ejecutarla a mano, con la base del proyecto arriba:
 
 ```bash
-SICOT_IT_DB_URL=jdbc:postgresql://localhost:5432/sicot SICOT_IT_DB_USERNAME=sicot SICOT_IT_DB_PASSWORD=sicot_dev_password mvn test -Dtest=EsquemaPostgreSqlIntegrationTest
+SICOT_IT_DB_URL=jdbc:postgresql://localhost:5432/sicot SICOT_IT_DB_USERNAME=sicot SICOT_IT_DB_PASSWORD=sicot_dev_password ./mvnw test -Dtest=EsquemaPostgreSqlIntegrationTest
 ```
 
 No toca los datos de la base de desarrollo: trabaja sobre un esquema desechable
@@ -330,7 +329,7 @@ entorno equivalentes. Las que más se tocan:
 | `AUTOMATIZACION_RETENCION` | `P30D` | Cuánto se conservan las tareas ya resueltas |
 | `RESPALDO_DIRECTORIO` | *(vacío)* | Dónde escribe `respaldo-sicot.sh`; sin esto no hay vigilancia del RPO. En `docker-compose.prod.yml` es **obligatoria** y es la ruta del servidor: se monta en solo lectura y dentro del contenedor el backend siempre mira `/respaldos` |
 | `RESPALDO_RPO_HORAS` | `24` | Antigüedad máxima aceptada del último respaldo (ADR-002) |
-| `SICOT_ZONA_HORARIA` | `America/Bogota` | Zona en la que se decide qué día es «hoy» (semáforo, calendario del motor, fecha de los PDF) y a qué hora corren las tareas programadas. El contenedor sigue en UTC; ver [`config/ZonaHoraria.java`](./src/main/java/co/sena/sicot/config/ZonaHoraria.java). Tiene que coincidir con la hora del servidor donde corre el cron del respaldo |
+| `SICOT_ZONA_HORARIA` | `America/Bogota` | Zona en la que se decide qué día es «hoy» (semáforo, calendario del motor, fecha de los PDF) y a qué hora corren las tareas programadas. El contenedor sigue en UTC; ver [`config/ZonaHoraria.java`](./src/main/java/co/sena/sicot/config/ZonaHoraria.java). Tiene que coincidir con la hora del servidor donde corre el temporizador del respaldo |
 
 ## 10. Cronograma del contrato
 
@@ -348,12 +347,14 @@ La prueba que impide que vuelva a duplicarse es
 
 ## 11. Vigilancia del respaldo
 
-ADR-002 compromete un RPO de 24 h apoyado en `scripts/respaldo-sicot.sh` con cron
-a las 02:00. **Ese cron lo instala quien despliega, a mano, en el servidor** — no
-lo pone este repositorio.
+ADR-002 compromete un RPO de 24 h apoyado en `scripts/respaldo-sicot.sh`, que corre
+a diario a las 02:00 con el temporizador de systemd `sicot-respaldo.timer`
+([`scripts/systemd/`](../scripts/systemd)). Lo instala una vez en el servidor
+`sudo ./scripts/instalar-respaldo.sh`; tiene `Persistent=true`, así que si el equipo
+estaba apagado a esa hora, el respaldo corre al prenderlo.
 
 Como «un paso manual escrito en un documento no es un control» (la lección de
-ADR-006), el sistema lo comprueba solo: mira a diario la antigüedad del respaldo
+ADR-006), el sistema lo comprueba solo: al arrancar y cada tres horas mira la antigüedad del respaldo
 más reciente en `RESPALDO_DIRECTORIO`, avisa en el log si supera el RPO y publica
 `sicot.respaldo.antiguedad.horas` en `/actuator/prometheus` (`-1` = no se pudo
 determinar). Sin la variable configurada, el arranque avisa de que el compromiso
@@ -369,7 +370,9 @@ así.
 
 ## 12. Pendiente (fases siguientes)
 
-- Integración SECOP II (consulta de procesos)
+- Descarga de los documentos del SECOP II (las capturas del expediente). La consulta de los
+  datos abiertos ya existe; la descarga de los archivos responde 403 a un programa y SICOT no
+  intenta evadirlo, así que queda para una versión futura
 - Firma electrónica con proveedor PKI real (hoy es una referencia interna registrada en el
   sistema, no una integración con un proveedor externo de firma)
 - OCR de documentos escaneados sin texto legible (PaddleOCR)
@@ -377,6 +380,7 @@ así.
   contexto que ya recibe en el prompt
 - Obligar a cambiar la contraseña temporal en el primer ingreso (hallazgo E de la
   auditoría del 8 de septiembre)
-- Auditoría de accesibilidad (Resolución 1519 de 2020) — hoy sin verificación
-  automática
+- Auditoría completa de accesibilidad (Resolución 1519 de 2020). Lo que hay de
+  verificación automática es el linter del frontend con `eslint-plugin-jsx-a11y`, que
+  corre en el CI en cada PR
 - Recolector de métricas: el backend publica once y nadie las raspa
