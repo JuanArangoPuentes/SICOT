@@ -36,7 +36,38 @@ WORKDIR /app
 # de servicio (CVE-2026-113351, -117610 y -118370) y Alpine publicó 2.10.0-r0.
 # Hay que subir el mínimo y no basta con volver a construir: `apk add` con una
 # condición que lo instalado ya cumple no actualiza nada.
-RUN apk add --no-cache "libexpat>=2.10.0-r0" "brotli-libs>=1.2.1-r0" \
+#
+# libfontenc (CI del 20-11-2026): la base trae 1.1.9-r0, con CVE-2026-109908
+# (HIGH, fallo de validación al parsear un archivo de fuentes), y Alpine
+# publicó 1.1.10-r0 en la rama v3.24. Viene con la pila de fuentes de la JRE,
+# que SICOT usa de verdad: PDFBox mide y dibuja texto al armar los documentos
+# formales y POI al generar el XLSX de la solicitud de pedido, así que no es un
+# paquete que se pueda quitar en vez de parchear.
+#
+# openssl (CI del 01-12-2026): la base trae libcrypto3, libssl3 y openssl en
+# 3.5.9-r0, con CVE-2026-124709 (HIGH, denegación de servicio por fuga de
+# memoria al manejar streams QUIC), y Alpine publicó 3.5.9-r2. Se anclan los
+# TRES porque los tres están instalados y los tres salen del mismo paquete
+# fuente: libcrypto3 y libssl3 son los que enlaza la JRE —y con ellos el TLS
+# del backend hacia el servidor de correo y hacia Ollama—, y `openssl`, la
+# herramienta de línea de órdenes, que SICOT no usa dentro del contenedor (los
+# `openssl rand` de la documentación los ejecuta el técnico en el anfitrión, y
+# el respaldo cifra con gpg) pero que viene instalada en la base y Trivy la
+# reporta igual.
+#
+# SICOT no habla QUIC por ninguna parte, así que el alcance real es nulo; se
+# sube igual porque el arreglo ya está publicado y la compuerta de imágenes no
+# distingue, que es precisamente lo que la hace útil.
+#
+# NOTA, y es el cuarto anclaje de esta imagen en seis semanas: la ADR-018 quitó
+# este impuesto del frontend armando esa imagen sobre Alpine con `apk upgrade`.
+# Aquí NO se ha hecho lo mismo a propósito: esta base la publica Temurin con su
+# JRE dentro, no la armamos nosotros, así que divergir de ella tiene un coste
+# que allí no existía. Si los anclajes siguen llegando cada pocas semanas, la
+# conversación que toca es si el backend merece el mismo tratamiento — con su
+# propio ADR, no de refilón en una línea de `apk`.
+RUN apk add --no-cache "libexpat>=2.10.0-r0" "brotli-libs>=1.2.1-r0" "libfontenc>=1.1.10-r0" \
+    "libcrypto3>=3.5.9-r2" "libssl3>=3.5.9-r2" "openssl>=3.5.9-r2" \
     && apk add --no-cache wget \
     && addgroup -S sicot && adduser -S sicot -G sicot
 
@@ -77,7 +108,21 @@ EXPOSE 8080
 #
 # UseContainerSupport está activo por defecto desde hace varias versiones; se
 # escribe igual porque es la premisa de la que depende MaxRAMPercentage.
-ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+#
+# stdout.encoding / stderr.encoding — sin esto los logs PIERDEN LOS ACENTOS.
+# Desde el JDK 19 esas dos propiedades se derivan de la codificación nativa, y
+# en Alpine, que no trae locales, `LANG` viene vacío: la JVM resuelve
+# `native.encoding = ANSI_X3.4-1968` (ASCII) y cada tilde y cada eñe sale como
+# «?». Se ve en la salida de la propia suite:
+#     Extracci?n de 'acta.pdf' completada
+#     El modelo no respondi? para 'notificacion.pdf'
+# Todos los mensajes de SICOT están en español y están escritos uno por uno
+# para que el técnico del Centro entienda qué pasó sin leer el código; servirlos
+# mutilados tira a la basura justo ese trabajo. No se arregla con `ENV LANG`:
+# musl ignora los locales que no tiene instalados, así que se fija la propiedad
+# de la JVM, que es la que de verdad decide. `file.encoding` ya es UTF-8 por
+# defecto desde el JDK 18 (JEP 400) y no hace falta tocarlo.
+ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"
 
 # El healthcheck vive también aquí, no solo en docker-compose.yml: así la
 # imagen se comporta igual cuando se despliega con otra herramienta

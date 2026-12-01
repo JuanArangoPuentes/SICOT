@@ -4,8 +4,41 @@
 # a ponerse roja y hay que mirarla otra vez.
 #
 # Formato: <ID> exp:AAAA-MM-DD
+#
+# HOY ESTE ARCHIVO NO DEJA PASAR NADA. Las dos entradas que tuvo están abajo,
+# con lo que pasó con cada una, porque de eso se aprende más que de una lista
+# vacía.
 
-# Hoy no hay ninguna excepción.
+# ── Las nueve CVE de nginx: resueltas el 01-12-2026, 18 días antes de caducar ──
+#
+# Del 20-11 al 01-12-2026 estuvieron aquí nueve CVE del paquete `nginx 1.30.6-r1`
+# de la imagen del frontend, con caducidad el 19-12-2026:
+#
+#   CVE-2026-113425  CVE-2026-118899  CVE-2026-120967  CVE-2026-121810
+#   CVE-2026-123007  CVE-2026-123633  CVE-2026-123634  CVE-2026-123640
+#   CVE-2026-125283
+#
+# Las nueve se corrigen en una sola versión, 1.30.7-r0, y el motivo de la
+# excepción era que ESA VERSIÓN NO EXISTÍA como imagen: `nginxinc/nginx-unprivileged`
+# dejó de publicar el 19-10-2026 con su rama estable agotada en 1.30.6-alpine.
+# La excepción se aceptó porque ninguna de las nueve era alcanzable en
+# producción (nginx no termina TLS, no tiene HTTP/2 ni HTTP/3 habilitados, no
+# hay bloque `mail {}`, el resolutor solo ve el DNS interno de Docker y el
+# contenedor no publica ningún puerto), y porque el atajo —subir la etiqueta a
+# 1.31.7-alpine— habría puesto el escaneo en verde sin corregir nada: 1.31.7
+# está DENTRO del rango vulnerable.
+#
+# Lo que se hizo en vez de esperar al 19 de diciembre fue la opción (b) que ya
+# estaba escrita aquí: la imagen del frontend se arma ahora sobre `alpine` con
+# el `nginx` del propio Alpine, que va por 1.30.8-r1. Ver
+# docs/decisiones/ADR-018-imagen-del-frontend.md y frontend/Dockerfile.
+#
+# Medido con trivy 0.74.0 —la misma versión del CI— sobre la imagen nueva y SIN
+# ningún archivo de excepciones: 0 vulnerabilidades, y también 0 contando LOW,
+# MEDIUM y las que no tienen arreglo. Ya no hay nada que dejar pasar, así que
+# las nueve entradas se borran en lugar de esperar a que caduquen.
+
+# ── Las dos CRÍTICAS de spring-webmvc: resueltas el 28-10-2026 ────────────────
 #
 # Hasta el 28-10-2026 estaban aquí CVE-2026-47884 y CVE-2026-47890, las dos
 # CRÍTICAS en org.springframework:spring-webmvc 6.2.19 (XsltView y Server-Sent

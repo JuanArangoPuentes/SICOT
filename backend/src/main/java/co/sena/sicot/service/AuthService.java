@@ -6,10 +6,15 @@ import co.sena.sicot.dto.auth.LoginRequest;
 import co.sena.sicot.entity.Usuario;
 import co.sena.sicot.exception.BusinessException;
 import co.sena.sicot.exception.CredencialesInvalidasException;
+import co.sena.sicot.entity.enums.TipoEventoDeSeguridad;
 import co.sena.sicot.repository.UsuarioRepository;
+import co.sena.sicot.vigilancia.AvisoDeSeguridad;
+import co.sena.sicot.vigilancia.Dispositivo;
+import co.sena.sicot.vigilancia.RastroDeIngresos;
 import co.sena.sicot.security.JwtService;
 import co.sena.sicot.security.LimiteDeBcrypt;
 import co.sena.sicot.security.LoginAttemptService;
+import co.sena.sicot.security.PoliticaDeContrasena;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -45,12 +50,18 @@ public class AuthService {
     private final JwtService jwtService;
     private final LoginAttemptService loginAttemptService;
 
+    private final RastroDeIngresos rastro;
+    private final AvisoDeSeguridad seguridad;
+
     public AuthService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder,
-                       JwtService jwtService, LoginAttemptService loginAttemptService) {
+                       JwtService jwtService, LoginAttemptService loginAttemptService,
+                       RastroDeIngresos rastro, AvisoDeSeguridad seguridad) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.loginAttemptService = loginAttemptService;
+        this.rastro = rastro;
+        this.seguridad = seguridad;
     }
 
     /**
@@ -67,6 +78,19 @@ public class AuthService {
      *               límite por IP; {@code null} si no se pudo determinar
      */
     public AuthResponse login(LoginRequest request, String origen) {
+        return login(request, origen, null);
+    }
+
+    /**
+     * Igual que {@link #login(LoginRequest, String)}, y además deja constancia
+     * de CON QUÉ se entró.
+     *
+     * <p>El dispositivo llega desde el controlador porque solo él ve las
+     * cabeceras. Puede ser {@code null} —un cliente que no las manda— y
+     * entonces el ingreso queda anotado como de origen no identificado, que es
+     * la verdad y no una suposición.
+     */
+    public AuthResponse login(LoginRequest request, String origen, Dispositivo dispositivo) {
         String email = request.email().trim().toLowerCase();
         loginAttemptService.reservarIntento(email, origen);
 
@@ -88,6 +112,15 @@ public class AuthService {
         // En los dos rechazos la reserva se queda: ya es el fallo contado.
         if (usuario == null || !passwordCorrecta) {
             log.warn("Login fallido para el correo {}", email);
+            // El detalle distingue los dos casos, y eso NO se filtra al
+            // cliente: la respuesta sigue siendo la misma «Credenciales
+            // inválidas» para los dos. Queda solo en la tabla, porque es lo que
+            // separa a alguien que se equivocó de tecla de un rociado de
+            // contraseñas contra correos inventados.
+            seguridad.anotar(TipoEventoDeSeguridad.INTENTO_FALLIDO, origen, email,
+                    usuario == null
+                            ? "El correo no corresponde a ninguna cuenta de SICOT."
+                            : "La cuenta existe y la contraseña no coincide.");
             throw new CredencialesInvalidasException("Credenciales inválidas.");
         }
         if (!usuario.isActivo()) {
@@ -95,11 +128,17 @@ public class AuthService {
             // objetivo con intentos ilimitados para adivinar su contraseña, que
             // seguirá siendo válida el día que se reactive.
             log.warn("Login rechazado: la cuenta {} está inactiva.", email);
+            seguridad.anotar(TipoEventoDeSeguridad.CUENTA_INACTIVA, origen, email,
+                    "Alguien conoce esta cuenta e intentó entrar después de desactivarla.");
             throw new CredencialesInvalidasException(
                     "El usuario está inactivo. Contacte al administrador.");
         }
         loginAttemptService.registrarExito(email, origen);
         String token = jwtService.generateToken(usuario);
+        // Después de generar el token, porque el rastro se identifica por su
+        // `jti`: es lo que permite cerrar esta misma sesión cuando la persona
+        // pulse «cerrar sesión», en vez de dejarla abierta hasta que caduque.
+        rastro.abrir(usuario, jwtService.extraerJti(token), origen, dispositivo);
         return new AuthResponse(token, usuario.getId(), usuario.getNombre(),
                 usuario.getEmail(), usuario.getRol());
     }
@@ -138,6 +177,12 @@ public class AuthService {
         if (!LimiteDeBcrypt.cabe(nueva)) {
             throw new BusinessException(LimiteDeBcrypt.MENSAJE);
         }
+        // La parte de la política que necesita el correo de la cuenta, que una
+        // anotación de campo no ve. El resto lo aplicó ya @ContrasenaSegura
+        // sobre el cuerpo de la petición. Ver PoliticaDeContrasena.
+        PoliticaDeContrasena.porQueNoSirve(nueva, usuario.getEmail()).ifPresent(motivo -> {
+            throw new BusinessException(motivo);
+        });
 
         String correo = usuario.getEmail();
         loginAttemptService.reservarIntento(correo, origen);

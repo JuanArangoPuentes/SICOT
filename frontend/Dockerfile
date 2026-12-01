@@ -40,78 +40,100 @@ ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 # ── Runtime stage ────────────────────────────────────────────────────────────
-# Imagen "unprivileged": nginx corre como usuario no-root desde el arranque
-# (mismo patrón que backend/Dockerfile). Funciona sin cambios porque ya
-# escuchamos en el puerto 8443, no privilegiado.
+# LA IMAGEN SE ARMA AQUÍ, no se hereda de `nginxinc/nginx-unprivileged`. El
+# cambio es del 01-12-2026 y está decidido en
+# docs/decisiones/ADR-018-imagen-del-frontend.md; esto es el resumen, porque
+# quien abra este archivo merece saber por qué no se usa la imagen oficial.
 #
-# 1.30 es la rama estable mantenida. La 1.27 que había aquí se cerró en 2025 y
-# su imagen dejó de reconstruirse, con nginx y Alpine incluidos: esta imagen
-# sirve la SPA que guarda el JWT y seguía sin parches sin que nada lo señalara.
-# 1.30.6 desde el 23-10-2026: la 1.30.5 traía nginx con tres CVE altas
-# (CVE-2026-15176, desbordamiento de montículo; CVE-2026-93479, map con
-# expresiones regulares; CVE-2026-97205, ngx_http_core_module) que el escaneo de
-# imágenes del CI marcó, y la 1.30.6 las corrige.
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine
+# 1) Esa imagen DEJÓ DE PUBLICARSE el 19-10-2026. Su rama estable se agotó en
+#    1.30.6-alpine, y las nueve CVE que el escaneo del CI encontró el 20-11 en
+#    `nginx 1.30.6-r1` se corrigen en 1.30.7-r0, que no existe como imagen.
+#    Subir la etiqueta a 1.31.7-alpine —lo primero que se le ocurre a
+#    cualquiera— habría puesto el escaneo en verde SIN corregir nada: 1.31.7
+#    está dentro del rango vulnerable y Trivy la acepta solo porque compara con
+#    el arreglo de la OTRA rama. Era un falso verde, y se rechazó.
+#
+# 2) Mientras eso duraba, cada CVE de CUALQUIER paquete de esa imagen había que
+#    anclarla a mano en este archivo. La línea de anclajes llegó a DIEZ
+#    paquetes y se tocó TRES VECES EN OCHO DÍAS. No era un parche: era un
+#    impuesto semanal, y ninguna de esas diez líneas podía arreglar el nginx,
+#    que es justo el único programa que esta imagen ejecuta.
+#
+# El `nginx` de Alpine v3.24 va por 1.30.8-r1 —por encima del 1.30.7-r0 que
+# corrige las nueve—, y lo que antes era anclar paquetes uno por uno ahora lo
+# resuelve `apk add` en cada construcción. Lo que se paga a cambio son dos
+# archivos que antes venían dados y ahora se mantienen aquí: nginx.conf y
+# docker-entrypoint.sh. Cada uno explica en su cabecera qué reemplaza.
+#
+# Versión EXACTA y no la rama "3.24", por la misma regla que la etapa de build:
+# una rama flotante cambia por debajo sin que nadie la revise. La nueva llega
+# como PR de Dependabot y el CI escanea la imagen resultante con Trivy.
+FROM alpine:3.24.4
 
-# Los COPY necesitan escribir en rutas del sistema, así que se hacen como root y
-# después se vuelve al usuario sin privilegios (101, el mismo que trae la imagen
-# base) para que el contenedor NO arranque como root. Sin este segundo `USER`,
-# el `USER root` de arriba sería el último y la imagen final correría como root
-# —justo lo que la variante "unprivileged" viene a evitar.
-USER root
+# nginx, y `envsubst` para el paso de plantilla. `gettext-envsubst` trae SOLO
+# ese binario: `gettext` entero son un par de megabytes de herramientas de
+# traducción que aquí no se usan, y cada megabyte que no está es superficie que
+# no hay que escanear.
+#
+# Aquí NO se fija ninguna versión de paquete a mano, al contrario que la imagen
+# anterior: `apk add` instala lo que la rama v3.24 tenga el día de la
+# construcción, que es precisamente lo que con la imagen oficial no se podía
+# hacer. El día que el escaneo marque un paquete de esta base, el arreglo es
+# subir la etiqueta de arriba —no empezar otra lista de anclajes.
+#
+# `wget` no se instala: el de BusyBox cubre el HEALTHCHECK de abajo (`-qO-`).
+# El backend sí lo declara explícito porque su base es de Temurin y puede
+# cambiar bajo sus pies; aquí la base es Alpine pelado, y BusyBox es Alpine.
+#
+# `apk upgrade` ANTES del `add`, y esto es nuevo: con la imagen oficial se
+# rechazaba a propósito —«así el resto de la imagen sigue siendo exactamente la
+# que publica nginx»—, y ese argumento valía cuando la imagen la publicaba otro.
+# Ahora la armamos nosotros, así que no hay ninguna promesa de un tercero que
+# romper, y sin esta línea la imagen nace con los paquetes que trae la etiqueta
+# de Alpine aunque el repositorio ya tenga el arreglo: medido el 01-12-2026,
+# `alpine:3.24.4` trae libcrypto3/libssl3 3.5.9-r0 y el repositorio va por
+# 3.5.9-r1, siete CVE medias de diferencia. Ninguna paraba el CI, que filtra
+# CRITICAL y HIGH, y es justo por eso que habrían vivido ahí para siempre.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nginx gettext-envsubst
 
-# La imagen base trae libtiff 4.7.1-r0, con CVE-2026-4775 (HIGH): ejecución de
-# código o caída por un desbordamiento de entero con signo. Alpine ya publicó
-# 4.7.2-r0, así que este arreglo es gratis — no es el caso de Spring, donde la
-# versión corregida está detrás de una versión mayor de pago en esfuerzo. Lo
-# que no se puede es esperar a que nginx reconstruya su imagen: el escaneo de
-# imágenes es un chequeo obligatorio y hasta entonces no entra ningún PR.
-#
-# Se sube SOLO ese paquete y no `apk upgrade` entero, a propósito: así el resto
-# de la imagen sigue siendo exactamente la que publica nginx, que es lo que la
-# etiqueta fijada promete, y el día que falle se sabrá por qué. Cuando la rama
-# 1.30 traiga 4.7.2-r0 o posterior, esta línea sobra y se quita.
-#
-# libexpat, por lo mismo (CI del 18-10-2026): la base trae 2.8.5-r0, con
-# CVE-2026-77214 (HIGH, lectura fuera del búfer al parsear XML), y Alpine ya
-# publicó 2.9.0-r0. El backend lleva la misma línea. Y libx11, del mismo día:
-# 1.8.13-r0 trae CVE-2026-88806 (HIGH, desbordamiento de montículo con un
-# servidor X malicioso) y 1.8.14-r0 la corrige. Y brotli-libs (CI del
-# 23-10-2026): 1.2.0-r1 trae CVE-2026-111497 (HIGH, escritura fuera de límites
-# en el decodificador) y 1.2.1-r0 la corrige; el backend lleva la misma línea.
-#
-# Y curl (CI del 27-10-2026): la base trae 8.22.0-r0, con CVE-2026-92392 (HIGH,
-# uso después de liberar al subir por HTTP/2), y Alpine ya publicó 8.23.0-r0.
-# `libcurl` viene del mismo origen que `curl`, así que subir el paquete arregla
-# los dos. Aquí sí y en el backend no: su base ya va por Alpine 3.24.3, que lo
-# trae corregido; la de nginx sigue en 3.24.2.
-#
-# libexpat otra vez (CI del 05-11-2026): 2.9.0-r0 trae tres HIGH de denegación
-# de servicio (CVE-2026-113351, -117610 y -118370) y 2.10.0-r0 las corrige. El
-# escaneo se detuvo en el backend antes de llegar aquí; esta base fija la misma
-# condición y quedaba igual de expuesta.
-#
-# Y musl y zlib (CI del 07-11-2026, PR #149): la base trae musl 1.2.6-r2, con
-# CVE-2026-107891 (HIGH, ejecución de código por un desbordamiento de entero en
-# regcomp), y zlib 1.3.2-r0, con CVE-2026-85091 (HIGH, desbordamiento de
-# montículo en gz_vacate). Alpine ya publicó 1.2.6-r3 y 1.3.2-r1. `musl-utils`
-# sale del mismo paquete fuente que `musl` y tiene que subir con él. El backend
-# no las necesita: su base ya va por Alpine 3.24.3, que las trae corregidas.
-#
-# libxslt, del CI del 10-11-2026: la base trae 1.1.43-r3, con CVE-2026-87636
-# (HIGH, confusión de tipos al procesar XML) y CVE-2026-9947 (HIGH, uso después
-# de liberar), y Alpine ya publicó 1.1.43-r4. El escaneo no lo encontró en el
-# backend, así que la línea va solo aquí.
-RUN apk add --no-cache "tiff>=4.7.2-r0" "libexpat>=2.10.0-r0" "libx11>=1.8.14-r0" "brotli-libs>=1.2.1-r0" \
-    "curl>=8.23.0-r0" "musl>=1.2.6-r3" "musl-utils>=1.2.6-r3" "zlib>=1.3.2-r1" "libxslt>=1.1.43-r4"
+# La configuración principal, que el paquete de Alpine trae y NO sirve tal cual
+# —declara `user nginx` (un aviso en cada arranque ahora que el proceso no es
+# root), escribe los logs a disco en vez de a la salida del contenedor, y hace
+# el `include` de conf.d en el contexto raíz, donde un bloque `server` es un
+# error de sintaxis—. Los tres motivos, con el porqué de no parchearla con
+# `sed`, están en la cabecera de nginx.conf.
+COPY nginx.conf /etc/nginx/nginx.conf
 
-COPY --from=build /build/dist /usr/share/nginx/html
-# A /etc/nginx/templates y NO a conf.d: el entrypoint de la imagen pasa por
-# `envsubst` todo lo que haya en templates/ y deja el resultado en conf.d. Es lo
-# que permite que la CSP cambie entre desarrollo y producción sin duplicar el
-# archivo — ver la cabecera de nginx.conf.template.
+# A /etc/nginx/templates y NO a conf.d: el entrypoint pasa por `envsubst` todo
+# lo que haya en templates/ y deja el resultado en conf.d. Es lo que permite
+# que la CSP cambie entre desarrollo y producción sin duplicar el archivo — ver
+# la cabecera de nginx.conf.template.
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
-USER 101
+COPY docker-entrypoint.sh /docker-entrypoint.sh
+COPY --from=build /build/dist /usr/share/nginx/html
+
+# conf.d tiene que ser ESCRIBIBLE por el usuario del contenedor: ahí deja el
+# entrypoint el resultado de `envsubst`, y lo hace ya sin privilegios. El resto
+# de /etc/nginx se queda de root y de solo lectura para nginx, que es como debe
+# estar: la configuración no se reescribe en caliente.
+#
+# El usuario se nombra POR NOMBRE —`nginx`, el que crea el paquete de Alpine— y
+# NUNCA por número, al contrario que el `USER 101` que necesitaba la imagen
+# oficial. El número no es estable: lo asigna el paquete al construir, tomando
+# el primer id libre. Medido el 01-12-2026 en esta misma imagen: con solo
+# `apk add` nginx queda en uid 100, y con el `apk upgrade` de arriba queda en
+# 101, porque `klogd` llega antes y se lleva el 100.
+#
+# Y el dueño importa de verdad: /var/lib/nginx/tmp —donde nginx vuelca a disco
+# una respuesta del proxy que no le cabe en memoria— lo crea el paquete con
+# dueño `nginx` y permisos 700. Fijar aquí un número que mañana sea de otro
+# usuario dejaría esos directorios ajenos, y /api fallaría SOLO con respuestas
+# grandes: la clase de avería que no aparece en ninguna prueba.
+RUN chmod 0755 /docker-entrypoint.sh \
+    && mkdir -p /etc/nginx/conf.d \
+    && chown nginx:nginx /etc/nginx/conf.d
+USER nginx
 
 # Orígenes que se AÑADEN a `connect-src 'self'` en la CSP.
 #
@@ -138,3 +160,10 @@ EXPOSE 8443
 # es el hallazgo DS026 de Trivy.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=5 \
     CMD wget -qO- http://127.0.0.1:8443/ || exit 1
+
+# El entrypoint rinde las plantillas y después ejecuta con `exec` lo que se le
+# pase, así que nginx queda como PID 1 y recibe las señales de Docker tal cual.
+# De ahí que `docker run <imagen> nginx -t` —lo que corre el CI— compruebe la
+# configuración YA GENERADA y no el archivo fuente.
+ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["nginx", "-g", "daemon off;"]

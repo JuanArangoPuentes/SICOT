@@ -3,6 +3,7 @@
 
 import { enAplicacionEmpaquetada } from '../entorno'
 import type { ErrorResponse } from './types'
+import { clienteQueSeConecta } from '@/services/entorno'
 
 /**
  * Origen del backend fijado al compilar — el valor por defecto, no la última
@@ -182,7 +183,7 @@ export function esCorteDelCamino(e: unknown): boolean {
   return e instanceof ApiError && CODIGOS_DE_PASARELA.has(e.status) && e.detail === undefined
 }
 
-async function lanzarError(res: Response, path: string): Promise<never> {
+async function lanzarError(res: Response): Promise<never> {
   let detail: ErrorResponse | undefined
   try {
     detail = (await res.json()) as ErrorResponse
@@ -207,6 +208,15 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   if (authToken) {
     headers.set('Authorization', `Bearer ${authToken}`)
   }
+  // Qué somos: navegador, escritorio o Android. El servidor lo anota al abrir
+  // sesión para poder decir en el informe semanal desde qué se trabajó; no lo
+  // puede deducir del User-Agent (ver clienteQueSeConecta).
+  //
+  // Va SOLO aquí y no en las otras dos funciones de este archivo a propósito:
+  // el servidor la usa únicamente al crear la sesión, y el inicio de sesión
+  // pasa por `apiFetch`. Mandarla en cada descarga de documento no añadiría
+  // nada y sí una cabecera más en cada viaje.
+  headers.set('X-SICOT-Cliente', clienteQueSeConecta())
 
   const res = await fetch(`${apiBase()}${path}`, { ...options, headers })
 
@@ -215,7 +225,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   }
 
   if (!res.ok) {
-    await lanzarError(res, path)
+    await lanzarError(res)
   }
 
   if (authToken) oyenteDeContacto?.()
@@ -240,7 +250,7 @@ export async function apiFetchRespuesta(path: string, options: RequestInit = {})
   const res = await fetch(`${apiBase()}${path}`, { ...options, headers })
   if (res.status === 401 && esFalloDeSesion(path)) unauthorizedHandler?.()
   if (!res.ok) {
-    await lanzarError(res, path)
+    await lanzarError(res)
   }
   return res
 }
@@ -253,7 +263,7 @@ export async function apiFetchBlob(path: string, options: RequestInit = {}): Pro
   if (res.status === 401 && esFalloDeSesion(path)) unauthorizedHandler?.()
 
   if (!res.ok) {
-    await lanzarError(res, path)
+    await lanzarError(res)
   }
   return res.blob()
 }

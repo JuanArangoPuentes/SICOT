@@ -105,6 +105,49 @@ public class InformeParaElTecnico {
         enviar(servicio, "SICOT: " + servicio.etiqueta() + " volvió a funcionar", cuerpo);
     }
 
+    /**
+     * Un hecho GRAVE de seguridad, avisado <b>al momento</b> y no el lunes.
+     *
+     * <p>El informe semanal del servidor cuenta todo lo que pasó, y para un
+     * bloqueo por fuerza bruta o una firma cuyo documento ya no coincide con su
+     * huella, enterarse cinco días después no sirve de nada: cuando llegue el
+     * informe, quien lo intentaba ya terminó.
+     *
+     * <p>Va por los mismos tres sitios que un fallo de servicio —log, archivo y
+     * correo— y por el mismo motivo: un aviso que se queda en el log es un aviso
+     * que no existe.
+     *
+     * <p><b>No lleva el mecanismo de «servicio caído»</b> a propósito. Esto no
+     * es un servicio que se pueda reparar reintentando, así que no abre
+     * incidencia, no lo intenta arreglar {@code ReparadorDeServicios} y no se
+     * cierra con un «volvió a funcionar»: es un hecho que pasó y que alguien
+     * tiene que mirar.
+     *
+     * @param titulo qué pasó, en una línea
+     * @param cuerpo el detalle, ya redactado por quien lo detectó
+     */
+    public void informarHechoDeSeguridad(String titulo, String cuerpo) {
+        String texto = """
+                ═══════════════════════════════════════════════════════════════
+                 AVISO DE SEGURIDAD DE SICOT — %s
+
+                 %s
+
+                %s
+
+                 Esto NO es un fallo del servidor: es algo que alguien intentó o
+                 que no debería haber pasado. El servidor sigue funcionando.
+
+                 Queda anotado en la tabla `eventos_de_seguridad` y volverá a
+                 aparecer, con su contexto, en el informe semanal del lunes.
+                ═══════════════════════════════════════════════════════════════"""
+                .formatted(LocalDateTime.now(), titulo, cuerpo);
+
+        log.warn("\n{}", texto);
+        guardarConNombre("seguridad", texto);
+        enviarSinServicio("SICOT · aviso de seguridad: " + titulo, texto);
+    }
+
     private String redactar(Servicio servicio, SaludDelSistema.Incidencia incidencia) {
         return """
                 ═══════════════════════════════════════════════════════════════
@@ -171,14 +214,22 @@ public class InformeParaElTecnico {
     }
 
     private void guardar(Servicio servicio, String cuerpo) {
+        guardarConNombre(servicio.name().toLowerCase(), cuerpo);
+    }
+
+    /**
+     * El archivo, con un sufijo que diga de qué es. Separado de
+     * {@link #guardar} porque un aviso de seguridad no pertenece a ningún
+     * {@link Servicio}: no es un servicio que se haya caído.
+     */
+    private void guardarConNombre(String sufijo, String cuerpo) {
         if (directorio == null) {
             return;
         }
         try {
             Files.createDirectories(directorio);
             Path archivo = directorio.resolve(
-                    "%s-%s.txt".formatted(FECHA_DE_ARCHIVO.format(LocalDateTime.now()),
-                            servicio.name().toLowerCase()));
+                    "%s-%s.txt".formatted(FECHA_DE_ARCHIVO.format(LocalDateTime.now()), sufijo));
             Files.writeString(archivo, cuerpo);
             log.info("Informe para el técnico escrito en {}", archivo);
         } catch (IOException | RuntimeException e) {
@@ -186,6 +237,15 @@ public class InformeParaElTecnico {
             // propaga: esto corre en el camino de error de otro componente.
             log.warn("No se pudo escribir el informe en {}: {}", directorio, e.getMessage());
         }
+    }
+
+    /**
+     * Para lo que no es la caída de un servicio. No lleva la salvedad del
+     * {@link Servicio#CORREO} —no aplica— pero sí el mismo aviso cuando no hay
+     * destinatario configurado.
+     */
+    private void enviarSinServicio(String asunto, String cuerpo) {
+        enviar(null, asunto, cuerpo);
     }
 
     private void enviar(Servicio servicio, String asunto, String cuerpo) {
