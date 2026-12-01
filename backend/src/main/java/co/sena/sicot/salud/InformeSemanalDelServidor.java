@@ -85,6 +85,8 @@ public class InformeSemanalDelServidor {
 
     private static final DateTimeFormatter DIA =
             DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", new Locale("es", "CO"));
+    private static final DateTimeFormatter DIA_SIN_ANIO =
+            DateTimeFormatter.ofPattern("d 'de' MMMM", new Locale("es", "CO"));
     private static final DateTimeFormatter DIA_Y_HORA =
             DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, HH:mm", new Locale("es", "CO"));
     private static final DateTimeFormatter FECHA_DE_ARCHIVO =
@@ -171,7 +173,14 @@ public class InformeSemanalDelServidor {
         LocalDate ultimoDia = LocalDate.ofInstant(hasta, zona).minusDays(1);
 
         t.append("SICOT · ESTADO DEL SERVIDOR\n");
-        t.append("Semana del ").append(primerDia.format(DIA))
+        // «del 28 de noviembre al 1 de diciembre de 2026», no «del 28 de
+        // noviembre DE 2026 al 1 de diciembre DE 2026». El año se repite solo
+        // cuando la semana cruza de un año al siguiente, que es cuando hace
+        // falta de verdad.
+        t.append("Semana del ")
+                .append(primerDia.getYear() == ultimoDia.getYear()
+                        ? primerDia.format(DIA_SIN_ANIO)
+                        : primerDia.format(DIA))
                 .append(" al ").append(ultimoDia.format(DIA)).append(".\n");
         t.append("Informe generado el ").append(LocalDate.now(reloj).format(DIA))
                 .append(" por el propio servidor, sin intervención de nadie.\n");
@@ -209,17 +218,17 @@ public class InformeSemanalDelServidor {
             return;
         }
 
-        t.append("  ").append(delPeriodo.size()).append(" ingresos de ").append(personas)
-                .append(personas == 1 ? " persona" : " personas").append(". ");
+        t.append("  ").append(plural(delPeriodo.size(), "ingreso", "ingresos"))
+                .append(" de ").append(plural(personas, "persona", "personas")).append(". ");
         if (graves.isEmpty()) {
             t.append("Sin hechos de seguridad graves. ");
         } else {
-            t.append("ATENCIÓN: ").append(graves.size())
-                    .append(graves.size() == 1 ? " hecho grave de seguridad. " : " hechos graves de seguridad. ");
+            t.append("ATENCIÓN: ")
+                    .append(plural(graves.size(), "hecho grave de seguridad.", "hechos graves de seguridad."))
+                    .append(' ');
         }
         if (reinicios > 0) {
-            t.append("El backend arrancó ").append(reinicios)
-                    .append(reinicios == 1 ? " vez." : " veces.");
+            t.append("El backend arrancó ").append(plural(reinicios, "vez.", "veces."));
         } else {
             t.append("Sin reinicios del backend.");
         }
@@ -297,15 +306,16 @@ public class InformeSemanalDelServidor {
             t.append("     (y ").append(porPersona.size() - MAX_PERSONAS).append(" personas más)\n");
         }
 
-        t.append("   Cómo terminaron: ").append(cerradasPorLaPersona)
-                .append(" cerradas por la persona, ")
-                .append(delPeriodo.size() - cerradasPorLaPersona - revocadas - abiertas)
-                .append(" caducadas sin cerrarse");
+        int caducadas = delPeriodo.size() - cerradasPorLaPersona - revocadas - abiertas;
+        t.append("   Cómo terminaron: ")
+                .append(plural(cerradasPorLaPersona, "cerrada por la persona", "cerradas por la persona"))
+                .append(", ").append(plural(caducadas, "caducada sin cerrarse", "caducadas sin cerrarse"));
         if (revocadas > 0) {
-            t.append(", ").append(revocadas).append(" revocadas (cambio de contraseña o desactivación)");
+            t.append(", ").append(plural(revocadas, "revocada", "revocadas"))
+                    .append(" (cambio de contraseña o desactivación)");
         }
         if (abiertas > 0) {
-            t.append(", ").append(abiertas).append(" todavía abiertas");
+            t.append(", ").append(plural(abiertas, "todavía abierta", "todavía abiertas"));
         }
         t.append(".\n\n");
     }
@@ -351,8 +361,8 @@ public class InformeSemanalDelServidor {
         if (!insistentes.isEmpty()) {
             t.append("   Direcciones más insistentes (sin contar el ruido informativo):\n");
             for (Object[] fila : insistentes) {
-                t.append("     ").append(((Number) fila[1]).longValue())
-                        .append(" veces · ").append(fila[0]).append("\n");
+                t.append("     ").append(plural(((Number) fila[1]).longValue(), "vez", "veces"))
+                        .append(" · ").append(fila[0]).append("\n");
             }
             t.append("   Una dirección que aparece muchas veces no es prueba de un ataque, y muchas\n");
             t.append("   veces desde UNA sola dirección sí es el patrón que hay que mirar.\n");
@@ -367,8 +377,8 @@ public class InformeSemanalDelServidor {
         t.append("3. ¿ESTUVO LENTO?\n");
 
         if (reinicios > 0) {
-            t.append("   El backend arrancó ").append(reinicios)
-                    .append(reinicios == 1 ? " vez" : " veces").append(" en la semana.\n");
+            t.append("   El backend arrancó ").append(plural(reinicios, "vez", "veces"))
+                    .append(" en la semana.\n");
             t.append("   Un arranque puede ser un despliegue previsto o una caída; esto no distingue\n");
             t.append("   entre los dos, solo cuenta cuántos hubo.\n");
         }
@@ -408,7 +418,7 @@ public class InformeSemanalDelServidor {
             if (m.getPeticionesConError() != null) errores = Math.max(errores, m.getPeticionesConError());
         }
 
-        t.append("   Muestras tomadas: ").append(rendimiento.size()).append(".\n");
+        t.append("   ").append(plural(rendimiento.size(), "muestra tomada", "muestras tomadas")).append(".\n");
         t.append("   Peticiones atendidas: ").append(peticiones).append(".\n");
         if (pesoMedia > 0) {
             t.append("   Duración media de una petición: ").append(sumaMedias / pesoMedia).append(" ms.\n");
@@ -473,10 +483,11 @@ public class InformeSemanalDelServidor {
         t.append("   · El dispositivo y el navegador los DECLARA el programa que se conecta, en una\n");
         t.append("     cabecera que cualquiera puede escribir. Sirve para saber con qué se trabaja\n");
         t.append("     normalmente; no sirve como prueba de nada.\n");
-        t.append("   · El tiempo es «con actividad»: se mide con las peticiones que llegan, cada ")
-                .append(RastroDeIngresos.GRANULARIDAD.toMinutes()).append(" minutos\n");
-        t.append("     como máximo. Una sesión de un solo clic aparece como 0 minutos, y dejar la\n");
-        t.append("     pantalla abierta sin tocar nada no suma tiempo.\n");
+        t.append("   · El tiempo es «con actividad»: sale de las peticiones que de verdad llegan,\n");
+        t.append("     y la marca se refresca como mucho una vez cada ")
+                .append(RastroDeIngresos.GRANULARIDAD.toMinutes()).append(" minutos. Una sesión de\n");
+        t.append("     un solo clic aparece como 0 minutos, y dejar la pantalla abierta sin tocar\n");
+        t.append("     nada no suma tiempo.\n");
         t.append("   · El rendimiento son MUESTRAS cada pocos minutos, no vigilancia continua: un\n");
         t.append("     tirón de pocos segundos entre dos muestras puede no aparecer.\n");
         t.append("   · Los hechos informativos (tokens caducados, peticiones mal formadas) se cuentan\n");
@@ -532,6 +543,17 @@ public class InformeSemanalDelServidor {
         } catch (RuntimeException e) {
             log.error("No se pudo enviar el informe semanal a {}: {}", destinatario, e.getMessage());
         }
+    }
+
+    /**
+     * «1 ingreso» / «3 ingresos». Existe porque sin ella el informe escribía
+     * «1 veces» y «1 todavía abiertas», y eso solo se descubre LEYENDO el texto
+     * entero: ninguna aserción sobre fragmentos lo nota. Un informe que no
+     * concuerda se lee como generado por una máquina, y lo que se pidió es que
+     * lo lea una persona.
+     */
+    private static String plural(long cuantos, String singular, String plural) {
+        return cuantos + " " + (cuantos == 1 ? singular : plural);
     }
 
     /** Para que «90 minutos» se lea «1 h 30 min», que es como lo diría una persona. */

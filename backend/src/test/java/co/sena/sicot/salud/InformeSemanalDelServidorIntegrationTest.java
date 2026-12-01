@@ -85,7 +85,10 @@ class InformeSemanalDelServidorIntegrationTest extends PruebaDeIntegracion {
         assertThat(texto).contains("10.0.0.7");
         // 45 + 15 = 60 minutos, y se lee como lo diría una persona.
         assertThat(texto).contains("1 h 0 min");
-        assertThat(texto).contains("1 cerradas por la persona");
+        // En singular. La versión anterior de esta aserción decía «1 cerradas» y
+        // daba por bueno el error, que es lo que pasa cuando se comprueban
+        // fragmentos sin leer nunca el texto completo.
+        assertThat(texto).contains("1 cerrada por la persona");
     }
 
     @Test
@@ -101,7 +104,11 @@ class InformeSemanalDelServidorIntegrationTest extends PruebaDeIntegracion {
         assertThat(texto).contains("precisión de 5 minutos");
         assertThat(texto)
                 .as("quien lee tiene que saber que una sesión de un clic sale como 0")
-                .contains("Una sesión de un solo clic aparece como 0 minutos");
+                // Sin el principio de la frase: al reescribir ese párrafo para
+                // que se leyera mejor, el salto de línea cayó en medio y esta
+                // aserción falló con un informe correcto. Se comprueba la parte
+                // que no depende de dónde corte la línea.
+                .contains("un solo clic aparece como 0 minutos");
     }
 
     @Test
