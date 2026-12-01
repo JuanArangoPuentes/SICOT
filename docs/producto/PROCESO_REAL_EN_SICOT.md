@@ -82,6 +82,13 @@ momento el supervisor no tiene internet, no ve lo nuevo hasta que la tenga. Que
 eso baste o no es la pregunta 1 de abajo; sincronizar sin conexión es mucho más
 trabajo, y no se construye sin saber que hace falta.
 
+> **Actualización (desde la 0.8.0, 05-11-2026).** Esto ya cambió: el supervisor
+> sí trabaja sin conexión en la aplicación de escritorio y en el teléfono. Ve la
+> última copia de sus contratos, cierra o avanza sub-pasos y lo hecho se envía
+> al volver la red, con la hora en que lo hizo
+> ([ADR-015](../decisiones/ADR-015-trabajo-sin-conexion-del-supervisor.md)).
+> Cómo se usa, en el [manual de usuario](MANUAL_DE_USUARIO.md).
+
 **Respuesta a su pregunta** («¿qué pasa si el supervisor tiene instalado el
 sistema y realizará un nuevo contrato?»): el contrato nuevo se suma a los que ya
 tiene. El supervisor elige en qué contrato trabaja desde un selector en la parte

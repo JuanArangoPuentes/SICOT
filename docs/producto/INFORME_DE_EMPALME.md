@@ -76,8 +76,10 @@ paso ya está cerrado y le llega el aviso.
 | 2.3 | Verificación de especificaciones en SECOP II |
 | 2.4 | Contacto con el contratista y acuerdo de entregas |
 
-Aquí empieza el trabajo real. SICOT le arma el acta con los datos del contrato;
-él la revisa y la firma. En el 2.3 el sistema consulta los datos abiertos del
+Aquí empieza el trabajo real. El Acta de Inicio la elabora Contratación y se la
+envía por correo, como en la realidad (SICOT dejó de generarla el 15-10-2026); en
+el 2.1 el supervisor carga el acta firmada y la evidencia de haberla devuelto, y
+con eso el contrato arranca. En el 2.3 el sistema consulta los datos abiertos del
 SECOP y le muestra las diferencias contra lo que tiene registrado. En el 2.4
 guarda las fechas de entrega acordadas y los contactos de SST y ambiental, que
 antes no tenían dónde quedar.
