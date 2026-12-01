@@ -13,12 +13,22 @@
 
     <groupId>co.sena</groupId>
     <artifactId>sicot-backend</artifactId>
-    <version>0.1.0</version>
+    <version>1.0.0</version>
     <name>SICOT Backend</name>
     <description>
         Backend de SICOT — Sistema Inteligente para la Gestión y Acompañamiento de Contratos.
         Centro Tecnológico del Mobiliario (SENA - Regional Antioquia).
     </description>
+
+    <developers>
+        <developer>
+            <name>Juan Santiago Arango Puentes</name>
+            <email>jarangop8@soy.sena.edu.co</email>
+            <roles>
+                <role>autor</role>
+            </roles>
+        </developer>
+    </developers>
 
     <properties>
         <java.version>25</java.version>
@@ -241,6 +251,19 @@
                         <profile>dev</profile>
                     </profiles>
                 </configuration>
+                <executions>
+                    <!--
+                        build-info escribe META-INF/build-info.properties con la
+                        versión de este pom. Swagger la lee de ahí (OpenApiConfig)
+                        en vez de llevarla escrita a mano: la escrita a mano se
+                        quedó en 0.1.0 mientras el producto llegaba a la 0.10.0.
+                    -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <!--

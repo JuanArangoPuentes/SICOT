@@ -120,7 +120,7 @@ mano en desarrollo hay que decirlo:
 
 ```bash
 mvn clean package
-SPRING_PROFILES_ACTIVE=dev java -jar target/sicot-backend-0.1.0.jar
+SPRING_PROFILES_ACTIVE=dev java -jar target/sicot-backend-1.0.0.jar
 ```
 
 - API: <http://localhost:8080/api>
@@ -199,7 +199,7 @@ co.sena.sicot
 ├── mapper/      → entidad ↔ DTO
 ├── repository/  → Spring Data JPA
 ├── security/    → JWT, filtro, CORS, BCrypt, autorización por rol y por contrato
-└── service/     → lógica de negocio (incluye GcconP010Plantilla: las 6 etapas/27 subetapas,
+└── service/     → lógica de negocio (incluye GcconP010Plantilla: las 6 etapas/21 subetapas,
                    y ListaChequeoService: catálogo de listas de chequeo oficiales)
 
 src/main/resources/listas-chequeo/  → las 8 listas de chequeo oficiales en JSON

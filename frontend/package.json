@@ -1,6 +1,7 @@
 {
   "name": "sicot-frontend",
   "private": true,
+  "author": "Juan Santiago Arango Puentes",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
