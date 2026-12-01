@@ -1746,7 +1746,7 @@ export default function SupervisorPanel({
                       borderColor: step.status === 'active' ? 'var(--accent)' : 'var(--border)',
                     }}
                   >
-                    {/* Un <button>, por la regla de la ADR-018. Plegar y
+                    {/* Un <button>, por la regla de la ADR-020. Plegar y
                         desplegar un paso es la navegación principal del panel
                         del supervisor: con un <div onClick> no se alcanzaba
                         con el teclado, y quien no usa ratón no podía abrir

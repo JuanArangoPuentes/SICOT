@@ -216,6 +216,7 @@ class EsquemaPostgreSqlIntegrationTest {
                 "tareas_automatizadas",
                 "items_solicitud_pedido", "entregas_acordadas", "contactos_del_contrato",
                 "sesiones_cerradas",
+                "ingresos", "eventos_de_seguridad", "muestras_de_rendimiento",
                 "flyway_schema_history");
     }
 

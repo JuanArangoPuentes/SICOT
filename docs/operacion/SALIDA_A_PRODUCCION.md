@@ -129,8 +129,11 @@ Si prefiere clave pública, la guía está en el mismo documento; la clave va en
    reconstrucción y un final sin `VUELTA ATRÁS`. La primera reconstrucción de
    la 1.0.0 tarda varios minutos (backend y frontend se compilan desde cero).
 
-4. [ ] La base quedó en la migración 26 (la 1.0.0 trae la V25, cierre de sesión
-       real, y la V26, el origen AGENTE en la bitácora; las dos solo añaden):
+4. [ ] La base quedó en la migración 27 (V25, cierre de sesión real; V26, el
+       origen AGENTE en la bitácora; V27, el rastro de accesos, los hechos de
+       seguridad y las muestras de rendimiento del informe semanal; las tres
+       solo añaden tablas, columnas o índices). La V25 a la V27 pudieron haber
+       llegado ya con el #199, que se fusionó a `master` el 01-12-2026:
 
        ```bash
        docker exec sicot-db psql -U sicot -d sicot -c \
@@ -207,8 +210,8 @@ pero aparece un fallo grave que obliga a volver a la 0.10.0:
 1. En GitHub, **revertir la fusión** en `master` (botón *Revert* del PR). El
    servidor despliega el revertido en la siguiente vuelta, como cualquier otra
    versión.
-2. La V25 y la V26 se quedan en la base: solo añaden una tabla, una columna y
-   un valor permitido, y la 0.10.0 arranca con ellas. Flyway ignora por
+2. La V25 a la V27 se quedan en la base: solo añaden tablas, una columna,
+   índices y un valor permitido, y la versión anterior arranca con ellas. Flyway ignora por
    defecto las migraciones aplicadas que el código no conoce (las «futuras»),
    e Hibernate solo comprueba que existan las columnas que sus entidades usan:
    una tabla o una columna de más no rompe esa validación.

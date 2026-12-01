@@ -7,6 +7,8 @@ import co.sena.sicot.exception.CredencialesInvalidasException;
 import co.sena.sicot.repository.UsuarioRepository;
 import co.sena.sicot.security.JwtService;
 import co.sena.sicot.security.LoginAttemptService;
+import co.sena.sicot.vigilancia.AvisoDeSeguridad;
+import co.sena.sicot.vigilancia.RastroDeIngresos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -48,6 +50,18 @@ class AuthServiceTest {
 
     @Mock
     private LoginAttemptService loginAttemptService;
+
+    /**
+     * Los dos que dejan constancia: el rastro del ingreso y los hechos de
+     * seguridad. Aquí son simulados porque lo que esta clase comprueba es el
+     * ORDEN de las comprobaciones del login, no lo que se anota; que se anote
+     * lo tiene su propia prueba de integración.
+     */
+    @Mock
+    private RastroDeIngresos rastro;
+
+    @Mock
+    private AvisoDeSeguridad seguridad;
 
     @InjectMocks
     private AuthService authService;

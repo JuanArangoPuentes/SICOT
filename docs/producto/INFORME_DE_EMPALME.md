@@ -242,7 +242,7 @@ decide. Propone, y una persona confirma.
 | Backend | 253 archivos Java, ~32.800 líneas (sin contar las pruebas) |
 | Frontend | 143 archivos TypeScript, ~30.600 líneas (con las pruebas) |
 | Pruebas automáticas | **1 164 en el backend, 479 en el frontend** — todas en verde el 30-11-2026 |
-| Migraciones de base de datos | 19 (V1 y V9 a V26) |
+| Migraciones de base de datos | 20 (V1 y V9 a V27) |
 | Endpoints de la API | 63 en 18 controladores, inventariados y vigilados por una prueba |
 | Decisiones registradas (ADR) | 18 |
 
@@ -372,7 +372,7 @@ seguir sin red dentro de los límites de ADR-015, y el respaldo diario es lo que
 acota lo que se puede perder (ADR-002).
 
 **Un solo constructor.** El proyecto lo lleva una persona. Las decisiones están
-escritas junto al código —18 ADR— precisamente para que eso no se vuelva un
+escritas junto al código —20 ADR— precisamente para que eso no se vuelva un
 problema.
 
 ---
@@ -444,7 +444,7 @@ la sección 9.
 | Qué busca | Dónde |
 |---|---|
 | Cómo se usa, pantalla por pantalla | [`docs/producto/MANUAL_DE_USUARIO.md`](./MANUAL_DE_USUARIO.md) |
-| Por qué se decidió algo | `docs/decisiones/` — 18 ADR |
+| Por qué se decidió algo | `docs/decisiones/` — 20 ADR |
 | El proceso real, con los formatos | `docs/producto/PROCESO_REAL_EN_SICOT.md` |
 | Instalar en el Centro | `INSTALACION.md` |
 | Probar en otro equipo o teléfono | `docs/operacion/PROBAR_EN_OTRO_DISPOSITIVO.md` |

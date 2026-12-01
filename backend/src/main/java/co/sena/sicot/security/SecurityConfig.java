@@ -259,7 +259,14 @@ public class SecurityConfig {
         // desde la app de escritorio y el APK, que siempre llaman entre
         // orígenes; sin permitirla aquí, el navegador cortaba el reenvío en la
         // comprobación previa y los cambios guardados sin red no salían nunca.
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", HechoSinConexionInterceptor.CABECERA));
+        // Lista BLANCA: una cabecera que no esté aquí la bloquea el navegador en
+        // el preflight, y el síntoma es una petición que nunca llega sin ningún
+        // error en el servidor. `X-SICOT-Cliente` es con la que el frontend
+        // declara si es navegador, escritorio o Android, y sin ella el informe
+        // semanal no podría distinguirlos (ver Dispositivo).
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type",
+                HechoSinConexionInterceptor.CABECERA,
+                co.sena.sicot.vigilancia.Dispositivo.CABECERA));
         // Retry-After también: la app de escritorio siempre llama entre orígenes
         // (tauri.localhost → servidor) y sin exponerla no podía decir cuántos
         // minutos esperar tras un 429 en el inicio de sesión.

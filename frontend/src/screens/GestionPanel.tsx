@@ -1130,7 +1130,7 @@ export default function GestionPanel({
                   handleFilesChosen(f)
                 }}
               />
-              {/* Un <button>, por la regla de la ADR-018: abre el selector de
+              {/* Un <button>, por la regla de la ADR-020: abre el selector de
                   archivos, y como <div> no había forma de cargar un documento
                   sin ratón. Los estilos propios del botón se anulan aquí para
                   que siga viéndose como la zona de arrastre que era. */}

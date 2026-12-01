@@ -31,7 +31,7 @@ Las siglas del proceso (CDP, RP, ESUCON, GCCON-F-0xx…): [**Glosario**](./docs/
 | Instalarlo en un servidor | [`INSTALACION.md`](./INSTALACION.md) y la [guía de la salida a producción](./docs/operacion/SALIDA_A_PRODUCCION.md) |
 | Operarlo | [Cuando algo falla](./docs/operacion/CUANDO_ALGO_FALLA.md), [actualización automática](./docs/operacion/ACTUALIZACION_AUTOMATICA.md), [respaldo y restauración](./docs/operacion/BACKUP_Y_RESTAURACION.md), [secretos](./docs/operacion/GESTION_DE_SECRETOS.md) |
 | Desarrollar sobre él | [`CONTRIBUTING.md`](./CONTRIBUTING.md), [backend](./backend/README.md), [frontend](./frontend/README.md), [MCP](./mcp/README.md), [modelo de datos](./docs/operacion/MODELO_DE_DATOS.md), [endpoints](./docs/api/INVENTARIO_ENDPOINTS.md) |
-| Saber por qué es así | [Decisiones de arquitectura (18 ADR)](./docs/decisiones/README.md) |
+| Saber por qué es así | [Decisiones de arquitectura (20 ADR)](./docs/decisiones/README.md) |
 | Reportar un fallo de seguridad | [`SECURITY.md`](./SECURITY.md) |
 
 ## Arquitectura
@@ -263,7 +263,9 @@ que volver a tomar, probablemente mal, si no estuvieran escritas— viven en
 | [015](./docs/decisiones/ADR-015-trabajo-sin-conexion-del-supervisor.md) | Trabajo sin conexión del supervisor |
 | [016](./docs/decisiones/ADR-016-propagacion-entre-equipos.md) | Que dos equipos del mismo supervisor se vean casi al instante |
 | [017](./docs/decisiones/ADR-017-actualizacion-automatica.md) | Que el servidor y la aplicación se actualicen solos |
-| [018](./docs/decisiones/ADR-018-lo-que-se-pulsa-es-un-boton.md) | Lo que se pulsa es un `<button>` |
+| [018](./docs/decisiones/ADR-018-imagen-del-frontend.md) | Cómo se construye la imagen que sirve la aplicación web (sobre Alpine) |
+| [019](./docs/decisiones/ADR-019-que-vigila-sicot-de-si-mismo.md) | Qué vigila SICOT de sí mismo, y qué queda fuera |
+| [020](./docs/decisiones/ADR-020-lo-que-se-pulsa-es-un-boton.md) | Lo que se pulsa es un `<button>` |
 
 Un ADR **no se edita para cambiar la decisión**: se escribe uno nuevo que lo
 reemplaza. El historial de por qué el sistema tuvo una forma anterior es parte

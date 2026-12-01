@@ -4,6 +4,11 @@ Esto describe lo que hace el sistema por su cuenta cuando una de sus piezas deja
 de funcionar: cómo se entera, qué intenta, a quién avisa y qué ve mientras tanto
 la persona que estaba trabajando.
 
+> **Esto es para cuando algo SE CAE.** Lo que el servidor vigila cuando *no* se
+> cae nada —quién entró, desde dónde, cuánto tiempo, qué intentos de acceso hubo
+> y si estuvo lento— y el informe que llega los lunes están en
+> [VIGILANCIA_Y_ESTADO_DEL_SERVIDOR.md](./VIGILANCIA_Y_ESTADO_DEL_SERVIDOR.md).
+
 ## Por qué existe esto
 
 Por una lección con fecha. El **11-11-2026** se revisó el servidor del Centro y

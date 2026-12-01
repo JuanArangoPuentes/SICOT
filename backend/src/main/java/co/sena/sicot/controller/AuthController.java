@@ -1,6 +1,8 @@
 package co.sena.sicot.controller;
 
+import co.sena.sicot.config.AgenteQueActuaInterceptor;
 import co.sena.sicot.dto.auth.AuthResponse;
+import co.sena.sicot.vigilancia.Dispositivo;
 import co.sena.sicot.dto.auth.LoginRequest;
 import co.sena.sicot.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -58,6 +60,13 @@ public class AuthController {
         //
         // Aquí decía antes que la opción correcta era `framework`. No lo es:
         // esa estrategia cree la cabecera venga de quien venga.
-        return ResponseEntity.ok(authService.login(request, peticion.getRemoteAddr()));
+        // Las tres cabeceras de las que sale «con qué entró». Ninguna es de
+        // fiar por sí sola —las escribe el cliente— y el informe lo dice así;
+        // ver la cabecera de Dispositivo.
+        Dispositivo dispositivo = Dispositivo.leer(
+                peticion.getHeader(Dispositivo.CABECERA),
+                peticion.getHeader("User-Agent"),
+                peticion.getHeader(AgenteQueActuaInterceptor.CABECERA));
+        return ResponseEntity.ok(authService.login(request, peticion.getRemoteAddr(), dispositivo));
     }
 }

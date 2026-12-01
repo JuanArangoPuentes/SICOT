@@ -170,7 +170,11 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
      */
     @Test
     void unaCargaMultipartIlegibleEs400() {
-        var respuesta = new GlobalExceptionHandler().cargaMalFormada(
+        // AvisoDeSeguridad.NINGUNO: este manejador no anota nada de seguridad, y
+        // lo que se prueba aquí es el 400. Es justo para esto que esa constante
+        // existe (mismo patrón que AvisoDeSalud.NINGUNO).
+        var respuesta = new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO)
+                .cargaMalFormada(
                 new MultipartException("Failed to parse multipart servlet request"),
                 new ServletWebRequest(
                         new MockHttpServletRequest("POST", "/api/contratos/1/documentos")));
@@ -186,7 +190,7 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
      */
     @Test
     void unaSubidaQuePasaDelTopeEs413ConLaCifra() {
-        var respuesta = new GlobalExceptionHandler().archivoDemasiadoGrande(
+        var respuesta = new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO).archivoDemasiadoGrande(
                 new org.springframework.web.multipart.MaxUploadSizeExceededException(21L * 1024 * 1024),
                 new ServletWebRequest(new MockHttpServletRequest("POST", "/api/contratos/1/documentos")));
 
@@ -203,7 +207,7 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
     void unClienteQueSeDesconectaNoEsUnErrorInternoNiSeLeEscribeCuerpo() {
         var respuesta = new org.springframework.mock.web.MockHttpServletResponse();
 
-        new GlobalExceptionHandler().respuestaAsincronaPerdida(
+        new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO).respuestaAsincronaPerdida(
                 new org.springframework.web.context.request.async.AsyncRequestNotUsableException("Broken pipe"),
                 new ServletWebRequest(new MockHttpServletRequest("POST", "/api/contratos/1/copiloto/chat/en-vivo")),
                 respuesta);
@@ -216,7 +220,7 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
     void unaRespuestaAsincronaQueSeQuedaSinTiempoEs503SinCuerpo() {
         var respuesta = new org.springframework.mock.web.MockHttpServletResponse();
 
-        new GlobalExceptionHandler().respuestaAsincronaPerdida(
+        new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO).respuestaAsincronaPerdida(
                 new org.springframework.web.context.request.async.AsyncRequestTimeoutException(),
                 new ServletWebRequest(new MockHttpServletRequest("POST", "/api/contratos/1/copiloto/chat/en-vivo")),
                 respuesta);

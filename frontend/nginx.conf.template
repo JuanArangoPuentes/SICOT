@@ -1,11 +1,16 @@
 # ═══════════════════════════════════════════════════════════════════════════
 # ESTE ARCHIVO ES UNA PLANTILLA, NO UNA CONFIGURACIÓN LISTA
 #
-# La imagen `nginx/nginx-unprivileged` procesa al arrancar todo lo que
-# encuentre en /etc/nginx/templates/*.template: sustituye las variables de
-# entorno con `envsubst` y escribe el resultado en /etc/nginx/conf.d/. Por eso
-# frontend/Dockerfile copia este archivo a
+# El entrypoint de la imagen (frontend/docker-entrypoint.sh) procesa al arrancar
+# todo lo que encuentre en /etc/nginx/templates/*.template: sustituye las
+# variables de entorno con `envsubst` y escribe el resultado en
+# /etc/nginx/conf.d/. Por eso frontend/Dockerfile copia este archivo a
 # /etc/nginx/templates/default.conf.template y NO a conf.d directamente.
+#
+# Ese paso lo hacía la imagen `nginxinc/nginx-unprivileged` hasta el
+# 01-12-2026; desde que la imagen se arma sobre Alpine (ADR-018) lo hace un
+# script del repositorio. Para esta plantilla no cambia nada: mismo directorio
+# de entrada, misma salida y el mismo filtro de variables.
 #
 # Se hizo así por UNA sola línea: los orígenes extra de `connect-src` (ver el
 # bloque de la CSP más abajo), que hacen falta en desarrollo y sobran en
@@ -34,11 +39,19 @@ server_tokens off;
 
 server {
     listen 8443;
-    # Explícito (no delegado al entrypoint de la imagen): con la imagen
-    # nginx-unprivileged este archivo queda con dueño root y el usuario no-root
-    # del contenedor no puede reescribirlo para agregar esto solo, así que se
-    # declara acá directamente — sin esto, "localhost" adentro del contenedor
-    # puede resolver primero a ::1 y el healthcheck falla con "connection refused".
+    # Explícito, y tiene que seguir estándolo: sin esta línea "localhost" dentro
+    # del contenedor puede resolver primero a ::1 y el healthcheck falla con
+    # "connection refused". La imagen oficial lo añadía sola con un script
+    # (10-listen-on-ipv6-by-default.sh) que nuestro entrypoint no reimplementa
+    # a propósito — lo que no se usa, no se mantiene—, así que aquí es la única
+    # declaración que hay.
+    #
+    # OJO si alguien la quita o la prueba fuera del CI: `nginx -t` ABRE los
+    # sockets para validar, no solo lee el archivo. En un entorno sin IPv6 falla
+    # con «socket() [::]:8443 failed (97: Address family not supported by
+    # protocol)», y eso NO es un error de este archivo: es que ahí no hay IPv6.
+    # Comprobado el 01-12-2026 construyendo esta imagen en un contenedor sin
+    # IPv6, donde el chequeo del CI no se puede reproducir tal cual.
     listen [::]:8443;
     server_name _;
     root /usr/share/nginx/html;

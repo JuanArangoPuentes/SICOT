@@ -43,7 +43,31 @@ WORKDIR /app
 # que SICOT usa de verdad: PDFBox mide y dibuja texto al armar los documentos
 # formales y POI al generar el XLSX de la solicitud de pedido, así que no es un
 # paquete que se pueda quitar en vez de parchear.
+#
+# openssl (CI del 01-12-2026): la base trae libcrypto3, libssl3 y openssl en
+# 3.5.9-r0, con CVE-2026-124709 (HIGH, denegación de servicio por fuga de
+# memoria al manejar streams QUIC), y Alpine publicó 3.5.9-r2. Se anclan los
+# TRES porque los tres están instalados y los tres salen del mismo paquete
+# fuente: libcrypto3 y libssl3 son los que enlaza la JRE —y con ellos el TLS
+# del backend hacia el servidor de correo y hacia Ollama—, y `openssl`, la
+# herramienta de línea de órdenes, que SICOT no usa dentro del contenedor (los
+# `openssl rand` de la documentación los ejecuta el técnico en el anfitrión, y
+# el respaldo cifra con gpg) pero que viene instalada en la base y Trivy la
+# reporta igual.
+#
+# SICOT no habla QUIC por ninguna parte, así que el alcance real es nulo; se
+# sube igual porque el arreglo ya está publicado y la compuerta de imágenes no
+# distingue, que es precisamente lo que la hace útil.
+#
+# NOTA, y es el cuarto anclaje de esta imagen en seis semanas: la ADR-018 quitó
+# este impuesto del frontend armando esa imagen sobre Alpine con `apk upgrade`.
+# Aquí NO se ha hecho lo mismo a propósito: esta base la publica Temurin con su
+# JRE dentro, no la armamos nosotros, así que divergir de ella tiene un coste
+# que allí no existía. Si los anclajes siguen llegando cada pocas semanas, la
+# conversación que toca es si el backend merece el mismo tratamiento — con su
+# propio ADR, no de refilón en una línea de `apk`.
 RUN apk add --no-cache "libexpat>=2.10.0-r0" "brotli-libs>=1.2.1-r0" "libfontenc>=1.1.10-r0" \
+    "libcrypto3>=3.5.9-r2" "libssl3>=3.5.9-r2" "openssl>=3.5.9-r2" \
     && apk add --no-cache wget \
     && addgroup -S sicot && adduser -S sicot -G sicot
 

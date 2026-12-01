@@ -668,7 +668,13 @@ jobs:
       - name: Revisar los scripts con ShellCheck
         # Viene instalado en la imagen del runner. Desde «warning»: los avisos
         # de estilo («info») no dicen nada de si el script funciona.
-        run: shellcheck --severity=warning scripts/*.sh
+        #
+        # frontend/docker-entrypoint.sh entra en la lista aunque no viva en
+        # scripts/: es el que rinde las plantillas de nginx y decide si el
+        # contenedor del frontend arranca (ADR-018). Un fallo suyo no se ve en
+        # ninguna prueba del frontend, porque ocurre antes de que haya nada que
+        # probar.
+        run: shellcheck --severity=warning scripts/*.sh frontend/docker-entrypoint.sh
 
       - name: Un respaldo fallido no deja nada en la carpeta vigilada
         run: bash scripts/prueba-respaldo-sicot.sh

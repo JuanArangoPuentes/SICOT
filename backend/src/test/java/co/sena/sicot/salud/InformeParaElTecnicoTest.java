@@ -47,6 +47,33 @@ class InformeParaElTecnicoTest {
             "el más reciente tiene 119 h de antigüedad", 2, false);
 
     @Test
+    @DisplayName("un hecho grave de seguridad avisa al momento, por archivo y por correo")
+    void elAvisoDeSeguridadSaleAlMomento(@TempDir Path directorio) {
+        // No espera al informe semanal: un bloqueo por fuerza bruta descubierto
+        // cinco días después no sirve de nada, porque quien lo intentaba ya
+        // terminó.
+        EmailService email = mock(EmailService.class);
+        InformeParaElTecnico informe = new InformeParaElTecnico(
+                proveedor(email), "tecnico@ejemplo.co", directorio.toString());
+
+        informe.informarHechoDeSeguridad("bloqueo temporal por acumular intentos fallidos",
+                " Cuenta: supervisor@soy.sena.edu.co\n Desde: 203.0.113.9");
+
+        List<Path> archivos = listar(directorio);
+        assertThat(archivos).hasSize(1);
+        assertThat(archivos.get(0).getFileName().toString()).endsWith("-seguridad.txt");
+        assertThat(leer(archivos.get(0)))
+                .contains("AVISO DE SEGURIDAD DE SICOT")
+                .contains("203.0.113.9")
+                // No puede leerse como una caída: el servidor está bien, y
+                // confundir las dos cosas manda al técnico a reiniciar servicios
+                // en vez de a mirar quién está intentando entrar.
+                .contains("NO es un fallo del servidor");
+        verify(email).enviar(eq("tecnico@ejemplo.co"),
+                org.mockito.ArgumentMatchers.contains("aviso de seguridad"), anyString());
+    }
+
+    @Test
     @DisplayName("el informe se escribe en un archivo que sobrevive al reinicio del contenedor")
     void seEscribeUnArchivoPorIncidencia(@TempDir Path directorio) {
         InformeParaElTecnico informe = new InformeParaElTecnico(

@@ -119,6 +119,22 @@ services:
       # quedó demostrado que un aviso que nadie va a leer no sirve de nada: la
       # vigilancia del respaldo llevaba días gritando en el log.
       SICOT_TECNICO_EMAIL: ${SICOT_TECNICO_EMAIL:-}
+      # El informe semanal del estado del servidor (ADR-019): quién entró y
+      # desde qué dispositivos, cuánto tiempo, qué intentos de acceso hubo y si
+      # estuvo lento. Va a una dirección PROPIA y no a la cuenta que entrega las
+      # credenciales, que queda exclusivamente para eso.
+      #
+      # Vacío = el informe se sigue escribiendo en el log y en /informes, pero no
+      # se manda por correo. No falla en silencio: el log lo dice con esas
+      # palabras.
+      SICOT_ESTATUS_EMAIL: ${SICOT_ESTATUS_EMAIL:-}
+      # Cuándo se manda, en la zona horaria del Centro. Sin definir, los lunes a
+      # las 7:20 (ver application.properties).
+      SICOT_ESTATUS_CRON: ${SICOT_ESTATUS_CRON:-0 20 7 * * MON}
+      # Días que se conserva el rastro de accesos y de seguridad. Son DATOS
+      # PERSONALES (IP y dispositivo de cada persona), así que el plazo es una
+      # decisión del Centro; 90 días sin definir.
+      SICOT_VIGILANCIA_RETENCION_DIAS: ${SICOT_VIGILANCIA_RETENCION_DIAS:-90}
       # Los informes, además, en un volumen. En el sistema de archivos del
       # contenedor se perderían en cada despliegue, que aquí es cada vez que
       # master avanza, y el historial de desde cuándo falla algo es justo lo que
