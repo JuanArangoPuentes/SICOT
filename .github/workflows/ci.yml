@@ -99,6 +99,21 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Caché del propio Maven
+        # `cache: maven` de setup-java guarda ~/.m2/repository y NO ~/.m2/wrapper,
+        # que es donde `./mvnw` baja la distribución de Maven (unos 9 MB de Maven
+        # Central). Así que cada job se la bajaba otra vez, y cada descarga es
+        # otra oportunidad de que la red falle: el 25-11-2026 el job del backend
+        # murió con «wget: Failed to fetch apache-maven-3.9.15-bin.zip» antes de
+        # compilar una sola clase.
+        #
+        # La clave cuelga del archivo que fija la versión: cambiarla invalida el
+        # caché sola, que es justo lo que debe pasar.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Compilar y probar
         # `verify` cubre compilación + pruebas unitarias e de integración (H2)
         # + la verificación del esquema contra PostgreSQL.
@@ -285,6 +300,14 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Caché del propio Maven
+        # El mismo paso que en el job `backend`, con el motivo explicado allí:
+        # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Poblar el caché de Maven antes de escanear
         working-directory: backend
         # Trivy resuelve el árbol del `pom.xml` por su cuenta. Sin el caché
@@ -340,6 +363,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Caché del propio Maven
+        # El mismo paso que en el job `backend`, con el motivo explicado allí:
+        # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
 
       # La base de la NVD se guarda entre ejecuciones. Sin esto, cada run bajaba
       # los ~400.000 registros enteros: el análisis tardaba 14 s y el job entre
@@ -461,10 +492,39 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Construir imagen del backend
-        run: docker build -t sicot-backend:ci ./backend
+        # REINTENTO POR LA RED, no por el resultado. Dentro de este build corre
+        # `mvn dependency:go-offline` contra Maven Central sin ningún caché, y el
+        # 25-11-2026 murió con «Could not find artifact
+        # spring-boot-starter-parent:pom:4.1.2 in central», sin llegar nunca al
+        # escaneo de Trivy.
+        #
+        # Reintentar aquí es seguro y conviene decir por qué: este build NO
+        # EJECUTA PRUEBAS (-DskipTests en el Dockerfile), así que un fallo real
+        # —un error de compilación, una dependencia que de verdad no existe—
+        # vuelve a fallar las tres veces. Lo único que el reintento puede
+        # convertir en verde es un fallo de red, que es lo que se buscaba.
+        #
+        # Lo que NO se hace en ninguna parte de este archivo es reintentar un
+        # paso que corra pruebas: eso convierte una prueba inestable en una
+        # compuerta que miente.
+        run: |
+          for intento in 1 2 3; do
+            docker build -t sicot-backend:ci ./backend && exit 0
+            echo "::warning::La imagen del backend falló en el intento $intento de 3; se reintenta en 15 s."
+            sleep 15
+          done
+          exit 1
 
       - name: Construir imagen del frontend
-        run: docker build -t sicot-frontend:ci ./frontend
+        # Mismo motivo que la de arriba: dentro corre `npm ci` y `apk add`
+        # contra la red, y tampoco ejecuta pruebas.
+        run: |
+          for intento in 1 2 3; do
+            docker build -t sicot-frontend:ci ./frontend && exit 0
+            echo "::warning::La imagen del frontend falló en el intento $intento de 3; se reintenta en 15 s."
+            sleep 15
+          done
+          exit 1
 
       - name: Comprobar la configuración de nginx dentro de la imagen
         # Un error de sintaxis en nginx.conf.template no rompe el `docker build`
@@ -699,6 +759,14 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Caché del propio Maven
+        # El mismo paso que en el job `backend`, con el motivo explicado allí:
+        # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Empaquetar el backend sin pruebas
         # Sin pruebas a propósito: el job `backend` ya las corrió. Repetirlas
         # aquí duplicaría varios minutos para comprobar lo mismo dos veces.
@@ -753,8 +821,21 @@ jobs:
         # y el de teléfono, que es el mismo motor con otro tamaño y emulación
         # táctil—. Descargar Firefox y WebKit sería pagar minutos por navegadores
         # que ninguna prueba abre.
+        #
+        # El reintento es por `--with-deps`, que por debajo hace `apt-get
+        # install` de las librerías del navegador: el 01-12-2026 ese paso murió
+        # con «Failed to fetch … fonts-freefont-ttf» desde security.ubuntu.com y
+        # la suite NO LLEGÓ A CORRER NI UNA PRUEBA. Instalar un navegador es
+        # idempotente y no ejecuta nada de SICOT, así que reintentar no puede
+        # tapar un fallo del producto.
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: |
+          for intento in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "::warning::La instalación del navegador falló en el intento $intento de 3; se reintenta en 20 s."
+            sleep 20
+          done
+          exit 1
 
       - name: Ejecutar la suite completa
         # Los dos proyectos: `chromium` (escritorio) y `movil` (Pixel 7). El
