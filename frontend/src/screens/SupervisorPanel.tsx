@@ -35,7 +35,7 @@ const SIN_ALERTAS: never[] = []
 const SIN_DOCUMENTOS: never[] = []
 import { usePrefs } from '@/prefs'
 import AppShell, { type NavGroup } from '@/components/AppShell'
-import Registros, { type Registro } from '@/components/Registros'
+import Registros, { type EstadoDeRegistros, type Registro } from '@/components/Registros'
 import Bandeja, { type ItemBandeja } from '@/components/supervisor/Bandeja'
 import ContratoInfo from '@/components/supervisor/ContratoInfo'
 import VistaDocumentos from '@/components/supervisor/VistaDocumentos'
@@ -365,6 +365,8 @@ export default function SupervisorPanel({
   onOpenSettings,
   onStartTour,
   registros,
+  estadoRegistros = 'listo',
+  onReintentarRegistros,
   onRefreshRegistros,
   pedidosCopiloto = 0,
   onContratoActualizado,
@@ -384,6 +386,9 @@ export default function SupervisorPanel({
   onOpenSettings: () => void
   onStartTour: () => void
   registros: Registro[]
+  /** Si la bitácora se está consultando, no se pudo leer o ya llegó (ver Registros). */
+  estadoRegistros?: EstadoDeRegistros
+  onReintentarRegistros?: () => void
   onRefreshRegistros: () => Promise<void>
   /** Sube cada vez que el avatar flotante pide abrir el Copiloto. */
   pedidosCopiloto?: number
@@ -2134,7 +2139,9 @@ export default function SupervisorPanel({
       )}
 
       {/* ── Registros ── */}
-      {tab === 'registros' && <Registros extra={registros} />}
+      {tab === 'registros' && (
+        <Registros extra={registros} estado={estadoRegistros} onReintentar={onReintentarRegistros} />
+      )}
 
       {datosDocumento && (
         <DatosDelDocumento

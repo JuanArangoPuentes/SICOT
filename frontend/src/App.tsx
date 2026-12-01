@@ -8,9 +8,10 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, u
 import { PrefsProvider } from '@/prefs'
 import AvatarLayer, { type TourStep } from '@/components/AvatarLayer'
 import Settings from '@/components/Settings'
-import type { Registro } from '@/components/Registros'
+import type { EstadoDeRegistros, Registro } from '@/components/Registros'
 import LoginScreen from '@/screens/LoginScreen'
 import CargandoPanel from '@/components/CargandoPanel'
+import LimiteDeErrores from '@/components/LimiteDeErrores'
 
 // Los tres paneles se cargan bajo demanda, no de entrada.
 //
@@ -26,7 +27,8 @@ const GestionPanel = lazy(() => import('@/screens/GestionPanel'))
 const AdminPanel = lazy(() => import('@/screens/AdminPanel'))
 import type { AdminTab, Step, Tab } from '@/types/domain'
 import type { AuthResponse, ContratoResponse, Rol } from '@/services/api/types'
-import { alRenovarSesion, clearSession, getSession } from '@/services/session'
+import { alRenovarSesion, clearSession, getSession, olvidarSesionVencida } from '@/services/session'
+import { enAplicacionEmpaquetada } from '@/services/entorno'
 import { cerrarSesionEnElServidor } from '@/services/cuentaService'
 import { vigilarLaCola } from '@/services/colaDeCambios'
 import { vigilarLaVueltaDelServidor } from '@/services/vueltaDelServidor'
@@ -91,6 +93,25 @@ const rutaDeRol = (u: AuthResponse): string => {
   return '/login'
 }
 
+/**
+ * Lo que ve quien cae en la pantalla de acceso porque el servidor respondió 401.
+ * Antes no se decía nada: la persona aparecía en el login sin saber por qué, y
+ * con la duda de si había perdido lo que guardó sin red.
+ */
+export const AVISO_SESION_VENCIDA = 'Su sesión venció; vuelva a entrar. Lo que guardó sin enviar sigue en este equipo.'
+
+/**
+ * Las tres formas de salir de una sesión, que no hacen lo mismo:
+ *  - `cerrar`: el botón «Cerrar sesión». Avisa al servidor y borra la copia
+ *    local y el acceso sin red (clearSession): «terminé en este equipo».
+ *  - `vencida`: un 401. No avisa a nadie (el servidor ya la dio por muerta) y
+ *    CONSERVA la copia y el acceso sin red (olvidarSesionVencida).
+ *  - `cambioDeServidor`: se cambió la dirección del servidor con la sesión
+ *    abierta. Se cierra solo en este equipo: avisar llevaría el token al
+ *    servidor NUEVO, que es justo lo que se quiere evitar.
+ */
+type FormaDeSalir = 'cerrar' | 'vencida' | 'cambioDeServidor'
+
 const VISTAS_SUPERVISOR: Tab[] = ['bandeja', 'contrato', 'alertas', 'documentos', 'registros']
 
 // El contrato que el supervisor eligió en el selector, para volver a él al
@@ -137,6 +158,9 @@ function AppInner() {
   const [seccionDeAjustes, setSeccionDeAjustes] = useState<'presets' | 'servidor'>('presets')
   const [tourActive, setTourActive] = useState(false)
   const [registros, setRegistros] = useState<Registro[]>([])
+  const [estadoRegistros, setEstadoRegistros] = useState<EstadoDeRegistros>('listo')
+  // El aviso de la pantalla de acceso (hoy, solo el de sesión vencida).
+  const [avisoDeAcceso, setAvisoDeAcceso] = useState<string | null>(null)
   const [contrato, setContrato] = useState<ContratoResponse | null>(null)
   // Todos los contratos del supervisor. Antes solo existía `contrato`, el
   // primero ACTIVO de la lista: con un segundo contrato el primero quedaba
@@ -158,6 +182,16 @@ function AppInner() {
     if (!contrato) return
     const lista = await getRegistrosContrato(contrato.id)
     setRegistros(mapRegistros(lista))
+    setEstadoRegistros('listo')
+  }
+
+  // «Reintentar» en Registros cuando la primera consulta falló.
+  const reintentarRegistros = () => {
+    setEstadoRegistros('cargando')
+    refreshRegistros().catch((err) => {
+      console.error('No se pudo cargar la bitácora del contrato:', err)
+      setEstadoRegistros('error')
+    })
   }
 
   // Un contrato cambiado desde el panel (el teléfono del contratista traído del
@@ -243,20 +277,30 @@ function AppInner() {
   useEffect(() => {
     if (!contrato) {
       setRegistros([])
+      setEstadoRegistros('listo')
       return
     }
     let cancelado = false
+    setEstadoRegistros('cargando')
     getRegistrosContrato(contrato.id)
       .then((lista) => {
-        if (!cancelado) setRegistros(mapRegistros(lista))
+        if (cancelado) return
+        setRegistros(mapRegistros(lista))
+        setEstadoRegistros('listo')
       })
-      .catch(() => {})
+      // Antes se tragaba el error y Registros decía «Aún no hay acciones
+      // registradas» con el servidor caído: falso sobre un contrato con historia.
+      .catch((err) => {
+        console.error('No se pudo cargar la bitácora del contrato:', err)
+        if (!cancelado) setEstadoRegistros('error')
+      })
     return () => {
       cancelado = true
     }
   }, [contrato])
 
   const handleLogin = (auth: AuthResponse) => {
+    setAvisoDeAcceso(null)
     setSession(auth)
     // La entrada a la sesión es la base de la pila: `replace` no mueve el
     // índice del historial, así que desde aquí se cuentan las vistas que se
@@ -265,14 +309,22 @@ function AppInner() {
     navigate(rutaDeRol(auth), { replace: true })
   }
 
-  const logout = () => {
-    // Primero se avisa al servidor y después se limpia el equipo: `clearSession`
-    // borra el token del cliente HTTP, así que en el orden inverso la petición
-    // saldría sin credenciales y el servidor no sabría qué sesión cerrar. No se
-    // espera la respuesta: la pantalla sale ya, y el aviso viaja en paralelo
-    // (ver cerrarSesionEnElServidor, que nunca lanza).
-    void cerrarSesionEnElServidor()
-    clearSession()
+  const salir = (forma: FormaDeSalir) => {
+    if (forma === 'vencida') {
+      // Varias peticiones de fondo pueden volver con 401 a la vez; solo la
+      // primera tiene una sesión que soltar.
+      if (!session) return
+      olvidarSesionVencida()
+    } else {
+      // Primero se avisa al servidor y después se limpia el equipo: `clearSession`
+      // borra el token del cliente HTTP, así que en el orden inverso la petición
+      // saldría sin credenciales y el servidor no sabría qué sesión cerrar. No se
+      // espera la respuesta: la pantalla sale ya, y el aviso viaja en paralelo
+      // (ver cerrarSesionEnElServidor, que nunca lanza).
+      if (forma === 'cerrar') void cerrarSesionEnElServidor()
+      clearSession()
+    }
+    setAvisoDeAcceso(forma === 'vencida' ? AVISO_SESION_VENCIDA : null)
     setSession(null)
     setTourActive(false)
 
@@ -300,15 +352,18 @@ function AppInner() {
     else navigate('/login', { replace: true })
   }
 
-  // `logout` se redefine en cada render, y el aviso de sesión caducada se
+  const logout = () => salir('cerrar')
+
+  // `salir` se redefine en cada render, y el aviso de sesión caducada se
   // registra una sola vez al montar: sin la referencia, el registro se queda
   // con la versión del primer render para toda la vida de la aplicación. Es el
   // mismo patrón de useRefrescoEnVivo y useNovedadesDelContrato.
-  const cerrarSesion = useRef(logout)
-  cerrarSesion.current = logout
+  const salirDeLaSesion = useRef(salir)
+  salirDeLaSesion.current = salir
 
   useEffect(() => {
-    onUnauthorized(() => cerrarSesion.current())
+    // Un 401 es una sesión VENCIDA, no un «Cerrar sesión»: ver FormaDeSalir.
+    onUnauthorized(() => salirDeLaSesion.current('vencida'))
     // Los reintentos de la cola de cambios: al volver la red y cada medio
     // minuto mientras quede algo y haya sesión con el servidor (ADR-015).
     vigilarLaCola()
@@ -379,81 +434,97 @@ function AppInner() {
 
   return (
     <>
-      <Suspense fallback={enLogin ? null : <CargandoPanel />}>
-        <Routes>
-          <Route
-            path="/login"
-            element={
-              session ? (
-                <Navigate to={rutaDeRol(session)} replace />
-              ) : (
-                <LoginScreen
-                  onLogin={handleLogin}
-                  onOpenSettings={() => {
-                    setSeccionDeAjustes('servidor')
-                    setSettingsOpen(true)
-                  }}
+      {/* Sin el límite, un error al pintar o un panel que ya no existe tras un
+          redespliegue dejaban la pantalla en blanco (ver LimiteDeErrores). */}
+      <LimiteDeErrores onCerrarSesion={session ? logout : undefined}>
+        <Suspense fallback={enLogin ? null : <CargandoPanel />}>
+          <Routes>
+            <Route
+              path="/login"
+              element={
+                session ? (
+                  <Navigate to={rutaDeRol(session)} replace />
+                ) : (
+                  <LoginScreen
+                    onLogin={handleLogin}
+                    aviso={avisoDeAcceso}
+                    // La dirección del servidor solo se elige en la aplicación
+                    // empaquetada; en la web la API es el mismo origen (ADR-009)
+                    // y la CSP no dejaría hablar con otro (ver Settings).
+                    onOpenSettings={
+                      enAplicacionEmpaquetada()
+                        ? () => {
+                            setSeccionDeAjustes('servidor')
+                            setSettingsOpen(true)
+                          }
+                        : undefined
+                    }
+                  />
+                )
+              }
+            />
+
+            <Route
+              path="/supervisor/:vista"
+              element={conSesion(['SUPERVISOR'], (s) => (
+                <PanelSupervisorEnRuta
+                  // Un panel nuevo por contrato: el sub-paso abierto, los
+                  // borradores y las cargas a medias son de un contrato y no deben
+                  // pasar al siguiente.
+                  key={contrato?.id ?? 'sin-contrato'}
+                  usuario={s}
+                  steps={steps}
+                  setSteps={setSteps}
+                  contrato={contrato}
+                  contratos={contratos}
+                  onSeleccionarContrato={seleccionarContrato}
+                  cargandoContrato={cargandoContrato}
+                  errorContrato={errorContrato}
+                  onLogout={logout}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onStartTour={() => setTourActive(true)}
+                  registros={registros}
+                  estadoRegistros={estadoRegistros}
+                  onReintentarRegistros={reintentarRegistros}
+                  onRefreshRegistros={refreshRegistros}
+                  pedidosCopiloto={pedidosCopiloto}
+                  onContratoActualizado={actualizarContratoDelPanel}
                 />
-              )
-            }
-          />
+              ))}
+            />
+            <Route path="/supervisor" element={<Navigate to="/supervisor/bandeja" replace />} />
 
-          <Route
-            path="/supervisor/:vista"
-            element={conSesion(['SUPERVISOR'], (s) => (
-              <PanelSupervisorEnRuta
-                // Un panel nuevo por contrato: el sub-paso abierto, los
-                // borradores y las cargas a medias son de un contrato y no deben
-                // pasar al siguiente.
-                key={contrato?.id ?? 'sin-contrato'}
-                usuario={s}
-                steps={steps}
-                setSteps={setSteps}
-                contrato={contrato}
-                contratos={contratos}
-                onSeleccionarContrato={seleccionarContrato}
-                cargandoContrato={cargandoContrato}
-                errorContrato={errorContrato}
-                onLogout={logout}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onStartTour={() => setTourActive(true)}
-                registros={registros}
-                onRefreshRegistros={refreshRegistros}
-                pedidosCopiloto={pedidosCopiloto}
-                onContratoActualizado={actualizarContratoDelPanel}
-              />
-            ))}
-          />
-          <Route path="/supervisor" element={<Navigate to="/supervisor/bandeja" replace />} />
+            <Route
+              path="/gestion"
+              element={conSesion(['GESTION'], (s) => (
+                <GestionPanel
+                  usuario={s}
+                  onLogout={logout}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onStartTour={() => setTourActive(true)}
+                />
+              ))}
+            />
 
-          <Route
-            path="/gestion"
-            element={conSesion(['GESTION'], (s) => (
-              <GestionPanel
-                usuario={s}
-                onLogout={logout}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onStartTour={() => setTourActive(true)}
-              />
-            ))}
-          />
+            <Route
+              path="/admin/:vista"
+              element={conSesion(['ADMINISTRADOR'], (s) => (
+                <PanelAdminEnRuta usuario={s} onLogout={logout} onOpenSettings={() => setSettingsOpen(true)} />
+              ))}
+            />
+            <Route path="/admin" element={<Navigate to="/admin/seguimiento" replace />} />
 
-          <Route
-            path="/admin/:vista"
-            element={conSesion(['ADMINISTRADOR'], (s) => (
-              <PanelAdminEnRuta usuario={s} onLogout={logout} onOpenSettings={() => setSettingsOpen(true)} />
-            ))}
-          />
-          <Route path="/admin" element={<Navigate to="/admin/seguimiento" replace />} />
-
-          {/* Raíz y cualquier ruta desconocida: al panel del rol, o al login. */}
-          <Route path="*" element={<Navigate to={session ? rutaDeRol(session) : '/login'} replace />} />
-        </Routes>
-      </Suspense>
+            {/* Raíz y cualquier ruta desconocida: al panel del rol, o al login. */}
+            <Route path="*" element={<Navigate to={session ? rutaDeRol(session) : '/login'} replace />} />
+          </Routes>
+        </Suspense>
+      </LimiteDeErrores>
 
       <Settings
         open={settingsOpen}
         initialSection={seccionDeAjustes}
+        haySesion={session !== null}
+        onCambioDeServidor={() => salir('cambioDeServidor')}
         onClose={() => {
           setSettingsOpen(false)
           setSeccionDeAjustes('presets')

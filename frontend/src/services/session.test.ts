@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearSession, getSession, saveSession } from './session'
+import { clearSession, getSession, olvidarSesionVencida, saveSession } from './session'
 import type { AuthResponse } from './api/types'
 
 /**
@@ -76,5 +76,39 @@ describe('session', () => {
     clearSession()
 
     expect(getSession()).toBeNull()
+  })
+
+  /**
+   * Vencer no es cerrar. El 401 del token de 8 horas llamaba al mismo cierre
+   * que el botón y se llevaba la copia local y el acceso sin red, justo lo que
+   * el supervisor necesita cuando la sesión le vence en campo.
+   */
+  describe('sesión vencida frente a cerrar sesión', () => {
+    function conAccesoSinRedYCopia() {
+      saveSession(sesion(tokenQueExpiraEn(3600)))
+      // Lo que dejan en el equipo accesoSinRed.ts y copiaLocal.ts; aquí basta
+      // con su huella en localStorage, que es lo que el cierre borraría.
+      localStorage.setItem('sicot.acceso-sin-red', '{"usuarioId":3}')
+      localStorage.setItem('sicot.copia-local.de', '3')
+    }
+
+    it('la sesión vencida suelta la sesión y conserva el acceso sin red y la copia', () => {
+      conAccesoSinRedYCopia()
+
+      olvidarSesionVencida()
+
+      expect(localStorage.getItem('sicot.session')).toBeNull()
+      expect(getSession()).toBeNull()
+      expect(localStorage.getItem('sicot.acceso-sin-red')).not.toBeNull()
+      expect(localStorage.getItem('sicot.copia-local.de')).toBe('3')
+    })
+
+    it('cerrar sesión sí olvida el acceso sin red', () => {
+      conAccesoSinRedYCopia()
+
+      clearSession()
+
+      expect(localStorage.getItem('sicot.acceso-sin-red')).toBeNull()
+    })
   })
 })

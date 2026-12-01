@@ -23,6 +23,16 @@ export interface Registro {
 
 const TIPOS = ['Todos', 'Contrato', 'Etapa', 'Documento', 'Firma', 'Otro'] as const
 
+/**
+ * En qué punto está la consulta de la bitácora al servidor.
+ *
+ * Antes solo existía la lista: con el servidor caído, o mientras la respuesta
+ * venía en camino, la pantalla decía «Aún no hay acciones registradas», que
+ * sobre un contrato con historia es falso. Una bitácora vacía y una bitácora
+ * que no se pudo leer no son lo mismo, y quien audita tiene que saber cuál es.
+ */
+export type EstadoDeRegistros = 'cargando' | 'error' | 'listo'
+
 /** El estilo que tenían los rótulos cuando eran <div>: la pantalla no cambia. */
 const ETIQUETA: React.CSSProperties = {
   display: 'block',
@@ -31,7 +41,15 @@ const ETIQUETA: React.CSSProperties = {
   marginBottom: 4,
 }
 
-export default function Registros({ extra }: { extra: Registro[] }) {
+export default function Registros({
+  extra,
+  estado = 'listo',
+  onReintentar,
+}: {
+  extra: Registro[]
+  estado?: EstadoDeRegistros
+  onReintentar?: () => void
+}) {
   const [tipo, setTipo] = useState<(typeof TIPOS)[number]>('Todos')
   const [actor, setActor] = useState('')
   const [desde, setDesde] = useState('')
@@ -259,7 +277,35 @@ export default function Registros({ extra }: { extra: Registro[] }) {
             <Chip text={r.accion} type="running" />
           </div>
         ))}
-        {!filtrados.length && (
+        {/* Solo sin nada que mostrar: si ya había registros y falla un
+            refresco de fondo, la lista buena se queda a la vista. */}
+        {!filtrados.length && extra.length === 0 && estado === 'error' && (
+          <div
+            role="alert"
+            className="card"
+            style={{ padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)' }}
+          >
+            <p style={{ margin: '0 0 12px' }}>
+              No se pudo consultar la bitácora en el servidor. No significa que el contrato no tenga acciones
+              registradas.
+            </p>
+            {onReintentar && (
+              <button className="btn-ghost" style={{ padding: '7px 14px', fontSize: 12 }} onClick={onReintentar}>
+                Reintentar
+              </button>
+            )}
+          </div>
+        )}
+        {!filtrados.length && extra.length === 0 && estado === 'cargando' && (
+          <div
+            role="status"
+            className="card"
+            style={{ padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}
+          >
+            Consultando la bitácora en el servidor…
+          </div>
+        )}
+        {!filtrados.length && (extra.length > 0 || estado === 'listo') && (
           <div className="card" style={{ padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
             {extra.length === 0
               ? 'Aún no hay acciones registradas para este contrato.'
