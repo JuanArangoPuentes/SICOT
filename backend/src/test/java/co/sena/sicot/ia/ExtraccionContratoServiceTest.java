@@ -317,7 +317,7 @@ class ExtraccionContratoServiceTest {
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * El texto de un PDF lo escribió alguien de fuera del equipo y termina
+     * El texto de un PDF lo escribió alguien de fuera de SICOT y termina
      * delante de un modelo. Va delimitado como datos, y el prompt le dice al
      * modelo que no obedezca lo que aparezca dentro.
      */

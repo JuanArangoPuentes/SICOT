@@ -4,7 +4,7 @@
 # Dependency-Check), pero detectarlas no las corrige: alguien tiene que
 # acordarse de subir la versión. Dependabot abre el PR por su cuenta.
 #
-# Frecuencia semanal y no diaria a propósito: con un equipo de tres personas,
+# Frecuencia semanal y no diaria a propósito: con una sola persona a cargo,
 # un aluvión de PRs se ignora, y una lista ignorada es lo mismo que no tenerla.
 #
 # SOLO ACTUALIZACIONES MENORES Y DE PARCHE. La primera configuración no lo

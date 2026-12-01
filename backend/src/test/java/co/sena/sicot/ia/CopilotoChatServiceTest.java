@@ -58,7 +58,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * El chat del Copiloto: la clase más grande del paquete y la que recibe más
- * texto que nadie del equipo escribió — la pregunta del supervisor y un
+ * texto que no escribió SICOT — la pregunta del supervisor y un
  * historial de conversación que manda el cliente entero en cada llamada y que,
  * por tanto, puede venir forjado.
  *

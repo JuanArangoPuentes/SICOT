@@ -19,7 +19,7 @@ para que quien toque `RedactorDeDocumentos`, `PdfInstitucional` o
 ## Fuente de verdad
 
 Los formatos se midieron sobre los archivos de la carpeta «Documentos/SICOT»
-del equipo del proyecto (y los `.docx` originales cuando existían):
+del PC de desarrollo (y los `.docx` originales cuando existían):
 
 | Documento en SICOT | Formato | Versión | Archivo de referencia |
 |---|---|---|---|

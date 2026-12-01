@@ -56,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Esta prueba adelanta esa comparación a la integración continua. Además
  * verifica contra el catálogo de PostgreSQL las tres cosas que
  * {@code validate} <b>no</b> mira y que ya causaron un desfase real entre las
- * bases del equipo: los CHECK de los enums, las restricciones de unicidad y el
+ * bases de desarrollo: los CHECK de los enums, las restricciones de unicidad y el
  * índice parcial de firmas.
  *
  * <p><b>Cómo ejecutarla.</b> Se salta sola si no hay base. Para correrla, con
@@ -69,7 +69,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   ./mvnw test -Dtest=EsquemaPostgreSqlIntegrationTest
  * </pre>
  *
- * <p>No toca los datos del equipo: trabaja sobre un esquema propio
+ * <p>No toca los datos de la base: trabaja sobre un esquema propio
  * ({@value #ESQUEMA}) que borra y recrea vacío en cada corrida. El esquema
  * {@code public} de esa base queda intacto.
  */
@@ -178,7 +178,7 @@ class EsquemaPostgreSqlIntegrationTest {
 
     /**
      * Las reglas de integridad que Hibernate no valida y que son justamente las
-     * que se habían perdido en las bases antiguas del equipo (ver
+     * que se habían perdido en las bases de desarrollo antiguas (ver
      * {@code V10__reconcilia_esquema_con_la_linea_base.sql}). Si una migración
      * futura las elimina sin querer, esto lo detecta.
      */
@@ -226,7 +226,7 @@ class EsquemaPostgreSqlIntegrationTest {
      * segundo caso, porque V1 crea los objetos y V10 los encuentra ya puestos.
      *
      * <p>Esta prueba ejercita el primero: borra a mano los siete objetos que se
-     * habían perdido en la base antigua del equipo, vuelve a ejecutar V10 y
+     * habían perdido en la base de desarrollo antigua, vuelve a ejecutar V10 y
      * comprueba que reaparezcan. Después la ejecuta una tercera vez para
      * confirmar que repetirla no falla — de eso depende que sea seguro
      * reaplicarla sobre bases en cualquier estado.

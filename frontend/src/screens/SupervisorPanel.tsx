@@ -1928,8 +1928,8 @@ export default function SupervisorPanel({
                               {/* Responsable y documento van como texto, no como
                                   etiquetas de color.
 
-                                  Eran tres «chips» por sub-paso y hay 27 sub-pasos:
-                                  81 rectángulos de color en una sola pantalla,
+                                  Eran tres «chips» por sub-paso, y con los 27 sub-pasos
+                                  de entonces eran 81 rectángulos de color en una sola pantalla,
                                   todos con el mismo peso visual que las cosas que
                                   sí piden acción. El dato sigue estando; lo que se
                                   quita es el grito.

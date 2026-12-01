@@ -52,7 +52,7 @@ Nunca modificar por comodidad algo que ya funciona.
 * ReactDOM 19
 * TypeScript
 * Vite
-* Tailwind CSS v4
+* CSS propio con variables (sin Tailwind: ver ADR-004)
 * React Router (ver §5)
 * Recharts
 * Fetch API
@@ -569,7 +569,7 @@ Actualmente están conectadas al backend:
 * contratos;
 * detalle de contrato;
 * etapas;
-* subetapas (incluida la siembra automática de las 6 etapas/27 subetapas GCCON-P-010 al crear
+* subetapas (incluida la siembra automática de las 6 etapas/21 subetapas GCCON-P-010 al crear
   un contrato, con auto-sanación de contratos antiguos sin etapas);
 * cambio de estado;
 * alertas;

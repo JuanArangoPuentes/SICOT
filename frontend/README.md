@@ -1,6 +1,6 @@
 # SICOT — Frontend
 
-Frontend de SICOT (React 19 + TypeScript 5.7 + Vite 8 + Tailwind CSS v4), integrado contra el
+Frontend de SICOT (React 19 + TypeScript 5.7 + Vite 8, con CSS propio por variables —ver ADR-004—), integrado contra el
 backend real de Spring Boot — **sin datos simulados**: lo que se ve viene de la API o de un
 estado vacío honesto cuando la API todavía no tiene información. Si una consulta falla, se
 muestra el error; nunca un estado tranquilizador (ver §30 de
@@ -193,7 +193,7 @@ existe todavía se dice con texto, no con un botón deshabilitado.
 src/
 ├── App.tsx                    Orquestador raíz: enruta entre pantallas y monta los providers
 ├── main.tsx                   Punto de entrada de React
-├── index.css                  Estilos globales, variables CSS, Tailwind v4
+├── index.css                  Estilos globales y variables CSS (sin Tailwind, ADR-004)
 ├── prefs.tsx                  Contexto de preferencias/tema (persistidas en localStorage)
 │
 ├── types/

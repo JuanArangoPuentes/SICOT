@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Cierra la superficie de ataque del módulo de IA: el único punto de SICOT por
- * donde entra contenido que nadie del equipo escribió (un PDF que sube Gestión,
+ * donde entra contenido que no escribió SICOT (un PDF que sube Gestión,
  * una pregunta del supervisor, el historial que manda el cliente) y sale hacia
  * un modelo que responde sobre un contrato del Estado.
  *

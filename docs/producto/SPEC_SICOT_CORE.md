@@ -34,7 +34,7 @@ extracción PDF), asignarle un supervisor real, confirmar que aparece en `GET /a
 1. **Given** un PDF real de un contrato, **When** GESTIÓN lo sube a extracción IA, **Then** el
    sistema devuelve los campos propuestos sin persistir nada hasta confirmación manual.
 2. **Given** un contrato creado, **When** GESTIÓN le asigna un supervisor, **Then** el contrato
-   pasa a tener 6 etapas/27 subetapas GCCON-P-010 con la subetapa 1.1 en `EN_CURSO`.
+   pasa a tener 6 etapas/21 subetapas GCCON-P-010 con la subetapa 1.1 en `EN_CURSO`.
 
 ---
 
@@ -167,7 +167,7 @@ que su rol permite (ej. un SUPERVISOR no puede consultar el Copiloto de un contr
 - **Usuario**: cuenta con rol (`ADMINISTRADOR`/`GESTION`/`SUPERVISOR`), credenciales, estado
   activo/inactivo.
 - **Contrato**: número, objeto, valor, fechas, contratista, supervisor asignado, estado.
-- **Etapa / Subetapa**: las 6 etapas / 27 subetapas reales de GCCON-P-010, con estado
+- **Etapa / Subetapa**: las 6 etapas / 21 subetapas reales de GCCON-P-010, con estado
   (`PENDIENTE`/`EN_CURSO`/`COMPLETADA`) recalculado automáticamente por el backend.
 - **Documento**: generado por IA o subido, con estado, firma asociada, contenido real (bytea).
 - **FirmaElectronica**: firma "de referencia" asignada por un administrador a una cuenta.
@@ -181,7 +181,7 @@ que su rol permite (ej. un SUPERVISOR no puede consultar el Copiloto de un contr
 
 - **SC-001**: Los 3 roles pueden iniciar sesión y solo acceder a las capacidades de su rol
   (verificado con pruebas de acceso cruzado).
-- **SC-002**: Un contrato nuevo tiene 6 etapas / 27 subetapas reales inmediatamente después de
+- **SC-002**: Un contrato nuevo tiene 6 etapas / 21 subetapas reales inmediatamente después de
   crearse, sin pasos manuales adicionales.
 - **SC-003**: El Copiloto responde a preguntas trampa sobre "dónde subir" un archivo en un
   sub-paso de verificación sin alucinar una función inexistente (re-verificado 2026-08-24,
@@ -192,7 +192,7 @@ que su rol permite (ej. un SUPERVISOR no puede consultar el Copiloto de un contr
 
 ## Assumptions
 
-- El proceso GCCON-P-010 de 6 etapas/27 subetapas ya está corregido según los 3 hallazgos de
+- El proceso GCCON-P-010 de 6 etapas/21 subetapas ya está corregido según los 3 hallazgos de
   `[[project-sicot-gccon-p010-grounded]]` (F-030 = Informe Final no Acta de Liquidación, GRF-F-089
   no lo firma el supervisor, "ESUCON" sin código oficial confirmado).
 - Ollama corre localmente (`qwen2.5:7b` en esta máquina de desarrollo — ver docs/decisiones/ADR-006) — no hay dependencia

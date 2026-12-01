@@ -134,7 +134,7 @@ cierra lo que sí contradice el procedimiento (volver a `BORRADOR`).
 
 ### `etapas` y `subetapas`
 
-Las 6 etapas y 27 subetapas del procedimiento **GCCON-P-010**, creadas
+Las 6 etapas y 21 subetapas del procedimiento **GCCON-P-010**, creadas
 automáticamente al crear un contrato desde la plantilla fija
 `GcconP010Plantilla`. `etapas.porcentaje` y `etapas.estado` son **derivados**: los
 recalcula `EtapaService` a partir del estado de las subetapas cada vez que una
@@ -336,7 +336,7 @@ comportamiento correcto.
   cuando el SENA publica una versión nueva, y esa versión se integra regenerando
   el JSON. El catálogo se carga al arrancar y el arranque falla si un archivo
   está corrupto o repite un código.
-- **La plantilla de las 6 etapas / 27 subetapas** está en `GcconP010Plantilla`,
+- **La plantilla de las 6 etapas / 21 subetapas** está en `GcconP010Plantilla`,
   por la misma razón. Lo que sí se guarda son las etapas concretas de cada
   contrato, instanciadas desde esa plantilla.
 - **Los usuarios de demostración** los crea `DataInitializer` solo en los perfiles

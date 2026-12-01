@@ -27,7 +27,7 @@ Para desarrollar sobre el código sí hacen falta Java 25 y Node 22 — eso est�
 
 ## Opción A — Probarlo en una sola máquina
 
-Es el entorno con el que trabaja el equipo. Desde esta carpeta:
+Es el entorno de desarrollo de SICOT. Desde esta carpeta:
 
 ```bash
 docker compose up -d --build
@@ -452,7 +452,7 @@ falta.
 | --- | --- |
 | Publicación en Google Play | Exige una cuenta de pago a nombre de alguien: decisión institucional, prohibida por ADR-012 sin ella |
 | Teléfonos de 32 bits | Se publica para arm64, que cubre los teléfonos de los últimos años |
-| Versión para iPhone | Exige macOS con Xcode, que el equipo no tiene, y un programa de desarrollador de pago |
+| Versión para iPhone | Exige macOS con Xcode, que el proyecto no tiene, y un programa de desarrollador de pago |
 | Firmar, generar o cargar documentos sin conexión | Desde la v0.8.0 el resto del trabajo del supervisor sí se hace sin red y se envía al volver (ADR-015); estas tres acciones no, porque el documento y su firma los produce el servidor |
 | Seguir esperando al copiloto con la aplicación cerrada | Android corta las conexiones de las aplicaciones en segundo plano. Si el supervisor sale mientras el copiloto piensa, SICOT lo dice y vuelve a preguntar al volver |
 

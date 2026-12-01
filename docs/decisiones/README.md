@@ -44,6 +44,18 @@ Un ADR **no se edita para cambiar la decisión**: se escribe uno nuevo que lo
 reemplaza. Igual que una migración de base de datos aplicada, el historial es
 parte del valor.
 
+### Nota del 30-11-2026: «un equipo de tres personas»
+
+Varios ADR anteriores a noviembre (001, 002, 004, 005, 008, 010, 011 y 012)
+razonan sobre «un equipo de tres personas». Esa premisa ya no describe el
+proyecto: SICOT lo diseña, construye y mantiene **una sola persona**, Juan
+Santiago Arango Puentes, con Claude (Anthropic) como asistente de desarrollo
+(ver [`AUTORIA.md`](../../AUTORIA.md)). Los ADR no se reescriben —son el registro
+de por qué se decidió—, y ninguna de esas decisiones cambia con una persona en
+vez de tres: todas elegían lo que menos cuesta operar, y con una persona ese
+argumento pesa más, no menos. Donde un ADR dice «el equipo», léase «quien
+mantiene SICOT».
+
 ## Índice
 
 | ADR | Título | Estado |

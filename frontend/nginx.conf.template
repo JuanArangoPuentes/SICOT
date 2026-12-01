@@ -60,7 +60,7 @@ server {
     #
     # Sobre la CSP: `script-src 'self'` basta porque Vite compila a archivos
     # externos, sin scripts en línea. `style-src` admite 'unsafe-inline'
-    # porque Tailwind y React inyectan estilos en línea en tiempo de
+    # porque React inyecta estilos en línea en tiempo de
     # ejecución; restringirlo rompería la interfaz.
     # `style-src` ya NO admite dominios externos: las tipografías se sirven desde
     # este mismo origen (ver frontend/src/fuentes.css), así que no hay ninguna

@@ -34,7 +34,7 @@ un servidor sin Ollama instalado. Detalle en
 
 | Carpeta | Qué es | README |
 |---|---|---|
-| [`frontend/`](./frontend) | UI en React 19 + TypeScript + Vite + Tailwind v4 | [Frontend](./frontend/README.md) |
+| [`frontend/`](./frontend) | UI en React 19 + TypeScript + Vite, con CSS propio por variables (ADR-004); Tauri 2 para escritorio y Android | [Frontend](./frontend/README.md) |
 | [`backend/`](./backend) | API en Spring Boot 4 + Java 25 + PostgreSQL + JWT | [Backend](./backend/README.md) |
 | [`mcp/`](./mcp) | Servidor MCP delgado sobre la API real, para asistentes de IA | [MCP](./mcp/README.md) |
 | [`docs/producto/`](./docs/producto) | Qué hace SICOT: especificación funcional y el [informe de empalme](./docs/producto/INFORME_DE_EMPALME.md), que lo explica de cero a quien no lo ha visto | — |
