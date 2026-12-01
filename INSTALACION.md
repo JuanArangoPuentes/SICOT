@@ -1,24 +1,40 @@
 # Instalación de SICOT
 
-Este paquete es el **árbol completo del proyecto**, listo para levantarlo. Solo
-lleva lo versionado: no incluye `.env`, ni dependencias descargadas, ni nada
-compilado. Todo eso se genera en el primer arranque.
+Este repositorio es el **árbol completo del proyecto**, listo para levantarlo.
+Solo lleva lo versionado: no incluye `.env`, ni dependencias descargadas, ni
+nada compilado. Todo eso se genera en el primer arranque.
 
-**De dónde sacarlo.** Del `sicot-v<versión>.zip` de la versión que se va a
-instalar, en **Releases** del repositorio, y no de un `git clone` a secas: la
-rama por defecto (`master`) va muy por detrás de lo publicado mientras la
-fusión `develop → master` espera, y un clon sin `-b` trae una SICOT de
-septiembre. Si se clona, que sea la etiqueta: `git clone -b v0.9.0 <repo>`.
+**De dónde sacarlo.** Con `git clone`, sobre `master`, que es la rama de
+producción (desde la 1.0.0, `master` es exactamente lo que está publicado):
+
+```bash
+git clone https://github.com/JuanArangoPuentes/SICOT.git sicot
+```
+
+En el servidor **tiene que ser un clon**, no una copia descargada: la
+actualización automática del paso 5 trae cada versión nueva con git y se niega
+a instalarse sobre una carpeta que no lo sea. Las etiquetas (`v1.0.0`…) sirven
+para consultar el código de una versión concreta, no para instalar el servidor.
+
+Para la guía de la salida a producción del 01-12-2026, paso a paso y con lo que
+hay que comprobar en cada uno, vea
+[`docs/operacion/SALIDA_A_PRODUCCION.md`](docs/operacion/SALIDA_A_PRODUCCION.md).
 
 Si lo que busca es entender qué hace SICOT antes de instalarlo, empiece por
 [`README.md`](README.md); esta guía asume que ya decidió montarlo.
 
 ---
 
-## Lo único que hay que tener instalado
+## Lo que hay que tener instalado
 
-**Docker Desktop**, abierto y corriendo. Nada más: ni Java, ni Node, ni
-PostgreSQL. Las tres cosas viven dentro de los contenedores.
+**Para probarlo en un PC (opción A):** Docker Desktop, abierto y corriendo. Nada
+más: ni Java, ni Node, ni PostgreSQL. Las tres cosas viven dentro de los
+contenedores.
+
+**En el servidor del Centro (opción B):** Linux con systemd (el del Centro es
+Ubuntu 24.04), Docker Engine con el complemento `compose`, `git`, `flock` (del
+paquete `util-linux`, ya viene en Ubuntu) y `gnupg` si se va a cifrar el
+respaldo. Los instaladores de los pasos 4 y 5 comprueban esto y dicen qué falta.
 
 Para desarrollar sobre el código sí hacen falta Java 25 y Node 22 — eso está en
 [`backend/README.md`](backend/README.md) y [`frontend/README.md`](frontend/README.md).
@@ -124,7 +140,10 @@ termina TLS delante de todo (ver
 
 Con la base vacía, el backend crea la cuenta que declaró en `SICOT_ADMIN_*`.
 Entre con ella y **cámbiela**: menú de su usuario (arriba a la derecha) →
-**Cambiar contraseña**. Cualquier cuenta, de cualquier rol, cambia la suya así;
+**Cambiar contraseña**. Cree enseguida, desde *Usuarios*, una **segunda cuenta
+de ADMINISTRADOR** para otra persona de confianza: con una sola, si esa
+contraseña se pierde no queda nadie que pueda restablecerla desde SICOT (ver
+[`CUANDO_ALGO_FALLA.md`](docs/operacion/CUANDO_ALGO_FALLA.md)). Cualquier cuenta, de cualquier rol, cambia la suya así;
 al hacerlo se cierran sus sesiones en otros equipos. «Resetear clave», en
 *Usuarios*, es otra cosa: el administrador le asigna a **otra** persona una
 contraseña temporal al azar. Después retire
@@ -171,7 +190,16 @@ arranca sin ella. Antes era opcional y, además, Compose no se la pasaba al
 backend: aunque se definiera, el sistema avisaba de que faltaba y no vigilaba
 nada. El compromiso de recuperación quedaba siendo una intención.
 
-El detalle de restauración está en
+**Cifre el respaldo.** El volcado es la base entera, con datos personales (Ley
+1581 de 2012). Defina en el `.env` `SICOT_RESPALDO_GPG_DESTINATARIO` (clave
+pública, recomendado) o `SICOT_RESPALDO_GPG_CLAVE_ARCHIVO`: el script las lee
+de ahí tanto en el respaldo diario como en el previo a cada actualización. La
+clave pública va en los dos llaveros, el del dueño del clon y el de root
+(`sudo gpg --import …`), porque esos dos respaldos los corren usuarios
+distintos. Y si hay otro disco o equipo, `SICOT_RESPALDO_DESTINO_REMOTO` para
+la copia fuera del servidor.
+
+El detalle de restauración, del cifrado y de la copia remota está en
 [`docs/operacion/BACKUP_Y_RESTAURACION.md`](docs/operacion/BACKUP_Y_RESTAURACION.md).
 Ahí está también lo que este respaldo **no** cubre y hay que guardar aparte, una
 vez y fuera del servidor: el `.env` y la autoridad de certificados de Caddy.

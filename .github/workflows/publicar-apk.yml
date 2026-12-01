@@ -28,7 +28,8 @@ jobs:
   apk:
     name: APK firmado (Tauri · arm64)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 75 y no 45: desde la 1.0.0 compila dos APK, el oficial y el de pruebas.
+    timeout-minutes: 75
     env:
       ETIQUETA: ${{ github.event.release.tag_name || inputs.etiqueta }}
 
@@ -138,3 +139,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$ETIQUETA" "$APK_FINAL" --clobber
+
+      - name: Compilar y adjuntar el APK de pruebas en red local
+        # El APK de pruebas acepta `http://` (network_security_config de debug)
+        # para hablar con un portátil en la red local sin certificado; es el que
+        # describe docs/operacion/PROBAR_EN_OTRO_DISPOSITIVO.md. Hasta la 0.9.0
+        # se subía a mano, y desde que la publicación es automática (0.10.0) no
+        # lo subía nadie: los documentos lo prometían y la versión no lo traía.
+        # Va DESPUÉS del oficial y no puede tumbarlo: si este paso falla, la
+        # versión ya tiene el APK que se instala a los supervisores.
+        working-directory: frontend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          npm run tauri android build -- --debug --apk --target aarch64
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -path '*debug*' -name '*.apk' | head -1)
+          [ -n "$APK" ] || { echo "::error::No se generó el APK de pruebas."; exit 1; }
+          VERSION="${ETIQUETA#v}"
+          PRUEBAS="SICOT_${VERSION}_android-arm64-pruebas-red-local.apk"
+          cp "$APK" "$PRUEBAS"
+          gh release upload "$ETIQUETA" "$PRUEBAS" --clobber
