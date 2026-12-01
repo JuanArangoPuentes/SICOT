@@ -111,10 +111,13 @@ abrir más de una persona, conviene saberlo antes y no después.
 En el `.env` del servidor (ver [`.env.example`](../../.env.example), que explica
 cada variable):
 
+Las direcciones reales **no se escriben aquí**: este repositorio es público, y
+una bandeja que recibe avisos de seguridad no gana nada estando en internet. Van
+solo en el `.env` del servidor, que no se versiona.
+
 ```bash
-SICOT_TECNICO_EMAIL=estatustecnicosicot@gmail.com
-SICOT_ESTATUS_EMAIL=estatustecnicosicot@gmail.com
-SICOT_INFORMES_DIRECTORIO=/informes
+SICOT_TECNICO_EMAIL=la.direccion.del.tecnico@ejemplo.co
+SICOT_ESTATUS_EMAIL=la.direccion.del.tecnico@ejemplo.co
 # Opcionales, con estos valores por omisión:
 # SICOT_ESTATUS_CRON=0 20 7 * * MON
 # SICOT_VIGILANCIA_RETENCION_DIAS=90
