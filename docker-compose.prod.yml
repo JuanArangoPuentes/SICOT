@@ -53,6 +53,19 @@
 # Ver el servicio backend más abajo.
 # ═══════════════════════════════════════════════════════════════════════════
 
+# Rotación de los registros de cada contenedor. Sin esto Docker usa json-file
+# SIN tope, y el registro de cada contenedor crece hasta llenar el disco: el
+# proxy escribe una línea por petición pública y el backend sus informes. En el
+# servidor del Centro, que aloja además otros proyectos, un disco lleno tumba
+# primero a PostgreSQL. 5 archivos de 10 MB por contenedor bastan para
+# diagnosticar los últimos días. Cada archivo de Compose declara su propia
+# ancla porque las anclas de YAML no cruzan de un archivo a otro.
+x-registro: &registro
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     # "!reset" (no un simple "[]") porque Compose combina listas entre
@@ -199,6 +212,7 @@ services:
   ollama:
     image: ollama/ollama:0.32.5
     container_name: sicot-ollama
+    logging: *registro
     restart: unless-stopped
     volumes:
       - sicot_ollama:/root/.ollama
@@ -224,6 +238,7 @@ services:
     # otro Caddy 2.x sin revisar. Al subirla, repetir esa comprobación.
     image: caddy:2.11.7-alpine
     container_name: sicot-proxy
+    logging: *registro
     restart: unless-stopped
     environment:
       SICOT_DOMINIO: ${SICOT_DOMINIO:?Defina SICOT_DOMINIO en el .env — el nombre (o la IP) con el que se abrirá SICOT}
