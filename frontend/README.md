@@ -26,6 +26,9 @@ Abre http://localhost:8443.
 | `npm run build` | Chequeo de tipos **y** build de producción |
 | `npm run preview` | Sirve el build de producción localmente |
 | `npm run format` | Formatea con oxfmt |
+| `npm run lint` | ESLint con las reglas de accesibilidad, `--max-warnings=0` (lo exige el CI) |
+| `npm run test:run` | Las pruebas de Vitest una vez |
+| `npm run test:coverage` | Las mismas pruebas con el umbral de cobertura que exige el CI |
 | `npm run test:e2e` | Pruebas end-to-end con Playwright |
 
 `build` incluye el chequeo de tipos a propósito: un error de tipos debe romper el build, no
@@ -34,14 +37,15 @@ colarse hasta producción.
 ### Pruebas end-to-end
 
 `npm run test:e2e` levanta Vite automáticamente, pero **necesita además el backend, PostgreSQL
-y las cuentas del perfil `dev` ya sembradas**. Por eso no corre en CI. Los specs están en
-`e2e/specs/`.
+y las cuentas del perfil `dev` ya sembradas**. En el CI corre en el trabajo «Extremo a
+extremo», que monta todo eso. Los specs están en `e2e/specs/`.
 
-Hay **dos proyectos**, y la diferencia entre ellos no es el navegador sino el tamaño de la
-pantalla, que es justo lo que comprueban:
+Hay **tres proyectos**: uno que prepara los datos y dos que se diferencian no por el navegador
+sino por el tamaño de la pantalla, que es justo lo que comprueban:
 
 | Proyecto | Qué corre | Cómo |
 |---|---|---|
+| `datos` | `e2e/setup/`: deja en la base los datos que necesitan los otros dos | Lo corren solos los otros dos, como dependencia |
 | `chromium` | Todo menos el armazón móvil | `npx playwright test --project=chromium` |
 | `movil` | Solo `e2e/specs/movil/`, con un teléfono emulado | `npx playwright test --project=movil` |
 
@@ -72,9 +76,12 @@ Hace falta, además de la cadena de Rust:
 Con `ANDROID_HOME`, `NDK_HOME` y `JAVA_HOME` apuntando a lo anterior:
 
 ```bash
-npm run tauri android init                              # solo la primera vez
 npm run tauri android build -- --debug --apk --target aarch64
 ```
+
+**No corra `npm run tauri android init`** sobre esta carpeta: `gen/android` ya está versionada
+con ajustes hechos a mano (configuración de red, firma, iconos, permisos), e `init` la
+regeneraría desde la plantilla.
 
 ### En Windows, el segundo comando falla si no está activo el Modo Desarrollador
 
@@ -103,27 +110,20 @@ cd src-tauri/gen/android
 
 El APK queda en `src-tauri/gen/android/app/build/outputs/apk/arm64/debug/`.
 
-### Cuánto pesa cada compilación, medido
+### Las dos compilaciones
 
-| Compilación | Tamaño | Instalable |
-| --- | ---: | --- |
-| Depuración (`--debug`) | **132 MB** | Sí |
-| Publicación | **12 MB** | **No: sale sin firmar** |
+| Compilación | Para qué | Firma |
+| --- | --- | --- |
+| Depuración (`--debug`) | El **APK de pruebas en red local**: acepta `http://` para hablar con un portátil sin certificado | La llave de depuración de la máquina que compila |
+| Publicación | El **APK oficial**, el que se instala a los supervisores: solo habla `https://` | La llave del proyecto ([ADR-013](../docs/decisiones/ADR-013-firma-y-distribucion-del-apk.md)) |
 
-Los dos números están medidos el 17 de septiembre de 2026 sobre `aarch64`, no
-estimados —aquí ponía «un orden de magnitud más pequeña», y resultó ser un
-factor de once—. La diferencia es que la compilación de depuración no quita los
-símbolos de la biblioteca de Rust.
-
-La de publicación se construye igual pero sin `--debug`:
-
-```bash
-npm run tauri android build -- --apk --target aarch64
-```
-
-y **no se puede instalar tal cual**: sale como `app-arm64-release-unsigned.apk`.
-Firmarla para distribuir es una decisión de cuenta institucional y no de código,
-y ADR-012 prohíbe expresamente publicar sin esa decisión previa.
+Las dos las compila y las adjunta a cada versión el flujo
+[`publicar-apk.yml`](../.github/workflows/publicar-apk.yml), que además comprueba con
+`apksigner` que el oficial está firmado con la llave del proyecto y se detiene si no. La de
+publicación se compila igual que la de depuración, sin `--debug`; sin las variables
+`SICOT_ANDROID_KEYSTORE`, `SICOT_ANDROID_KEYSTORE_PASSWORD` y `SICOT_ANDROID_KEY_ALIAS` sale sin
+firmar (`app-arm64-release-unsigned.apk`) y no se puede instalar: eso es a propósito, la llave
+solo vive en los secretos del repositorio.
 
 ### Esto lo comprueba el CI desde el 17 de septiembre de 2026
 
@@ -140,9 +140,10 @@ trabajo entero, no a un job suelto.
 **Tráfico sin cifrar:** comprobado en el manifiesto de los dos APK con
 `aapt2 dump xmltree`, no deducido: la compilación de depuración declara
 `android:usesCleartextTraffic=true` y la de publicación, `false`.
-Una compilación de publicación contra un servidor sin TLS no podrá hablar con él, y fallará sin
-mensaje visible. Está explicado en ADR-012; depende de resolver antes
-[`ADR-009`](../docs/decisiones/ADR-009-terminacion-tls.md).
+Una compilación de publicación contra un servidor sin TLS no podrá hablar con él; la pantalla de
+Configuración lo avisa al escribir una dirección `http://`. El servidor oficial
+(`https://sicot.medialab-sena.com`) tiene certificado público, y es la dirección con la que se
+compilan el APK y el instalador oficiales mientras el usuario no escriba otra.
 
 **iOS queda fuera**: exige macOS con Xcode y un programa de desarrollador de pago.
 

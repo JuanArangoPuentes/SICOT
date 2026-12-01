@@ -83,7 +83,7 @@ Copie `.env.example` a un `.env` (o exporte las variables) — los valores por d
 | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_FROM` | Entrega real de credenciales por correo — sin esto, el envío falla honestamente en vez de fingir éxito |
 | `OLLAMA_URL` | URL del servidor Ollama (por defecto `http://localhost:11434` — debe correr en la misma máquina que este backend) |
 | `OLLAMA_MODEL` | Modelo a usar — ver "Elegir el modelo de Ollama" abajo |
-| `OLLAMA_TIMEOUT_SECONDS` | Tiempo máximo de espera por una respuesta de la IA (por defecto 900 = 15 min, para máquinas sin GPU) |
+| `OLLAMA_TIMEOUT_SECONDS` | Tiempo máximo de espera por una respuesta de la IA (por defecto 240 = 4 min). Por el túnel de Cloudflare una petición sin respuesta se corta a los 100 s: lo que pasa por ahí tiene su propio tope o llega en vivo |
 | `PORT` | Puerto HTTP (por defecto 8080) |
 
 ### Elegir el modelo de Ollama
@@ -194,9 +194,11 @@ co.sena.sicot
 ├── ia/          → Copiloto IA: OllamaClient (único punto de salida hacia Ollama),
 │                  ExtraccionContratoService, GeneracionDocumentoService,
 │                  CopilotoChatService, PlantillaDocumentoIA, PdfTextExtractor,
-│                  SimplePdfWriter
+│                  DocxTextExtractor, PdfInstitucional (los PDF con formato del Centro)
 ├── mapper/      → entidad ↔ DTO
 ├── repository/  → Spring Data JPA
+├── salud/       → vigilancia de los servicios (IA, correo, respaldo, almacenamiento),
+│                  reparación automática de la IA e informe para el técnico
 ├── security/    → JWT, filtro, CORS, BCrypt, autorización por rol y por contrato
 └── service/     → lógica de negocio (incluye GcconP010Plantilla: las 6 etapas/21 subetapas,
                    y ListaChequeoService: catálogo de listas de chequeo oficiales)
