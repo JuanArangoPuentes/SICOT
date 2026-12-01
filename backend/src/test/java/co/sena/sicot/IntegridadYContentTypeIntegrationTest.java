@@ -222,6 +222,35 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
                         .executeUpdate());
     }
 
+    /**
+     * Salida a producción (01-12-2026): las rutas de un documento no miraban el
+     * {@code contratoId} de la URL. Con el id de un documento del contrato A
+     * pedido bajo el contrato B (los dos del mismo supervisor) se descargaba,
+     * se verificaba y se firmaba igual. Ahora es un 404, y nada se firma.
+     */
+    @Test
+    void unDocumentoPedidoBajoOtroContratoEs404() throws Exception {
+        long id = subir(pdf(), "Acta del contrato A");
+        long otroContrato = crearContratoAsignadoAlSupervisor();
+        asegurarFirmaDelSupervisor();
+
+        mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/archivo", otroContrato, id)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/verificacion", otroContrato, id)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", otroContrato, id)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isNotFound());
+
+        // Bajo su propio contrato sigue respondiendo, y sigue sin firmar.
+        mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/verificacion", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("SIN_FIRMA"));
+    }
+
     private MockMultipartFile pdf() {
         return new MockMultipartFile("archivo", "doc.pdf", "application/pdf", PDF);
     }

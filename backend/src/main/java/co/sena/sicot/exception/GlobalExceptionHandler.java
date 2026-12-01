@@ -4,6 +4,8 @@ import co.sena.sicot.entity.Usuario;
 import co.sena.sicot.entity.enums.Rol;
 import co.sena.sicot.ia.IaNoDisponibleException;
 import co.sena.sicot.security.SecurityUtils;
+import co.sena.sicot.service.ArchivoValidator;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +25,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -166,9 +170,16 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST, request);
     }
 
+    /**
+     * La subida pasó el tope del multipart. 413, que es lo que es (antes 400),
+     * y con la cifra: «el tamaño máximo permitido» a secas dejaba a quien sube
+     * sin saber cuánto tenía que recortar. La cifra sale del mismo tope que
+     * valida {@link ArchivoValidator}, para que no se separen.
+     */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> archivoDemasiadoGrande(MaxUploadSizeExceededException ex, WebRequest request) {
-        return build("El archivo supera el tamaño máximo permitido.", HttpStatus.BAD_REQUEST, request);
+        return build("El archivo supera los " + ArchivoValidator.TAMANIO_MAXIMO_BYTES / (1024 * 1024)
+                + " MB permitidos.", HttpStatus.CONTENT_TOO_LARGE, request);
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)
@@ -346,6 +357,27 @@ public class GlobalExceptionHandler {
         log.error("Fallo de E/S en {}", request.getDescription(false), ex);
         return build("No se pudo procesar el archivo. Verifique que no esté dañado e intente de nuevo.",
                 HttpStatus.SERVICE_UNAVAILABLE, request);
+    }
+
+    /**
+     * El cliente se fue a mitad de una respuesta asíncrona (cerró el panel del
+     * Copiloto, se cortaron los datos del teléfono) o la respuesta asíncrona
+     * pasó su tiempo. Caían en el catch-all: «Error interno no controlado»
+     * con la traza entera en ERROR por algo que no es un fallo del servidor, y
+     * un intento de escribir un cuerpo JSON en una respuesta que ya no se
+     * puede usar o que ya mandó sus cabeceras.
+     *
+     * <p>Solo se anota en debug y no se escribe cuerpo. Si al tiempo agotado
+     * todavía no se le mandó nada al cliente, se le dice 503 sin cuerpo, que
+     * es lo que Spring respondía por su cuenta antes de pasar por aquí.
+     */
+    @ExceptionHandler({AsyncRequestNotUsableException.class, AsyncRequestTimeoutException.class})
+    public void respuestaAsincronaPerdida(Exception ex, WebRequest request, HttpServletResponse response) {
+        log.debug("Respuesta asíncrona sin terminar en {}: {}",
+                request.getDescription(false).replace("uri=", ""), ex.toString());
+        if (ex instanceof AsyncRequestTimeoutException && !response.isCommitted()) {
+            response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+        }
     }
 
     @ExceptionHandler(Exception.class)

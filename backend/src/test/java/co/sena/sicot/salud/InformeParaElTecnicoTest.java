@@ -155,6 +155,30 @@ class InformeParaElTecnicoTest {
         assertThat(listar(directorio)).isEmpty();
     }
 
+    @Test
+    @DisplayName("las horas del informe van en la zona del Centro y el texto dice cuál es, no en UTC")
+    void lasHorasVanEnLaZonaDelCentro(@TempDir Path directorio) {
+        // 18:30 en UTC son las 13:30 en Bogotá. En el contenedor la JVM corre en
+        // UTC: con LocalDateTime.now() el informe decía 18:30 y el técnico
+        // buscaba en sus registros cinco horas más tarde de lo que fue.
+        java.time.Clock reloj = java.time.Clock.fixed(Instant.parse("2026-12-01T18:30:00Z"),
+                java.time.ZoneId.of("America/Bogota"));
+        SaludDelSistema.Incidencia incidencia = new SaludDelSistema.Incidencia(
+                EstadoDeServicio.CAIDO, 3, Instant.parse("2026-12-01T16:00:00Z"),
+                "no responde", 2, false);
+        InformeParaElTecnico informe = new InformeParaElTecnico(
+                sinCorreo(), "", directorio.toString(), reloj);
+
+        informe.informarCaida(Servicio.RESPALDO, incidencia);
+
+        Path archivo = listar(directorio).get(0);
+        assertThat(archivo.getFileName().toString()).startsWith("20261201-133000");
+        assertThat(leer(archivo))
+                .contains("2026-12-01 13:30:00 (hora de America/Bogota)")
+                .contains("Desde:           2026-12-01 11:00:00")
+                .doesNotContain("16:00:00Z");
+    }
+
     // ── Utilidades ──────────────────────────────────────────────────────────
 
     @SuppressWarnings("unchecked")

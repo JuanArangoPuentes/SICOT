@@ -4,12 +4,15 @@ import co.sena.sicot.service.EmailService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -55,6 +58,8 @@ public class InformeParaElTecnico {
     private static final Logger log = LoggerFactory.getLogger(InformeParaElTecnico.class);
     private static final DateTimeFormatter FECHA_DE_ARCHIVO =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+    private static final DateTimeFormatter FECHA_DEL_TEXTO =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     /**
      * {@link ObjectProvider} y no {@code EmailService} a secas para romper un
@@ -67,9 +72,27 @@ public class InformeParaElTecnico {
     private final String destinatario;
     private final Path directorio;
 
+    /**
+     * El reloj del Centro ({@code config/ZonaHoraria}). Hasta la salida a
+     * producción (01-12-2026) el informe usaba {@code LocalDateTime.now()},
+     * que en el contenedor es UTC, y mostraba el «desde» como un
+     * {@code Instant} (también UTC, con su «Z»): un técnico que leía «falló a
+     * las 13:00» buscaba en sus registros cinco horas más tarde de lo que fue.
+     * Ahora las horas van en la zona del Centro, y el texto dice cuál es.
+     */
+    private final Clock reloj;
+
+    /** Con el reloj del sistema: la forma que usan las pruebas, a las que la zona no les importa. */
+    public InformeParaElTecnico(ObjectProvider<EmailService> correo, String destinatario, String directorio) {
+        this(correo, destinatario, directorio, Clock.systemDefaultZone());
+    }
+
+    @Autowired
     public InformeParaElTecnico(ObjectProvider<EmailService> correo,
                                 @Value("${sicot.salud.tecnico-email:}") String destinatario,
-                                @Value("${sicot.salud.informes-directorio:}") String directorio) {
+                                @Value("${sicot.salud.informes-directorio:}") String directorio,
+                                Clock reloj) {
+        this.reloj = reloj;
         this.correo = correo;
         this.destinatario = destinatario == null || destinatario.isBlank() ? null : destinatario.trim();
         this.directorio = directorio == null || directorio.isBlank() ? null : Path.of(directorio);
@@ -108,7 +131,7 @@ public class InformeParaElTecnico {
     private String redactar(Servicio servicio, SaludDelSistema.Incidencia incidencia) {
         return """
                 ═══════════════════════════════════════════════════════════════
-                 INFORME PARA EL TÉCNICO — %s
+                 INFORME PARA EL TÉCNICO — %s (hora de %s)
 
                  Qué falló:       %s
                  Desde:           %s (lleva %d minuto(s))
@@ -125,9 +148,10 @@ public class InformeParaElTecnico {
                 %s
                 ═══════════════════════════════════════════════════════════════"""
                 .formatted(
-                        LocalDateTime.now(),
+                        FECHA_DEL_TEXTO.format(LocalDateTime.now(reloj)),
+                        reloj.getZone(),
                         servicio.etiqueta(),
-                        incidencia.desde(),
+                        enLaZonaDelCentro(incidencia.desde()),
                         incidencia.duracion().toMinutes(),
                         incidencia.fallosSeguidos(),
                         incidencia.reparaciones(),
@@ -136,6 +160,11 @@ public class InformeParaElTecnico {
                                 ? "Nada cambia para él: este servicio no lo usa directamente."
                                 : servicio.mensajeParaElUsuario(),
                         queComprobar(servicio));
+    }
+
+    /** Un instante como lo lee el técnico: fecha y hora del Centro, sin la «Z» de UTC. */
+    private String enLaZonaDelCentro(Instant instante) {
+        return FECHA_DEL_TEXTO.format(LocalDateTime.ofInstant(instante, reloj.getZone()));
     }
 
     /**
@@ -177,7 +206,7 @@ public class InformeParaElTecnico {
         try {
             Files.createDirectories(directorio);
             Path archivo = directorio.resolve(
-                    "%s-%s.txt".formatted(FECHA_DE_ARCHIVO.format(LocalDateTime.now()),
+                    "%s-%s.txt".formatted(FECHA_DE_ARCHIVO.format(LocalDateTime.now(reloj)),
                             servicio.name().toLowerCase()));
             Files.writeString(archivo, cuerpo);
             log.info("Informe para el técnico escrito en {}", archivo);
