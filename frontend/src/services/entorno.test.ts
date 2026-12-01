@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   avisoTraficoSinCifrar,
+  clienteQueSeConecta,
   enAndroid,
   enAplicacionEmpaquetada,
   mensajeSinConexion,
@@ -125,5 +126,34 @@ describe('queUsaLaDireccionVacia', () => {
     const m = queUsaLaDireccionVacia('http://localhost:8080')
     expect(m).toContain('http://localhost:8080')
     expect(m).not.toContain('teléfono')
+  })
+})
+
+describe('clienteQueSeConecta', () => {
+  /**
+   * Es lo que el servidor anota como «desde qué se entró» en el informe semanal.
+   * Si esto se equivoca, el informe miente con confianza: diría «navegador» de
+   * un supervisor que trabaja con la aplicación de escritorio.
+   */
+  it('en el navegador dice navegador', () => {
+    expect(clienteQueSeConecta()).toBe('navegador')
+  })
+
+  it('dentro del APK dice android', () => {
+    simularApkAndroid()
+    expect(clienteQueSeConecta()).toBe('android')
+  })
+
+  it('en la aplicación de escritorio dice escritorio, no navegador', () => {
+    // El caso que justifica que exista esta función: la instalación de
+    // escritorio usa el motor web del sistema, así que su User-Agent es el de
+    // un Chrome en Windows. El servidor no lo puede distinguir; nosotros sí,
+    // porque existe el puente de Tauri.
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/142.0.0.0 Safari/537.36',
+    )
+
+    expect(clienteQueSeConecta()).toBe('escritorio')
   })
 })

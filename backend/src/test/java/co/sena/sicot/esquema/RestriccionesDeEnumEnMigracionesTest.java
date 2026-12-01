@@ -90,7 +90,15 @@ class RestriccionesDeEnumEnMigracionesTest {
             Map.entry("ck_tareas_automatizadas_tipo", TipoTareaAutomatizada.class),
             Map.entry("ck_tareas_automatizadas_estado", EstadoTareaAutomatizada.class),
             Map.entry("ck_registros_origen", OrigenRegistro.class),
-            Map.entry("ck_contactos_del_contrato_rol", co.sena.sicot.entity.enums.RolDeContacto.class));
+            Map.entry("ck_contactos_del_contrato_rol", co.sena.sicot.entity.enums.RolDeContacto.class),
+            // Las de V27. `ck_ingresos_motivo_fin` cubre una columna NULABLE: el
+            // CHECK se escribe sin «IS NULL OR» porque NULL IN (...) da UNKNOWN y
+            // un CHECK solo falla con FALSO, así que una sesión abierta pasa
+            // igual y la restricción queda en la forma que este test reconoce.
+            Map.entry("ck_ingresos_cliente", co.sena.sicot.entity.enums.ClienteDeAcceso.class),
+            Map.entry("ck_ingresos_motivo_fin", co.sena.sicot.entity.enums.MotivoDeCierreDeIngreso.class),
+            Map.entry("ck_eventos_seguridad_tipo", co.sena.sicot.entity.enums.TipoEventoDeSeguridad.class),
+            Map.entry("ck_eventos_seguridad_gravedad", co.sena.sicot.entity.enums.GravedadDeEvento.class));
 
     @Test
     void cadaCheckDeEnumListaExactamenteLosValoresDelEnumDeJava() {

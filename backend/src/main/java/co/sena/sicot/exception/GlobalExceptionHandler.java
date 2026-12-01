@@ -14,6 +14,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import co.sena.sicot.entity.enums.TipoEventoDeSeguridad;
+import co.sena.sicot.vigilancia.AvisoDeSeguridad;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.validation.FieldError;
@@ -45,6 +48,20 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
+     * Dos de los hechos de seguridad que SICOT sabe detectar se detectan aquí y
+     * en ningún otro sitio: un acceso denegado —porque la respuesta es un 404
+     * deliberado que no distingue «no existe» de «no es suyo»— y una petición
+     * que el cortafuegos de Spring Security rechaza antes de llegar a un
+     * controlador. Hasta ahora los dos se quedaban en el log, que se pierde al
+     * recrear el contenedor.
+     */
+    private final AvisoDeSeguridad seguridad;
+
+    public GlobalExceptionHandler(AvisoDeSeguridad seguridad) {
+        this.seguridad = seguridad;
+    }
+
+    /**
      * Mismo texto para «no existe» y «existe pero no es suyo». El código ya era
      * el mismo (404), pero el mensaje no: un id inexistente decía «Contrato con
      * id 999 no fue encontrado(a).» y uno ajeno, este. Recorriendo ids, un
@@ -71,9 +88,35 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(AccesoDenegadoException.class)
-    public ResponseEntity<ErrorResponse> accesoDenegado(AccesoDenegadoException ex, WebRequest request) {
+    public ResponseEntity<ErrorResponse> accesoDenegado(AccesoDenegadoException ex, WebRequest request,
+                                                        HttpServletRequest peticion) {
         log.debug("Acceso denegado (sin filtrar existencia) en {}: {}", request.getDescription(false).replace("uri=", ""), ex.getMessage());
+        // La respuesta sigue siendo 404 para no confirmar que aquello existe.
+        // Lo que cambia es que aquí queda constancia de QUIÉN lo intentó: una
+        // sesión válida pidiendo algo ajeno es el caso en que el atacante ya
+        // está dentro, y es el único que la respuesta opaca oculta también a
+        // quien administra.
+        seguridad.anotar(TipoEventoDeSeguridad.ACCESO_DENEGADO, peticion.getRemoteAddr(),
+                correoDeLaSesion(),
+                peticion.getMethod() + " " + peticion.getRequestURI() + " — " + ex.getMessage());
         return build(SIN_ACCESO, HttpStatus.NOT_FOUND, request);
+    }
+
+    /**
+     * El correo de quien hace la petición, si hay sesión. Nunca lanza: esto se
+     * usa desde un manejador de errores y un fallo aquí taparía el error real.
+     */
+    private String correoDeLaSesion() {
+        try {
+            Object principal = org.springframework.security.core.context.SecurityContextHolder
+                    .getContext().getAuthentication() == null
+                    ? null
+                    : org.springframework.security.core.context.SecurityContextHolder
+                            .getContext().getAuthentication().getPrincipal();
+            return principal instanceof co.sena.sicot.entity.Usuario usuario ? usuario.getEmail() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     @ExceptionHandler(BusinessException.class)
@@ -255,8 +298,12 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(RequestRejectedException.class)
     public ResponseEntity<ErrorResponse> peticionRechazadaPorElCortafuegos(RequestRejectedException ex,
-                                                                           WebRequest request) {
+                                                                           WebRequest request,
+                                                                           HttpServletRequest peticion) {
         log.warn("Petición rechazada por el cortafuegos de seguridad: {}", ex.getMessage());
+        // Agrupado, no una fila por petición: esto es sondeo automático y
+        // cualquiera lo provoca sin autenticarse. Ver VigilanciaDeSeguridad.
+        seguridad.anotar(TipoEventoDeSeguridad.PETICION_MALFORMADA, peticion.getRemoteAddr(), null, null);
         return build("La petición está mal formada y no se pudo procesar: alguna de sus cabeceras o su ruta "
                         + "contiene caracteres que no se admiten.",
                 HttpStatus.BAD_REQUEST, request);

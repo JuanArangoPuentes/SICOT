@@ -3,6 +3,7 @@
 
 import { enAplicacionEmpaquetada } from '../entorno'
 import type { ErrorResponse } from './types'
+import { clienteQueSeConecta } from '@/services/entorno'
 
 /**
  * Origen del backend fijado al compilar — el valor por defecto, no la última
@@ -207,6 +208,15 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   if (authToken) {
     headers.set('Authorization', `Bearer ${authToken}`)
   }
+  // Qué somos: navegador, escritorio o Android. El servidor lo anota al abrir
+  // sesión para poder decir en el informe semanal desde qué se trabajó; no lo
+  // puede deducir del User-Agent (ver clienteQueSeConecta).
+  //
+  // Va SOLO aquí y no en las otras dos funciones de este archivo a propósito:
+  // el servidor la usa únicamente al crear la sesión, y el inicio de sesión
+  // pasa por `apiFetch`. Mandarla en cada descarga de documento no añadiría
+  // nada y sí una cabecera más en cada viaje.
+  headers.set('X-SICOT-Cliente', clienteQueSeConecta())
 
   const res = await fetch(`${apiBase()}${path}`, { ...options, headers })
 

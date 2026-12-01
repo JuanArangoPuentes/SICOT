@@ -169,7 +169,11 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
      */
     @Test
     void unaCargaMultipartIlegibleEs400() {
-        var respuesta = new GlobalExceptionHandler().cargaMalFormada(
+        // AvisoDeSeguridad.NINGUNO: este manejador no anota nada de seguridad, y
+        // lo que se prueba aquí es el 400. Es justo para esto que esa constante
+        // existe (mismo patrón que AvisoDeSalud.NINGUNO).
+        var respuesta = new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO)
+                .cargaMalFormada(
                 new MultipartException("Failed to parse multipart servlet request"),
                 new ServletWebRequest(
                         new MockHttpServletRequest("POST", "/api/contratos/1/documentos")));

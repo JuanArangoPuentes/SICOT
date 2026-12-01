@@ -2,6 +2,8 @@ package co.sena.sicot.security;
 
 import co.sena.sicot.entity.SesionCerrada;
 import co.sena.sicot.entity.Usuario;
+import co.sena.sicot.entity.enums.MotivoDeCierreDeIngreso;
+import co.sena.sicot.vigilancia.RastroDeIngresos;
 import co.sena.sicot.repository.SesionCerradaRepository;
 import co.sena.sicot.repository.UsuarioRepository;
 import org.slf4j.Logger;
@@ -57,11 +59,20 @@ public class SesionesCerradas {
     private final UsuarioRepository usuarioRepository;
     private final JwtService jwtService;
 
+    /**
+     * Cerrar la sesión y cerrar su RASTRO son dos cosas distintas y las dos
+     * tienen que pasar: la primera invalida el token, la segunda es la que hace
+     * que el informe pueda decir «duró veinte minutos y la cerró» en lugar de
+     * dejar la sesión abierta hasta que un proceso la dé por caducada.
+     */
+    private final RastroDeIngresos rastro;
+
     public SesionesCerradas(SesionCerradaRepository repositorio, UsuarioRepository usuarioRepository,
-                            JwtService jwtService) {
+                            JwtService jwtService, RastroDeIngresos rastro) {
         this.repositorio = repositorio;
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
+        this.rastro = rastro;
     }
 
     /**
@@ -125,6 +136,7 @@ public class SesionesCerradas {
             // Ya estaba cerrada. Es el resultado que se quería.
             log.debug("La sesión {} ya estaba cerrada.", jti);
         }
+        rastro.cerrar(jti, MotivoDeCierreDeIngreso.CIERRE);
         log.info("Sesión cerrada para {}; sus otras sesiones siguen abiertas.", usuario.getEmail());
         return true;
     }
@@ -134,6 +146,10 @@ public class SesionesCerradas {
             actual.revocarSesiones();
             usuarioRepository.save(actual);
         });
+        // Se revocó la cuenta entera, así que TODAS sus sesiones abiertas
+        // terminan aquí, no solo la del token que se presentó. Sin esto, el
+        // informe las dejaría abiertas y diría que siguen en uso.
+        rastro.cerrarTodasDe(usuario.getId(), MotivoDeCierreDeIngreso.REVOCACION);
     }
 
     /**
