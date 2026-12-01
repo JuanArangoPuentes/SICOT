@@ -67,10 +67,19 @@ En el servidor queda solo la clave **pública**, así que quien se lleve el disc
 no puede descifrar nada. La privada vive donde viva el técnico.
 
 ```bash
-gpg --import clave-publica-del-tecnico.asc
+gpg --import clave-publica-del-tecnico.asc        # para el respaldo diario
+sudo gpg --import clave-publica-del-tecnico.asc   # para el previo a cada actualización
 ```
 
-Y en el `.env` del servidor:
+Los dos llaveros hacen falta porque los dos respaldos los corren usuarios
+distintos: el diario, el dueño del clon (`sicot-respaldo.service`); el que se
+hace antes de cada despliegue, root (`sicot-auto-actualizar.service`). Si root
+no puede cifrar, ese respaldo falla y el auto-actualizador **no despliega**
+(ADR-002): es lo correcto, pero el servidor se queda en la versión anterior
+hasta que se importe la clave.
+
+Y en el `.env` del servidor (el script lee de ahí solo las líneas
+`SICOT_RESPALDO_*`, sin ejecutar el archivo):
 
 ```
 SICOT_RESPALDO_GPG_DESTINATARIO=quien.lo.arregla@ejemplo.co
@@ -83,10 +92,10 @@ Cifrado simétrico AES-256 con la frase leída de un archivo. La frase queda en 
 servidor. Sirve cuando el servidor ya se considera de confianza.
 
 ```bash
-sudo install -d -m 700 /etc/sicot
+sudo install -d -m 700 -o "$USER" /etc/sicot   # la carpeta también: con 700 de root, el dueño del clon no entra
 sudo sh -c 'openssl rand -base64 32 > /etc/sicot/respaldo.pass'
 sudo chmod 600 /etc/sicot/respaldo.pass
-sudo chown "$USER" /etc/sicot/respaldo.pass   # quien corre el cron
+sudo chown "$USER" /etc/sicot/respaldo.pass   # quien corre el respaldo diario
 ```
 
 ```
@@ -104,6 +113,12 @@ Destino de `rsync`: otro disco montado, o un destino por SSH.
 SICOT_RESPALDO_DESTINO_REMOTO=/mnt/respaldos/sicot/
 SICOT_RESPALDO_DESTINO_REMOTO=respaldos@otro-equipo:/srv/sicot/
 ```
+
+La copia remota la hace solo el respaldo diario. El que corre el
+auto-actualizador antes de cada despliegue se queda en el servidor a propósito
+(`SICOT_RESPALDO_SOLO_LOCAL=1`): su trabajo es permitir volver atrás si la
+versión nueva no arranca, y para eso basta la copia local; si dependiera de la
+red o de una clave SSH de root, un corte de red bloquearía los despliegues.
 
 Con SSH hace falta una clave **sin frase de paso** para el usuario que corre el
 temporizador, porque nadie va a teclearla a las 2 de la mañana:

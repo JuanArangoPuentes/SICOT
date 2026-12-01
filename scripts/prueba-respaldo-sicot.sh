@@ -52,8 +52,12 @@ EOF
     chmod +x "$TRABAJO/bin/docker" "$TRABAJO/bin/pg_restore"
 }
 
+# SICOT_ENV_ARCHIVO apunta a un archivo que no existe salvo que el caso lo pida:
+# sin eso, el script leería el `.env` real del clon donde se corre la prueba y
+# el resultado dependería de esa máquina.
 ejecutar() {
-    PATH="$TRABAJO/bin:$PATH" bash "$SCRIPT" "$TRABAJO/destino" > "$TRABAJO/salida" 2>&1
+    SICOT_ENV_ARCHIVO="${SICOT_ENV_ARCHIVO:-$TRABAJO/no-hay.env}" \
+        PATH="$TRABAJO/bin:$PATH" bash "$SCRIPT" "$TRABAJO/destino" > "$TRABAJO/salida" 2>&1
 }
 
 # Lo que quedó en la carpeta además del respaldo de la noche anterior.
@@ -160,6 +164,43 @@ if command -v gpg >/dev/null 2>&1; then
         ok "lo cifrado se descifra y es el volcado que se verificó"
     else
         falla "el archivo cifrado no devuelve el volcado original al descifrarlo"
+    fi
+else
+    echo "  (omitido: no hay gpg en esta máquina)"
+fi
+
+# El manual dice que el cifrado se configura en el `.env` del servidor. Hasta el
+# 30-11-2026 nada lo leía de ahí, y esta prueba no lo notaba porque solo pasaba
+# la variable por el entorno. Este caso lo configura como lo hace una persona:
+# en el archivo, con comillas, entre otras variables y comentarios. Y fija que
+# el archivo se LEE, no se ejecuta: el `.env` lleva secretos y un `source`
+# expandiría lo que haya dentro.
+echo "cifrado configurado en el .env, como dice el manual"
+if command -v gpg >/dev/null 2>&1; then
+    preparar bien bien
+    printf 'frase-de-paso-de-la-prueba' > "$TRABAJO/clave.pass"
+    chmod 600 "$TRABAJO/clave.pass"
+    cat > "$TRABAJO/servidor.env" <<EOF
+# Configuración del servidor
+DB_PASSWORD=\$(touch "$TRABAJO/se-ejecuto-el-env")
+SICOT_RESPALDO_GPG_CLAVE_ARCHIVO="$TRABAJO/clave.pass"
+JWT_SECRET=algo-con-espacios y comillas'
+EOF
+    if SICOT_ENV_ARCHIVO="$TRABAJO/servidor.env" ejecutar; then
+        ok "termina con éxito"
+    else
+        falla "terminó con error: $(cat "$TRABAJO/salida")"
+    fi
+    quedo="$(nuevos)"
+    if [[ "$quedo" =~ ^sicot-[0-9]{8}-[0-9]{6}\.dump\.gpg$ ]]; then
+        ok "cifra con la clave que dice el .env: $quedo"
+    else
+        falla "el .env pedía cifrar y quedó: $quedo"
+    fi
+    if [[ -e "$TRABAJO/se-ejecuto-el-env" ]]; then
+        falla "el .env se ejecutó como shell: lo que tuviera dentro se habría expandido"
+    else
+        ok "el .env se lee, no se ejecuta"
     fi
 else
     echo "  (omitido: no hay gpg en esta máquina)"

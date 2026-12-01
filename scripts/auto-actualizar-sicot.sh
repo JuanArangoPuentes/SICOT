@@ -249,7 +249,10 @@ registrar "INICIO  $SICOT_RAMA: ${ANTES:0:8} → ${NUEVO:0:8} · $(git_del_clon 
 # arranque nuevo haya podido migrar. Flyway no deshace una migración.
 if [ -x scripts/respaldo-sicot.sh ]; then
   mkdir -p "$SICOT_RESPALDOS"
-  if scripts/respaldo-sicot.sh "$SICOT_RESPALDOS" >> "$SICOT_LOG" 2>&1; then
+  # SOLO_LOCAL: este respaldo es para poder volver atrás, y no debe depender de
+  # la red ni de una clave SSH que root no tiene (ver respaldo-sicot.sh). El
+  # cifrado sí aplica: lee las SICOT_RESPALDO_* del .env del clon.
+  if SICOT_RESPALDO_SOLO_LOCAL=1 scripts/respaldo-sicot.sh "$SICOT_RESPALDOS" >> "$SICOT_LOG" 2>&1; then
     registrar "RESPALDO  hecho en $SICOT_RESPALDOS"
   else
     registrar "ABORTADO  el respaldo falló. No se actualiza sin respaldo (ADR-002)."
