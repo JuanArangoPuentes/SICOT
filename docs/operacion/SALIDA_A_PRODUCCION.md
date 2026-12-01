@@ -71,6 +71,15 @@ los corre Juan. Compruebe primero si siguen pendientes.
       Solo se usan con la tabla de usuarios vacía, y ya tiene cuentas. Bórrelas
       del `.env` (no hace falta reiniciar nada).
 
+- [ ] **La contraseña de la base no es la de desarrollo.** El código de la 1.0.0
+      todavía no lo comprueba al arrancar (pendiente B10 de la auditoría),
+      precisamente para no tumbar el despliegue si lo fuera. Mírelo sin
+      imprimirla: `grep -c '^DB_PASSWORD=sicot_dev_password$' ~/sicot/.env`
+      tiene que dar `0`. Si da `1`, cambiarla exige hacerlo a la vez en la base
+      (`docker exec -it sicot-db psql -U sicot -d sicot -c "ALTER USER sicot PASSWORD '…'"`)
+      y en el `.env`, y recrear el backend; ver
+      [`GESTION_DE_SECRETOS.md`](GESTION_DE_SECRETOS.md).
+
 - [ ] **`gh` no está instalado.** Sin él, cuando un despliegue falla y vuelve
       atrás, el auto-actualizador no puede abrir la incidencia en GitHub y el
       aviso se queda en el registro. O se instala y se autentica
