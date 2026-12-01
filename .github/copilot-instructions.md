@@ -594,7 +594,16 @@ Actualmente están conectadas al backend:
 * **firma electrónica** de referencia interna (usa la firma real asignada a la cuenta, nunca un
   valor generado en el cliente);
 * **firmas electrónicas administrativas** (asignación por parte del ADMINISTRADOR);
-* **lectura/extracción real de ficha PDF** (Apache PDFBox + Ollama; PDFs con texto);
+* **lectura/extracción real de la ficha del contrato** desde un PDF con texto (Apache PDFBox) o
+  un `.docx` (`DocxTextExtractor`), con Ollama;
+* **consulta de los datos abiertos del SECOP II** (`VerificacionSecopService`,
+  `DatosAbiertosSecop`): ficha, pólizas, proveedores e índice de archivos. Lo que NO hay es la
+  descarga de los documentos ni sus capturas (ver §18);
+* **trabajo sin conexión del supervisor** en la aplicación de escritorio y en el APK: copia
+  local, cola de cambios que se envía al volver la red con la hora declarada por el equipo, y
+  entrada sin red con la contraseña recordada (ADR-015, desde la 0.8.0), más la propagación
+  casi inmediata entre dos equipos del mismo supervisor (ADR-016);
+* **actualización automática** del servidor y de la aplicación de escritorio (ADR-017);
 * **seguimiento de supervisores del administrador** (avance en vivo de cada contrato y firma asignable
   desde la tarjeta del supervisor; el catálogo de formatos `/api/formatos` sigue en la API, sin
   pantalla desde el 06-11-2026);
@@ -617,11 +626,14 @@ Actualmente están conectadas al backend:
 
 Estas funcionalidades NO tienen backend funcional y NO deben fingirse como reales:
 
-* integración SECOP II;
+* descarga de documentos y capturas del SECOP II (queda para una versión futura: la descarga
+  responde 403 y no se evade). La **consulta de datos abiertos** del SECOP II sí existe
+  (`VerificacionSecopService`, `DatosAbiertosSecop`): ficha, pólizas, proveedores e índice de
+  archivos;
 * OCR de documentos escaneados sin texto legible (la extracción actual requiere un PDF con
-  texto — un escaneo puro no se lee);
-* extracción desde DOCX (hoy solo PDF; `ExtraccionContratoService` rechaza otros formatos con
-  un mensaje claro en vez de fingir que los leyó);
+  texto o un `.docx` — un escaneo puro no se lee);
+* obligar a cambiar la contraseña temporal que llega por correo al primer ingreso (hoy se le
+  pide al usuario, pero no se le obliga);
 * RAG normativo / detección automática de inconsistencias documentales;
 * carga de archivos en los sub-pasos de verificación del supervisor (**no existe**, con una sola
   excepción: en 3.1 y 3.2 se cargan **fotos de la entrega** con «Cargar evidencia». En todos los
@@ -629,10 +641,6 @@ Estas funcionalidades NO tienen backend funcional y NO deben fingirse como reale
   sugerir lo contrario);
 * firma electrónica con un proveedor PKI externo real (lo actual es una referencia interna de
   SICOT, no una integración con infraestructura nacional de firma);
-* funcionamiento sin conexión de la aplicación de escritorio o del APK: las dos hablan
-  con el backend por HTTP y no funcionan sin red, por decisión de
-  [ADR-001](../docs/decisiones/ADR-001-bifurcamiento-de-despliegue.md) (el
-  empaquetado en sí **sí** está hecho, ver §17);
 * que el Copiloto **ejecute** algo: no firma, no genera documentos, no marca sub-pasos ni cambia
   ajustes o datos. Una orden en el chat solo devuelve una acción que abre la pantalla donde el
   supervisor decide; el prompt le prohíbe al modelo decir que hizo algo.
@@ -844,10 +852,10 @@ y `mvn verify` incluye las pruebas — no hace falta correrlas aparte.
 npm.cmd run test:e2e
 ```
 
-**No corren en CI** y no forman parte de la verificación obligatoria: necesitan
-el backend levantado, PostgreSQL y las cuentas sembradas del perfil `dev`.
-Ejecutarlas a mano cuando se toque el flujo de autenticación o la navegación
-entre paneles. Los specs están en `frontend/e2e/specs/`.
+**Sí corren en CI**, en el trabajo «Extremo a extremo» de `ci.yml`, que levanta
+PostgreSQL y el backend en perfil `dev`. En local necesitan lo mismo: el backend
+levantado, PostgreSQL y las cuentas sembradas del perfil `dev`. Los specs están
+en `frontend/e2e/specs/`.
 
 ## Integración continua
 

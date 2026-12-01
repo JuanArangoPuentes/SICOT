@@ -1,6 +1,8 @@
 # Histórico
 
-Lo que hay aquí **describe el SICOT de una fecha, no el de hoy**. Son fotos:
+Lo que hay aquí **describe el SICOT de una fecha, no el de hoy**. Algunos
+documentos hablan de un equipo de varias personas; la autoría vigente está en
+[`AUTORIA.md`](../../AUTORIA.md). Son fotos:
 sirven para entender por qué el código es como es, no para saber cómo funciona
 ni cómo se opera. Nada de esta carpeta es una instrucción a seguir.
 

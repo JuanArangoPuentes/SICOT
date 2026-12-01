@@ -68,7 +68,7 @@ mantiene SICOT».
 | [006](./ADR-006-modelo-de-ia.md) | Qué modelo de IA local usa el Copiloto | Aceptada |
 | [007](./ADR-007-enrutado-y-enlaces-profundos.md) | Enrutado por URL y enlaces compartibles | Aceptada |
 | [008](./ADR-008-motor-de-automatizaciones.md) | Dónde viven las automatizaciones de SICOT | Aceptada |
-| [009](./ADR-009-terminacion-tls.md) | Dónde termina TLS y por qué hoy no hay HTTPS | Aceptada |
+| [009](./ADR-009-terminacion-tls.md) | Dónde termina TLS | Aceptada (ejecutada: Caddy, y desde el 05-11-2026 el túnel de Cloudflare con certificado público) |
 | [010](./ADR-010-versionado-de-la-api.md) | Versionado de la API y política de compatibilidad | Aceptada |
 | [011](./ADR-011-arranque-fail-closed-y-compuertas-de-seguridad.md) | Arranque fail closed y qué escáner es compuerta en el CI | Aceptada |
 | [012](./ADR-012-aplicacion-movil.md) | Qué es "la aplicación móvil" de SICOT | Aceptada |

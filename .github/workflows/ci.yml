@@ -173,7 +173,7 @@ jobs:
         # máquina comprueba en cada PR, en vez de depender de que alguien se
         # acuerde de revisarla. Corre con `--max-warnings=0`: un aviso nuevo
         # también para el job, porque un aviso que nadie atiende es ruido y
-        # acaba enseñando al equipo a ignorar el linter.
+        # acaba enseñando a ignorar el linter.
         run: npm run lint
 
       - name: Chequeo de formato
