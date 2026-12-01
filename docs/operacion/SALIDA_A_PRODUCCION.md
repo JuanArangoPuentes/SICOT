@@ -40,6 +40,13 @@ timedatectl | grep 'Time zone'
       unos minutos de margen).
 - [ ] Queda espacio en disco de sobra (más de 20 GB libres: la reconstrucción
       de imágenes los necesita por un rato).
+- [ ] El respaldo previo a cada despliegue va a la misma carpeta que el diario.
+      El auto-actualizador usa `/var/backups/sicot` si se instaló sin
+      `SICOT_RESPALDOS`, y esa carpeta no la vigila el backend:
+      `grep SICOT_RESPALDOS /etc/systemd/system/sicot-auto-actualizar.service`
+      y `ls -lt /var/backups/sicot 2>/dev/null | head -3`. Si es otra carpeta,
+      reinstalarlo con `sudo SICOT_RESPALDOS=$HOME/sicot-respaldos ./scripts/instalar-auto-actualizacion.sh`
+      (es idempotente).
 - [ ] La zona horaria es `America/Bogota`. Si dice UTC, el respaldo «de las
       02:00» corre a las 21:00 de Bogotá: `sudo timedatectl set-timezone America/Bogota`.
 

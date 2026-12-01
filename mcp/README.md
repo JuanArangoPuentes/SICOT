@@ -46,7 +46,10 @@ antes. Sirve para que el agente propio del proyecto declare lo que es.
 ## Configuración
 
 El servidor actúa **como una cuenta real de SICOT** — sus permisos (rol ADMINISTRADOR, GESTION o
-SUPERVISOR) determinan qué herramientas funcionan. Variables de entorno:
+SUPERVISOR) determinan qué herramientas funcionan. Conviene darle **una cuenta propia de
+GESTION** y no la de una persona: crear y asignar contratos es de GESTION, el ADMINISTRADOR
+solo supervisa desde el 06-11-2026, y con una cuenta dedicada la bitácora distingue sin
+ambigüedad lo que hizo el agente. Variables de entorno:
 
 | Variable | Descripción |
 |---|---|
@@ -62,7 +65,7 @@ npm run build
 ## Probarlo manualmente
 
 ```bash
-SICOT_EMAIL=administrador@soy.sena.edu.co SICOT_PASSWORD=... node dist/smoke-test.js
+SICOT_EMAIL=gestion@soy.sena.edu.co SICOT_PASSWORD=... node dist/smoke-test.js
 ```
 
 Arranca el servidor como subproceso, lista las 14 herramientas y llama tres de ellas (usuarios,
@@ -81,7 +84,7 @@ Agregar en la configuración de servidores MCP (`claude_desktop_config.json` o e
       "args": ["<RUTA-AL-REPO>/mcp/dist/index.js"],
       "env": {
         "SICOT_API_URL": "http://localhost:8080",
-        "SICOT_EMAIL": "administrador@soy.sena.edu.co",
+        "SICOT_EMAIL": "agente.sicot@ejemplo.co",
         "SICOT_PASSWORD": "reemplazar"
       }
     }
