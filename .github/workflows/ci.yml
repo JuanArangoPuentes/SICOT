@@ -549,6 +549,48 @@ jobs:
           done
           exit 1
 
+      - name: Comprobar la imagen del backend por dentro
+        # El frontend tiene su `nginx -t` desde la ADR-018. El backend NO tenía
+        # ninguna comprobación de su imagen: se construía, se escaneaba y se
+        # desplegaba sin que nadie la abriera nunca. Ese hueco es lo que hacía
+        # arriesgado quitar los anclajes a mano (ADR-020), porque `apk upgrade`
+        # mueve los 48 paquetes de Alpine de la base de Temurin, y entre ellos
+        # está la pila de fuentes que la JRE usa cuando PDFBox dibuja los
+        # documentos formales y cuando POI genera el XLSX del pedido.
+        #
+        # Esto NO arranca Spring Boot, a propósito: el arranque es fail closed
+        # (ADR-011) y exige PostgreSQL, que este job no levanta. Comprueba
+        # exactamente lo que `apk upgrade` puede romper, ni más ni menos; que
+        # PDFBox dibuje de verdad lo cubre la suite del backend, en su job.
+        run: |
+          echo "── la JVM arranca, y es la que fija la etiqueta de la base ──"
+          # Se afirma la versión, no solo que el binario corra: es la prueba de
+          # que `apk upgrade` no tocó la JRE, que Temurin instala como tarball
+          # en /opt/java/openjdk y no como paquete de apk.
+          docker run --rm --entrypoint java sicot-backend:ci -version 2>&1 | tee /tmp/java.txt
+          grep -q '25\.0\.4\.1' /tmp/java.txt \
+            || { echo "::error::la JRE de la imagen no es 25.0.4.1, que es la que fija la etiqueta"; exit 1; }
+
+          echo "── fontconfig encuentra fuentes de verdad ──"
+          docker run --rm --entrypoint sh sicot-backend:ci -c '
+            set -e
+            cuantas=$(fc-list | wc -l)
+            echo "fc-list ve $cuantas fuentes"
+            [ "$cuantas" -ge 1 ] || { echo "la imagen se quedó sin fuentes"; exit 1; }
+            fc-match sans
+          '
+
+          echo "── lo que el ENTRYPOINT y el HEALTHCHECK necesitan ──"
+          docker run --rm --entrypoint sh sicot-backend:ci -c '
+            set -e
+            command -v wget >/dev/null || { echo "no hay wget y el HEALTHCHECK lo usa"; exit 1; }
+            echo "wget está en $(command -v wget)"
+            [ -f /app/app.jar ] || { echo "no está /app/app.jar"; exit 1; }
+            [ -O /app/app.jar ] || { echo "app.jar no pertenece al usuario del contenedor"; exit 1; }
+            [ -w /informes ] || { echo "/informes no es escribible por el usuario del contenedor"; exit 1; }
+            echo "app.jar y /informes correctos, y el usuario es $(id -un)"
+          '
+
       - name: Comprobar la configuración de nginx dentro de la imagen
         # Un error de sintaxis en nginx.conf.template no rompe el `docker build`
         # — la imagen se construye igual y el contenedor falla al arrancar.
