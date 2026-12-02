@@ -87,7 +87,6 @@ import type {
   AccionCopiloto,
   AuthResponse,
   AlertaResponse,
-  ChatResponse,
   ContratoResponse,
   DocumentoResponse,
   CronogramaResponse,
@@ -114,7 +113,6 @@ import {
 } from '@/services/documentoService'
 import { getMiFirma } from '@/services/firmaService'
 import {
-  CortadaPorSegundoPlano,
   esperarPrimerPlano,
   idDeSolicitud,
   mantenerPantallaEncendida,
@@ -124,228 +122,23 @@ import {
 import { intencionEnLaRevision } from '@/services/revisionDelPaso'
 import { ApiError } from '@/services/api/client'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
+import { campoQueFalla } from '@/services/api/errores'
+import { StepCircle, ProgressBar } from '@/components/supervisor/IndicadoresDeAvance'
+import {
+  QUICK_SUGGESTIONS,
+  RENOVAR_COPILOTO_MS,
+  mensajeDelCopiloto,
+  porQueNoRespondio,
+} from '@/components/supervisor/conversacionDelCopiloto'
+import {
+  DETALLE_PASO,
+  TITULO_VISTA,
+  claveDePaso,
+  etiquetasDeBarra,
+  pasoDeClave,
+} from '@/components/supervisor/recorridoDelContrato'
 import { mapEtapas } from '@/services/mappers'
 import { fechaDelCentro, formatFecha } from '@/services/format'
-
-// Chips de preguntas frecuentes — el label es corto para el botón y la
-// pregunta va completa. Las cinco tienen respuesta fija y el backend las
-// contesta sin modelo, al instante: la primera GuiaDelPasoActual (el paso real
-// del contrato) y las otras cuatro FichaDeDocumentoFormal (el catálogo). Hasta
-// el 1-10-2026 iban todas a Ollama: hasta ~158 s en CPU. Si se cambia una
-// pregunta, hay que cambiarla también en CopilotoChatServiceTest y
-// FichaDeDocumentoFormalTest, que comprueban que no lleguen al modelo.
-const QUICK_SUGGESTIONS: Array<{ label: string; question: string }> = [
-  {
-    label: '¿Qué me falta en este paso?',
-    question: '¿Qué me falta en el paso en el que estoy y cómo lo registro en SICOT?',
-  },
-  { label: 'GCCON-F-031', question: '¿Qué es el GCCON-F-031, quién lo firma y en qué sub-paso se genera?' },
-  { label: 'GIL-F-010', question: '¿Qué es el GIL-F-010, quién lo firma y en qué sub-paso se genera?' },
-  {
-    label: 'ESUCON',
-    question:
-      '¿Qué es "ESUCON"? ¿Tiene código de formato oficial confirmado? ¿En qué sub-paso se genera y quién lo firma?',
-  },
-  {
-    label: 'GCCON-F-030',
-    question: '¿Qué es el GCCON-F-030? ¿Es lo mismo que el acta de liquidación? ¿En qué sub-paso se genera?',
-  },
-]
-
-// Una respuesta del Copiloto tal como se guarda en el chat. Lo que el servidor
-// armó sin modelo (fuente SISTEMA) se marca en pantalla y no se le reenvía al
-// modelo (ver historialCopiloto.ts); un servidor anterior al 02-10-2026 no
-// manda fuente, y todo lo suyo pasaba por el modelo o se trataba como tal.
-// La acción solo se guarda: se ejecuta cuando el supervisor pulsa su botón.
-/**
- * Por qué no llegó la respuesta del Copiloto, dicho con lo que se sabe. Hasta
- * el 18-10-2026 todo fallo sin respuesta del servidor decía «verifique que
- * Ollama esté disponible», aunque lo que fallara fuera la red o un
- * intermediario y el modelo estuviera respondiendo.
- */
-const porQueNoRespondio = (e: unknown): string => {
-  if (e instanceof ApiError || e instanceof CortadaPorSegundoPlano) return e.message
-  if (e instanceof TypeError)
-    return 'No hubo respuesta del servidor de SICOT: revise la conexión del equipo y vuelva a intentarlo.'
-  return 'No se pudo completar la consulta al Copiloto. Vuelva a intentarlo en un momento.'
-}
-
-/**
- * Cada cuánto se le recuerda al backend que el panel sigue abierto. Un tercio
- * del tiempo que Ollama mantiene el modelo cargado (30 minutos): aunque el
- * navegador retrase un temporizador de una pestaña de fondo, llega antes.
- */
-const RENOVAR_COPILOTO_MS = 10 * 60 * 1000
-
-const mensajeDelCopiloto = ({ respuesta, fuente, accion }: ChatResponse): ChatMsg => ({
-  role: 'ai',
-  text: respuesta,
-  origen: fuente === 'SISTEMA' ? 'sistema' : 'modelo',
-  ...(accion ? { accion } : {}),
-})
-
-// La barra de recorrido tiene una sección por paso REAL del contrato (los
-// mismos que trae el backend), no por una agrupación aparte: así el número que
-// se ve en la barra es el mismo "Paso N" del que hablan el copiloto, la bandeja
-// y el acordeón de etapas.
-const claveDePaso = (id: number) => `paso-${id}`
-const pasoDeClave = (key: string) => Number(key.replace('paso-', '')) || 1
-
-// Resumen de lo que ocurre en cada paso — se muestra bajo la barra grande.
-// Los pasos 1 y 2 siguen el proceso real que documentó el supervisor el
-// 15-10-2026 (ver data/contractFlow.ts); los demás, GCCON-P-010.
-const DETALLE_PASO: Record<number, string> = {
-  1: 'Contrato publicado en SECOP II, designación del supervisor y del apoyo (GCCON-F-032) y registro en SICOT.',
-  2: 'Firma y devolución del Acta de Inicio, aviso a SST y ambiental, verificación en SECOP II y acuerdo de entregas con el contratista.',
-  3: 'Inspección física en bodega, evidencia fotográfica y firma del Informe de Supervisión GCCON-F-031.',
-  4: 'Verificación de PILA y factura electrónica DIAN, y firma del Acta de Recibo a Satisfacción GIL-F-010.',
-  5: 'Vigencia de garantías, orden de pago y CRP, y firma de la certificación de cumplimiento que respalda el pago.',
-  6: 'Cumplimiento total del objeto, Informe Final GCCON-F-030 y archivo del expediente digital en SIGEP.',
-}
-
-/**
- * Lo que el servidor dijo que estaba mal. En un 400 de validación el mensaje
- * general es «Error de validación en los datos enviados.» y lo que hay que
- * corregir viene por campo: unas notas de más de 4000 caracteres fallaban sin
- * que nada dijera que el problema era su largo (auditoría del 02-10-2026).
- */
-function motivoDelServidor(e: ApiError): string {
-  const porCampo = Object.values(e.detail?.fieldErrors ?? {})
-  return porCampo[0] ?? e.message
-}
-
-/** "INSPECCIÓN — Monitoreo y Ejecución" -> "Inspección". */
-function etiquetaCorta(titulo: string): string {
-  const cabeza = titulo.split('—')[0].trim()
-  const texto = cabeza || titulo
-  return texto.charAt(0).toUpperCase() + texto.slice(1).toLowerCase()
-}
-
-/** "INICIO — Acta de Inicio (GCCON-F-018)" -> "Acta de Inicio". */
-function etiquetaDeCola(titulo: string): string {
-  const cola = titulo.split('—').slice(1).join('—')
-  return cola.replace(/\([^)]*\)/g, '').trim()
-}
-
-/**
- * Etiquetas cortas y **distinguibles entre sí** para la barra de recorrido.
- *
- * <p>El GCCON-P-010 llama "INICIO" a sus dos primeros pasos: «INICIO — Estudios
- * y Suscripción» e «INICIO — Acta de Inicio». Quedarse con la cabeza, que es lo
- * que se hacía, ponía dos segmentos rotulados igual, uno al lado del otro. En
- * una barra cuyo trabajo es responder "¿en cuál voy?", dos rótulos idénticos
- * son justo el fallo que no puede tener.
- *
- * <p>Cuando la cabeza se repite se usa la cola, que es la parte que de verdad
- * los diferencia. No se concatenan las dos ("Inicio: Estudios y Suscripción")
- * porque el segmento es estrecho y la parte repetida se comería el espacio de
- * la parte que distingue. El nombre completo sigue disponible en el título
- * grande y al pasar el ratón sobre el segmento.
- */
-function etiquetasDeBarra(titulos: string[]): string[] {
-  const cabezas = titulos.map(etiquetaCorta)
-  return titulos.map((titulo, i) => {
-    const seRepite = cabezas.filter((c) => c === cabezas[i]).length > 1
-    if (!seRepite) return cabezas[i]
-    const cola = etiquetaDeCola(titulo)
-    return cola || cabezas[i]
-  })
-}
-
-const TITULO_VISTA: Record<Tab, { titulo: string; sub: string }> = {
-  bandeja: { titulo: 'Bandeja de entrada', sub: 'Pendientes y situación actual de su contrato' },
-  contrato: { titulo: 'Contrato en supervisión', sub: 'Recorrido del proceso, ficha completa y copiloto' },
-  alertas: { titulo: 'Alertas', sub: 'Seguimiento en vivo del contrato' },
-  documentos: { titulo: 'Documentos', sub: 'Documentos formales del proceso GCCON-P-010' },
-  registros: { titulo: 'Registros', sub: 'Bitácora de acciones ejecutadas sobre el contrato' },
-}
-
-// ─── Helper components (privados de este panel) ────────────────────────────────
-
-function StepCircle({ n, status }: { n: number; status: 'completed' | 'active' | 'pending' }) {
-  if (status === 'completed')
-    return (
-      <div
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: '50%',
-          flexShrink: 0,
-          background: 'var(--accent)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <svg width="13" height="10" viewBox="0 0 13 10" fill="none">
-          <path
-            d="M1 5L5 9L12 1"
-            stroke="var(--on-accent)"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-    )
-  if (status === 'active')
-    return (
-      <div
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: '50%',
-          flexShrink: 0,
-          border: '2px solid var(--accent)',
-          background: 'var(--accent-soft)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 12,
-          fontWeight: 600,
-          color: 'var(--accent)',
-        }}
-      >
-        {n}
-      </div>
-    )
-  return (
-    <div
-      style={{
-        width: 26,
-        height: 26,
-        borderRadius: '50%',
-        flexShrink: 0,
-        border: '2px solid var(--step-pending)',
-        background: 'transparent',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: 12,
-        fontWeight: 600,
-        color: 'var(--text-muted)',
-      }}
-    >
-      {n}
-    </div>
-  )
-}
-
-function ProgressBar({ pct }: { pct: number }) {
-  return (
-    <div style={{ height: 4, background: 'var(--bg-elevated)', borderRadius: 2, overflow: 'hidden', flexGrow: 1 }}>
-      <div
-        style={{
-          height: '100%',
-          width: `${pct}%`,
-          background: pct === 100 ? 'var(--accent)' : 'var(--accent-dim)',
-          borderRadius: 2,
-          transition: 'width 0.4s',
-        }}
-      />
-    </div>
-  )
-}
 
 /** Lo que el supervisor dio en el formulario de datos: los datos sueltos y las filas de las tablas. */
 type DatosParaGenerar = { campos: Record<string, string>; tablas: TablasDelDocumento }
@@ -854,7 +647,7 @@ export default function SupervisorPanel({
           // qué comprobar. Hasta el 02-10-2026 todo fallo sin respuesta del
           // servidor se atribuía al «Copiloto IA», también al firmar un
           // borrador ya revisado, donde el Copiloto no interviene.
-          const motivo = e instanceof ApiError ? motivoDelServidor(e) : null
+          const motivo = e instanceof ApiError ? campoQueFalla(e) : null
           const cortadoPorSegundoPlano = motivo === null && vigia.seOculto()
           const porQueSeCorto = cortadoPorSegundoPlano
             ? 'la conexión se cortó porque SICOT pasó a segundo plano, y el teléfono cierra las conexiones de las aplicaciones que no están en pantalla'
