@@ -674,7 +674,7 @@ public class GuiaDelPasoActual {
             FichaDeDocumentoFormal.Documento d = documento.get();
             return "En SICOT: cuando tenga lo necesario, pulse «Firmar documento». SICOT arma «%s»%s con los datos "
                     .formatted(d.nombre(), d.codigo() == null ? "" : " (" + d.codigo() + ")")
-                    + "exactos del contrato: " + FlujoDeFirma.CORTO;
+                    + "exactos del contrato: " + FlujoDeFirma.CORTO + " " + CargaEnSecop.DESPUES_DE_FIRMAR;
         }
         // El paso del acta y las herramientas de 2.2 a 2.4 del proceso real,
         // con el texto de guiaSubPaso.ts. Las herramientas se reconocen por el

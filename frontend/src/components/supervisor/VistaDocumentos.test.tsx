@@ -75,6 +75,17 @@ describe('VistaDocumentos', () => {
     expect(screen.getAllByText('Íntegro').length).toBeGreaterThan(0)
   })
 
+  it('tiene a mano los pasos para cargar en el SECOP II lo firmado, con el número del contrato', async () => {
+    await montar({ contrato: contrato({ numeroContrato: 'CO1.PCCNTR.10057820' }) })
+
+    const titulo = screen.getByRole('button', { name: /cómo cargar un documento firmado en el secop ii/i })
+    fireEvent.click(titulo)
+
+    expect(titulo).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('CO1.PCCNTR.10057820')).toBeInTheDocument()
+    expect(screen.getByText('Haga clic en «Ejecución del contrato».')).toBeInTheDocument()
+  })
+
   it('si no se pudieron consultar los documentos, lo dice en vez de «Sin generar aún»', async () => {
     const onReintentar = vi.fn()
     await montar({ error: true, onReintentar })
