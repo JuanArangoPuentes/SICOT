@@ -35,6 +35,7 @@ import { getUsuarios } from '@/services/usuarioService'
 import { extraerDatosContrato, subirDocumento } from '@/services/documentoService'
 import { useAlVolverALaVentana } from '@/hooks/useAlVolverALaVentana'
 import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { formatCOP, formatFecha } from '@/services/format'
 
 // Tipos de contrato seleccionables. Se persisten en el campo `tipoContrato`
@@ -137,11 +138,6 @@ const parseValor = (texto: string): number | null => {
   }
   return Number.isFinite(n) && n > 0 ? n : null
 }
-
-// El motivo concreto de un 400 de validación (el campo que falla), no el
-// «Error de validación en los datos enviados.» genérico.
-const motivoDelServidor = (e: unknown, siNoHay: string): string =>
-  e instanceof ApiError ? (Object.values(e.detail?.fieldErrors ?? {})[0] ?? e.message) : siNoHay
 
 const displayAIso = (f: string) => {
   const [d, m, y] = f.split('/')
