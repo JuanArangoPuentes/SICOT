@@ -87,7 +87,6 @@ import type {
   AccionCopiloto,
   AuthResponse,
   AlertaResponse,
-  ChatResponse,
   ContratoResponse,
   DocumentoResponse,
   CronogramaResponse,
@@ -114,7 +113,6 @@ import {
 } from '@/services/documentoService'
 import { getMiFirma } from '@/services/firmaService'
 import {
-  CortadaPorSegundoPlano,
   esperarPrimerPlano,
   idDeSolicitud,
   mantenerPantallaEncendida,
@@ -124,228 +122,23 @@ import {
 import { intencionEnLaRevision } from '@/services/revisionDelPaso'
 import { ApiError } from '@/services/api/client'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
+import { campoQueFalla } from '@/services/api/errores'
+import { StepCircle, ProgressBar } from '@/components/supervisor/IndicadoresDeAvance'
+import {
+  QUICK_SUGGESTIONS,
+  RENOVAR_COPILOTO_MS,
+  mensajeDelCopiloto,
+  porQueNoRespondio,
+} from '@/components/supervisor/conversacionDelCopiloto'
+import {
+  DETALLE_PASO,
+  TITULO_VISTA,
+  claveDePaso,
+  etiquetasDeBarra,
+  pasoDeClave,
+} from '@/components/supervisor/recorridoDelContrato'
 import { mapEtapas } from '@/services/mappers'
 import { fechaDelCentro, formatFecha } from '@/services/format'
-
-// Chips de preguntas frecuentes — el label es corto para el botón y la
-// pregunta va completa. Las cinco tienen respuesta fija y el backend las
-// contesta sin modelo, al instante: la primera GuiaDelPasoActual (el paso real
-// del contrato) y las otras cuatro FichaDeDocumentoFormal (el catálogo). Hasta
-// el 1-10-2026 iban todas a Ollama: hasta ~158 s en CPU. Si se cambia una
-// pregunta, hay que cambiarla también en CopilotoChatServiceTest y
-// FichaDeDocumentoFormalTest, que comprueban que no lleguen al modelo.
-const QUICK_SUGGESTIONS: Array<{ label: string; question: string }> = [
-  {
-    label: '¿Qué me falta en este paso?',
-    question: '¿Qué me falta en el paso en el que estoy y cómo lo registro en SICOT?',
-  },
-  { label: 'GCCON-F-031', question: '¿Qué es el GCCON-F-031, quién lo firma y en qué sub-paso se genera?' },
-  { label: 'GIL-F-010', question: '¿Qué es el GIL-F-010, quién lo firma y en qué sub-paso se genera?' },
-  {
-    label: 'ESUCON',
-    question:
-      '¿Qué es "ESUCON"? ¿Tiene código de formato oficial confirmado? ¿En qué sub-paso se genera y quién lo firma?',
-  },
-  {
-    label: 'GCCON-F-030',
-    question: '¿Qué es el GCCON-F-030? ¿Es lo mismo que el acta de liquidación? ¿En qué sub-paso se genera?',
-  },
-]
-
-// Una respuesta del Copiloto tal como se guarda en el chat. Lo que el servidor
-// armó sin modelo (fuente SISTEMA) se marca en pantalla y no se le reenvía al
-// modelo (ver historialCopiloto.ts); un servidor anterior al 02-10-2026 no
-// manda fuente, y todo lo suyo pasaba por el modelo o se trataba como tal.
-// La acción solo se guarda: se ejecuta cuando el supervisor pulsa su botón.
-/**
- * Por qué no llegó la respuesta del Copiloto, dicho con lo que se sabe. Hasta
- * el 18-10-2026 todo fallo sin respuesta del servidor decía «verifique que
- * Ollama esté disponible», aunque lo que fallara fuera la red o un
- * intermediario y el modelo estuviera respondiendo.
- */
-const porQueNoRespondio = (e: unknown): string => {
-  if (e instanceof ApiError || e instanceof CortadaPorSegundoPlano) return e.message
-  if (e instanceof TypeError)
-    return 'No hubo respuesta del servidor de SICOT: revise la conexión del equipo y vuelva a intentarlo.'
-  return 'No se pudo completar la consulta al Copiloto. Vuelva a intentarlo en un momento.'
-}
-
-/**
- * Cada cuánto se le recuerda al backend que el panel sigue abierto. Un tercio
- * del tiempo que Ollama mantiene el modelo cargado (30 minutos): aunque el
- * navegador retrase un temporizador de una pestaña de fondo, llega antes.
- */
-const RENOVAR_COPILOTO_MS = 10 * 60 * 1000
-
-const mensajeDelCopiloto = ({ respuesta, fuente, accion }: ChatResponse): ChatMsg => ({
-  role: 'ai',
-  text: respuesta,
-  origen: fuente === 'SISTEMA' ? 'sistema' : 'modelo',
-  ...(accion ? { accion } : {}),
-})
-
-// La barra de recorrido tiene una sección por paso REAL del contrato (los
-// mismos que trae el backend), no por una agrupación aparte: así el número que
-// se ve en la barra es el mismo "Paso N" del que hablan el copiloto, la bandeja
-// y el acordeón de etapas.
-const claveDePaso = (id: number) => `paso-${id}`
-const pasoDeClave = (key: string) => Number(key.replace('paso-', '')) || 1
-
-// Resumen de lo que ocurre en cada paso — se muestra bajo la barra grande.
-// Los pasos 1 y 2 siguen el proceso real que documentó el supervisor el
-// 15-10-2026 (ver data/contractFlow.ts); los demás, GCCON-P-010.
-const DETALLE_PASO: Record<number, string> = {
-  1: 'Contrato publicado en SECOP II, designación del supervisor y del apoyo (GCCON-F-032) y registro en SICOT.',
-  2: 'Firma y devolución del Acta de Inicio, aviso a SST y ambiental, verificación en SECOP II y acuerdo de entregas con el contratista.',
-  3: 'Inspección física en bodega, evidencia fotográfica y firma del Informe de Supervisión GCCON-F-031.',
-  4: 'Verificación de PILA y factura electrónica DIAN, y firma del Acta de Recibo a Satisfacción GIL-F-010.',
-  5: 'Vigencia de garantías, orden de pago y CRP, y firma de la certificación de cumplimiento que respalda el pago.',
-  6: 'Cumplimiento total del objeto, Informe Final GCCON-F-030 y archivo del expediente digital en SIGEP.',
-}
-
-/**
- * Lo que el servidor dijo que estaba mal. En un 400 de validación el mensaje
- * general es «Error de validación en los datos enviados.» y lo que hay que
- * corregir viene por campo: unas notas de más de 4000 caracteres fallaban sin
- * que nada dijera que el problema era su largo (auditoría del 02-10-2026).
- */
-function motivoDelServidor(e: ApiError): string {
-  const porCampo = Object.values(e.detail?.fieldErrors ?? {})
-  return porCampo[0] ?? e.message
-}
-
-/** "INSPECCIÓN — Monitoreo y Ejecución" -> "Inspección". */
-function etiquetaCorta(titulo: string): string {
-  const cabeza = titulo.split('—')[0].trim()
-  const texto = cabeza || titulo
-  return texto.charAt(0).toUpperCase() + texto.slice(1).toLowerCase()
-}
-
-/** "INICIO — Acta de Inicio (GCCON-F-018)" -> "Acta de Inicio". */
-function etiquetaDeCola(titulo: string): string {
-  const cola = titulo.split('—').slice(1).join('—')
-  return cola.replace(/\([^)]*\)/g, '').trim()
-}
-
-/**
- * Etiquetas cortas y **distinguibles entre sí** para la barra de recorrido.
- *
- * <p>El GCCON-P-010 llama "INICIO" a sus dos primeros pasos: «INICIO — Estudios
- * y Suscripción» e «INICIO — Acta de Inicio». Quedarse con la cabeza, que es lo
- * que se hacía, ponía dos segmentos rotulados igual, uno al lado del otro. En
- * una barra cuyo trabajo es responder "¿en cuál voy?", dos rótulos idénticos
- * son justo el fallo que no puede tener.
- *
- * <p>Cuando la cabeza se repite se usa la cola, que es la parte que de verdad
- * los diferencia. No se concatenan las dos ("Inicio: Estudios y Suscripción")
- * porque el segmento es estrecho y la parte repetida se comería el espacio de
- * la parte que distingue. El nombre completo sigue disponible en el título
- * grande y al pasar el ratón sobre el segmento.
- */
-function etiquetasDeBarra(titulos: string[]): string[] {
-  const cabezas = titulos.map(etiquetaCorta)
-  return titulos.map((titulo, i) => {
-    const seRepite = cabezas.filter((c) => c === cabezas[i]).length > 1
-    if (!seRepite) return cabezas[i]
-    const cola = etiquetaDeCola(titulo)
-    return cola || cabezas[i]
-  })
-}
-
-const TITULO_VISTA: Record<Tab, { titulo: string; sub: string }> = {
-  bandeja: { titulo: 'Bandeja de entrada', sub: 'Pendientes y situación actual de su contrato' },
-  contrato: { titulo: 'Contrato en supervisión', sub: 'Recorrido del proceso, ficha completa y copiloto' },
-  alertas: { titulo: 'Alertas', sub: 'Seguimiento en vivo del contrato' },
-  documentos: { titulo: 'Documentos', sub: 'Documentos formales del proceso GCCON-P-010' },
-  registros: { titulo: 'Registros', sub: 'Bitácora de acciones ejecutadas sobre el contrato' },
-}
-
-// ─── Helper components (privados de este panel) ────────────────────────────────
-
-function StepCircle({ n, status }: { n: number; status: 'completed' | 'active' | 'pending' }) {
-  if (status === 'completed')
-    return (
-      <div
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: '50%',
-          flexShrink: 0,
-          background: 'var(--accent)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <svg width="13" height="10" viewBox="0 0 13 10" fill="none">
-          <path
-            d="M1 5L5 9L12 1"
-            stroke="var(--on-accent)"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-    )
-  if (status === 'active')
-    return (
-      <div
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: '50%',
-          flexShrink: 0,
-          border: '2px solid var(--accent)',
-          background: 'var(--accent-soft)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 12,
-          fontWeight: 600,
-          color: 'var(--accent)',
-        }}
-      >
-        {n}
-      </div>
-    )
-  return (
-    <div
-      style={{
-        width: 26,
-        height: 26,
-        borderRadius: '50%',
-        flexShrink: 0,
-        border: '2px solid var(--step-pending)',
-        background: 'transparent',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: 12,
-        fontWeight: 600,
-        color: 'var(--text-muted)',
-      }}
-    >
-      {n}
-    </div>
-  )
-}
-
-function ProgressBar({ pct }: { pct: number }) {
-  return (
-    <div style={{ height: 4, background: 'var(--bg-elevated)', borderRadius: 2, overflow: 'hidden', flexGrow: 1 }}>
-      <div
-        style={{
-          height: '100%',
-          width: `${pct}%`,
-          background: pct === 100 ? 'var(--accent)' : 'var(--accent-dim)',
-          borderRadius: 2,
-          transition: 'width 0.4s',
-        }}
-      />
-    </div>
-  )
-}
 
 /** Lo que el supervisor dio en el formulario de datos: los datos sueltos y las filas de las tablas. */
 type DatosParaGenerar = { campos: Record<string, string>; tablas: TablasDelDocumento }
@@ -520,6 +313,11 @@ export default function SupervisorPanel({
       .catch(() => setTieneFirma(null))
   }, [])
   const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([{ role: 'ai', text: TUTORIAL.welcome }])
+  // El chat solo CRECE: nunca se borra ni se reescribe un mensaje ya dicho.
+  // Esa invariante estaba escrita veinticuatro veces como
+  // `setChatMsgs((prev) => [...prev, …])`, y una sola de esas copias que
+  // hiciera otra cosa habría pasado desapercibida. Aquí la impone la función.
+  const agregarAlChat = (...nuevos: ChatMsg[]) => setChatMsgs((prev) => [...prev, ...nuevos])
   const [chatInput, setChatInput] = useState('')
   // true mientras se espera la respuesta real del Copiloto IA (Ollama) —
   // puede tardar, así que se deshabilita el envío en vez de dejar que se
@@ -690,7 +488,7 @@ export default function SupervisorPanel({
     setExpandedSteps(new Set([stepId]))
     // La guía sale de la plantilla del procedimiento, al instante; antes era
     // una pregunta al modelo por sub-paso (ver data/guiaSubPaso.ts).
-    setChatMsgs((prev) => [...prev, { role: 'ai', text: guiaDelSubPaso(step, primeraPendiente), origen: 'guia' }])
+    agregarAlChat({ role: 'ai', text: guiaDelSubPaso(step, primeraPendiente), origen: 'guia' })
   }
 
   // Ejecuta de verdad la acción de un sub-paso (generar/firmar si aplica y
@@ -721,13 +519,10 @@ export default function SupervisorPanel({
       const doc = FORMAL_DOCS.find((d) => d.subStepId === subStepId)
       if (!doc || !contrato) return
       if (tieneFirma === false) {
-        setChatMsgs((prev) => [
-          ...prev,
-          {
-            role: 'ai',
-            text: 'Todavía no se ha obtenido su firma electrónica — solicítela al Administrador desde su panel antes de poder firmar documentos.',
-          },
-        ])
+        agregarAlChat({
+          role: 'ai',
+          text: 'Todavía no se ha obtenido su firma electrónica — solicítela al Administrador desde su panel antes de poder firmar documentos.',
+        })
         return
       }
       // Si el documento de este sub-paso ya está firmado —se firmó y después
@@ -759,13 +554,10 @@ export default function SupervisorPanel({
           } catch {
             setProcesandoFirma(null)
             if (revision) setRevisionPaso(revision)
-            setChatMsgs((prev) => [
-              ...prev,
-              {
-                role: 'ai',
-                text: `No pude consultar qué datos pide «${doc.name}», así que no lo generé: firmado sin ellos ya no se podría corregir. Inténtelo de nuevo en un momento.`,
-              },
-            ])
+            agregarAlChat({
+              role: 'ai',
+              text: `No pude consultar qué datos pide «${doc.name}», así que no lo generé: firmado sin ellos ya no se podría corregir. Inténtelo de nuevo en un momento.`,
+            })
             return
           }
           if (
@@ -787,16 +579,13 @@ export default function SupervisorPanel({
             // un formato sin observaciones, no hay modelo y tarda segundos.
             const redactaElCopiloto = !!notas?.trim() && doc.llevaObservaciones && (opciones?.redactarConIa ?? true)
             if (redactaElCopiloto) {
-              setChatMsgs((prev) => [
-                ...prev,
-                {
-                  role: 'ai',
-                  text:
-                    `Estoy armando «${doc.name}» y redactando sus observaciones: puede tardar varios minutos. ` +
-                    'Mantenga SICOT abierto y en pantalla mientras tanto; en el teléfono, si cambia de aplicación, ' +
-                    'se corta la conexión. No se firmará nada sin que usted revise el borrador.',
-                },
-              ])
+              agregarAlChat({
+                role: 'ai',
+                text:
+                  `Estoy armando «${doc.name}» y redactando sus observaciones: puede tardar varios minutos. ` +
+                  'Mantenga SICOT abierto y en pantalla mientras tanto; en el teléfono, si cambia de aplicación, ' +
+                  'se corta la conexión. No se firmará nada sin que usted revise el borrador.',
+              })
             }
             const generado = await generarDocumento(contrato.id, {
               tipo: doc.tipo,
@@ -841,10 +630,7 @@ export default function SupervisorPanel({
           // Lo que lleva, los datos pendientes y por qué las observaciones van
           // tal cual ya se vieron en la revisión: aquí basta con decir dónde
           // quedó.
-          setChatMsgs((prev) => [
-            ...prev,
-            { role: 'ai', text: `Firmé «${doc.name}» tal como lo revisó. Lo encuentra en Documentos.` },
-          ])
+          agregarAlChat({ role: 'ai', text: `Firmé «${doc.name}» tal como lo revisó. Lo encuentra en Documentos.` })
         } catch (e) {
           setProcesandoFirma(null)
           if (revision) setRevisionPaso(revision)
@@ -854,7 +640,7 @@ export default function SupervisorPanel({
           // qué comprobar. Hasta el 02-10-2026 todo fallo sin respuesta del
           // servidor se atribuía al «Copiloto IA», también al firmar un
           // borrador ya revisado, donde el Copiloto no interviene.
-          const motivo = e instanceof ApiError ? motivoDelServidor(e) : null
+          const motivo = e instanceof ApiError ? campoQueFalla(e) : null
           const cortadoPorSegundoPlano = motivo === null && vigia.seOculto()
           const porQueSeCorto = cortadoPorSegundoPlano
             ? 'la conexión se cortó porque SICOT pasó a segundo plano, y el teléfono cierra las conexiones de las aplicaciones que no están en pantalla'
@@ -871,7 +657,7 @@ export default function SupervisorPanel({
                 `No pude generar «${doc.name}»: ${porQueSeCorto}. No se firmó nada; vuelva a intentarlo` +
                 (cortadoPorSegundoPlano ? ' con SICOT en pantalla mientras se genera.' : ' en un momento.')
               : `No pude generar «${doc.name}»: ${motivo}`
-          setChatMsgs((prev) => [...prev, { role: 'ai', text: texto }])
+          agregarAlChat({ role: 'ai', text: texto })
           // La lista de documentos se refresca (al volver, si se cortó por
           // segundo plano): si el documento llegó a firmarse, el siguiente
           // intento lo encuentra y cierra el sub-paso en vez de chocar.
@@ -882,13 +668,10 @@ export default function SupervisorPanel({
           vigia.terminar()
         }
       } else {
-        setChatMsgs((prev) => [
-          ...prev,
-          {
-            role: 'ai',
-            text: `«${doc.name}» ya estaba firmado en este sub-paso; lo marco como completado.`,
-          },
-        ])
+        agregarAlChat({
+          role: 'ai',
+          text: `«${doc.name}» ya estaba firmado en este sub-paso; lo marco como completado.`,
+        })
       }
       setProcesandoFirma(null)
       // Fuera del try de la firma: si refrescar el registro falla, la firma ya
@@ -931,15 +714,12 @@ export default function SupervisorPanel({
         const etapas = await getEtapasContrato(contrato.id)
         setSteps(mapEtapas(etapas))
         if (enviado === null) {
-          setChatMsgs((prev) => [
-            ...prev,
-            {
-              role: 'ai',
-              text:
-                `Sin conexión con el servidor: el cierre de «${sub.label}» quedó guardado en este equipo y se ` +
-                'enviará en cuanto vuelva la red. Si el servidor no lo acepta, se lo diré con el motivo.',
-            },
-          ])
+          agregarAlChat({
+            role: 'ai',
+            text:
+              `Sin conexión con el servidor: el cierre de «${sub.label}» quedó guardado en este equipo y se ` +
+              'enviará en cuanto vuelva la red. Si el servidor no lo acepta, se lo diré con el motivo.',
+          })
         }
       } catch (e) {
         // No se guardó de verdad en el servidor — revertir el avance optimista
@@ -947,13 +727,10 @@ export default function SupervisorPanel({
         // sin explicación.
         setSteps(previo)
         const mensaje = e instanceof ApiError ? e.message : 'No se pudo guardar el avance en el servidor.'
-        setChatMsgs((prev) => [
-          ...prev,
-          {
-            role: 'ai',
-            text: `No pude registrar "${sub?.label ?? subStepId}" como completado: ${mensaje}. Vuelva a intentarlo.`,
-          },
-        ])
+        agregarAlChat({
+          role: 'ai',
+          text: `No pude registrar "${sub?.label ?? subStepId}" como completado: ${mensaje}. Vuelva a intentarlo.`,
+        })
         return
       }
     }
@@ -968,7 +745,7 @@ export default function SupervisorPanel({
         setActiveSubStep(next)
         const nextSub = pasoActual?.subSteps.find((ss) => ss.id === next)
         if (pasoActual && nextSub)
-          setChatMsgs((prev) => [...prev, { role: 'ai', text: guiaDelSubPaso(pasoActual, nextSub), origen: 'guia' }])
+          agregarAlChat({ role: 'ai', text: guiaDelSubPaso(pasoActual, nextSub), origen: 'guia' })
       } else {
         setActiveSubStep(null)
         setTutorialMode(false)
@@ -976,7 +753,7 @@ export default function SupervisorPanel({
         // el estado real del servidor, incluida la activación del paso siguiente —
         // sobrescribirlo con el snapshot local `updated` borraba esa activación.
         const doneMsg = TUTORIAL[`step${stepId}done`] ?? `Ha completado el Paso ${stepId}.`
-        setChatMsgs((prev) => [...prev, { role: 'ai', text: doneMsg }])
+        agregarAlChat({ role: 'ai', text: doneMsg })
       }
     }
   }
@@ -999,13 +776,10 @@ export default function SupervisorPanel({
       // La revisión espera en el chat: con el panel plegado, nada cambiaba en pantalla.
       setCopilotoAbierto(true)
       const resumenSubPasos = step.subSteps.map((ss) => `- ${ss.id} ${ss.label}`).join('\n')
-      setChatMsgs((prev) => [
-        ...prev,
-        {
-          role: 'ai',
-          text: `Antes de marcar el Paso ${stepId} como completado, cuénteme brevemente qué hizo o verificó en cada uno de estos puntos:\n${resumenSubPasos}\n\nEscriba su respuesta abajo y la reviso con usted. La revisión es de apoyo: si prefiere, confirme el paso sin ella o cancele con los botones de abajo. Si tiene una duda, pregúntela; no la tomo como su descripción.`,
-        },
-      ])
+      agregarAlChat({
+        role: 'ai',
+        text: `Antes de marcar el Paso ${stepId} como completado, cuénteme brevemente qué hizo o verificó en cada uno de estos puntos:\n${resumenSubPasos}\n\nEscriba su respuesta abajo y la reviso con usted. La revisión es de apoyo: si prefiere, confirme el paso sin ella o cancele con los botones de abajo. Si tiene una duda, pregúntela; no la tomo como su descripción.`,
+      })
       return
     }
     ejecutarAccionSubPaso(stepId, subStepId)
@@ -1055,20 +829,17 @@ export default function SupervisorPanel({
           },
         },
       )
-      if (sigueEnCurso()) setChatMsgs((prev) => [...prev, mensajeDelCopiloto(respuesta)])
+      if (sigueEnCurso()) agregarAlChat(mensajeDelCopiloto(respuesta))
     } catch (e) {
       if (!sigueEnCurso()) return
       const mensaje = porQueNoRespondio(e)
       // Unos mensajes traen su punto final y otros no; pegarle siempre uno
       // dejaba «(Ollama).. Puede confirmar».
       const frase = /[.!?]$/.test(mensaje) ? mensaje : `${mensaje}.`
-      setChatMsgs((prev) => [
-        ...prev,
-        {
-          role: 'ai',
-          text: `No pude revisar su descripción: ${frase} Puede confirmar de todas formas si está seguro, o volver a intentarlo.`,
-        },
-      ])
+      agregarAlChat({
+        role: 'ai',
+        text: `No pude revisar su descripción: ${frase} Puede confirmar de todas formas si está seguro, o volver a intentarlo.`,
+      })
     } finally {
       // Una revisión que el supervisor dejó ya no manda: «Pensando…» se apagó
       // al dejarla, y puede haber otra pregunta en curso.
@@ -1106,13 +877,10 @@ export default function SupervisorPanel({
     dejarLaRevisionEnCurso()
     setRevisionPaso(null)
     if (pedidoPorEscrito && r)
-      setChatMsgs((prev) => [
-        ...prev,
-        {
-          role: 'ai',
-          text: `De acuerdo, el Paso ${r.stepId} sigue abierto. Cuando quiera cerrarlo, vuelva a pulsar el botón de su último sub-paso.`,
-        },
-      ])
+      agregarAlChat({
+        role: 'ai',
+        text: `De acuerdo, el Paso ${r.stepId} sigue abierto. Cuando quiera cerrarlo, vuelva a pulsar el botón de su último sub-paso.`,
+      })
   }
 
   // Si el teléfono cortó la pregunta porque SICOT pasó a segundo plano, el
@@ -1121,25 +889,19 @@ export default function SupervisorPanel({
   // ella, y una pregunta al copiloto sobre CPU dura minutos (ver
   // services/segundoPlano.ts). Se avisa y se repite al volver.
   const avisarQueSeRepite = () =>
-    setChatMsgs((prev) => [
-      ...prev,
-      {
-        role: 'ai',
-        text: 'La respuesta se cortó porque SICOT pasó a segundo plano: el teléfono cierra las conexiones de las aplicaciones que no están en pantalla. La vuelvo a pedir ahora; mantenga SICOT abierto hasta que responda.',
-      },
-    ])
+    agregarAlChat({
+      role: 'ai',
+      text: 'La respuesta se cortó porque SICOT pasó a segundo plano: el teléfono cierra las conexiones de las aplicaciones que no están en pantalla. La vuelvo a pedir ahora; mantenga SICOT abierto hasta que responda.',
+    })
 
   // La conexión se cortó por el camino (sin red un momento, o un intermediario
   // que se cansó de esperar) con SICOT en pantalla. El servidor sigue con la
   // respuesta y la guarda para el reintento, que lleva el mismo idSolicitud.
   const avisarQueSeReintenta = () =>
-    setChatMsgs((prev) => [
-      ...prev,
-      {
-        role: 'ai',
-        text: 'Se cortó la conexión con el servidor antes de que llegara la respuesta. El servidor la sigue preparando; la vuelvo a pedir en unos segundos.',
-      },
-    ])
+    agregarAlChat({
+      role: 'ai',
+      text: 'Se cortó la conexión con el servidor antes de que llegara la respuesta. El servidor la sigue preparando; la vuelvo a pedir en unos segundos.',
+    })
 
   // Pregunta real al Copiloto IA (Ollama, vía CopilotoChatService en el
   // backend) — anclada a los datos reales del contrato y al estado real de
@@ -1156,9 +918,9 @@ export default function SupervisorPanel({
         () => preguntarCopilotoEnVivo(contrato.id, texto, chatMsgs, { idSolicitud }, setRespuestaEnCurso),
         { alCortarsePorSegundoPlano: avisarQueSeRepite, alCortarseLaConexion: avisarQueSeReintenta },
       )
-      setChatMsgs((prev) => [...prev, mensajeDelCopiloto(respuesta)])
+      agregarAlChat(mensajeDelCopiloto(respuesta))
     } catch (e) {
-      setChatMsgs((prev) => [...prev, { role: 'ai', text: `No pude responder: ${porQueNoRespondio(e)}` }])
+      agregarAlChat({ role: 'ai', text: `No pude responder: ${porQueNoRespondio(e)}` })
     } finally {
       setPensando(false)
       setRespuestaEnCurso('')
@@ -1168,7 +930,7 @@ export default function SupervisorPanel({
   const sendChat = () => {
     const text = chatInput.trim()
     if (!text || pensando) return
-    setChatMsgs((prev) => [...prev, { role: 'user', text }])
+    agregarAlChat({ role: 'user', text })
     setChatInput('')
     // Con una revisión del paso abierta, no todo lo escrito es la descripción:
     // una pregunta va al chat y «cancelar» sale (ver revisionDelPaso.ts).
@@ -1184,7 +946,7 @@ export default function SupervisorPanel({
 
   const quickChat = (q: string) => {
     if (pensando) return
-    setChatMsgs((prev) => [...prev, { role: 'user', text: q }])
+    agregarAlChat({ role: 'user', text: q })
     preguntarAlCopiloto(q)
   }
 
@@ -1263,12 +1025,12 @@ export default function SupervisorPanel({
         descargarDocumento(contrato.id, doc.id, doc.nombre)
           .then((resultado) => {
             if (resultado === 'guardado')
-              setChatMsgs((prev) => [...prev, { role: 'ai', text: `«${doc.nombre}» quedó guardado en el teléfono.` }])
+              agregarAlChat({ role: 'ai', text: `«${doc.nombre}» quedó guardado en el teléfono.` })
           })
           .catch((e) => {
             // El mismo motivo que en la vista Documentos: «intente de nuevo» solo
             // cuando reintentar puede arreglarlo.
-            setChatMsgs((prev) => [...prev, { role: 'ai', text: motivoDelFalloDeDescarga(e, `«${doc.nombre}»`) }])
+            agregarAlChat({ role: 'ai', text: motivoDelFalloDeDescarga(e, `«${doc.nombre}»`) })
           })
           .finally(() => {
             descargandoDesdeElChat.current = false
@@ -2191,13 +1953,10 @@ export default function SupervisorPanel({
             setRevisionBorrador(null)
             setProcesandoFirma(null)
             if (r.revision) setRevisionPaso(r.revision)
-            setChatMsgs((prev) => [
-              ...prev,
-              {
-                role: 'ai',
-                text: `No firmé «${r.documento}»: quedó como borrador sin firmar en Documentos. Cuando vuelva a firmar el paso, se genera de nuevo.`,
-              },
-            ])
+            agregarAlChat({
+              role: 'ai',
+              text: `No firmé «${r.documento}»: quedó como borrador sin firmar en Documentos. Cuando vuelva a firmar el paso, se genera de nuevo.`,
+            })
             recargarDocumentos()
           }}
         />
