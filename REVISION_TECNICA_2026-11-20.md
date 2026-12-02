@@ -298,6 +298,18 @@ locales. Desde JDK 19, `stdout.encoding` se deriva de la codificación nativa, a
 que en el servidor del Centro todos los mensajes —que están íntegramente en
 español, cuidados uno por uno para que el técnico los entienda— salen mutilados.
 
+> **Rectificación de este informe (02-12-2026).** La causa que se diagnosticaba
+> aquí era falsa en su premisa. La base `eclipse-temurin:*-jre-alpine` **sí**
+> define `LANG`, `LANGUAGE` y `LC_ALL` en `en_US.UTF-8`, e instala
+> `musl-locales` y `musl-locales-lang`: comprobado en la historia de
+> construcción de la propia imagen, leída del registro. Las dos líneas de salida
+> mutilada que se citan arriba son reales, pero salieron de la **suite de
+> pruebas**, que corre fuera de esa imagen, no del contenedor del servidor. El
+> arreglo que se aplicó —fijar `stdout.encoding` y `stderr.encoding` en
+> `JAVA_OPTS`— se mantiene, porque garantiza el resultado sin depender de los
+> locales de la base; lo que no era correcto era el razonamiento. El comentario
+> del Dockerfile quedó rectificado en el mismo cambio que la ADR-020.
+
 **Arreglo de una línea:**
 
 ```dockerfile
