@@ -130,6 +130,7 @@ import {
   mensajeDelCopiloto,
   porQueNoRespondio,
 } from '@/components/supervisor/conversacionDelCopiloto'
+import { itemsDeLaBandeja } from '@/components/supervisor/itemsDeLaBandeja'
 import {
   DETALLE_PASO,
   TITULO_VISTA,
@@ -138,7 +139,7 @@ import {
   pasoDeClave,
 } from '@/components/supervisor/recorridoDelContrato'
 import { mapEtapas } from '@/services/mappers'
-import { fechaDelCentro, formatFecha } from '@/services/format'
+import { formatFecha } from '@/services/format'
 
 /** Lo que el supervisor dio en el formulario de datos: los datos sueltos y las filas de las tablas. */
 type DatosParaGenerar = { campos: Record<string, string>; tablas: TablasDelDocumento }
@@ -329,6 +330,15 @@ export default function SupervisorPanel({
   // La revisión del paso que espera al modelo (su idSolicitud), para saber al
   // llegar su respuesta si el supervisor la dejó; y lo mismo como estado, para
   // pintar «sin esperar la revisión» en el botón de confirmar.
+  // Una sola definición de «el modelo dejó de trabajar para nosotros». Las dos
+  // cosas van siempre juntas —apagar «Pensando…» y borrar la respuesta a medio
+  // escribir— y estaban escritas por separado en tres sitios. Dejar una de las
+  // dos sin hacer deja la pantalla mintiendo: o un «Pensando…» eterno, o media
+  // frase del modelo colgada bajo el chat.
+  const dejarDePensar = () => {
+    setPensando(false)
+    setRespuestaEnCurso('')
+  }
   const revisionEnCurso = useRef<string | null>(null)
   const [revisando, setRevisando] = useState(false)
   // Mientras SICOT espera a la IA —una pregunta o revisión del Copiloto, o
@@ -844,10 +854,10 @@ export default function SupervisorPanel({
       // Una revisión que el supervisor dejó ya no manda: «Pensando…» se apagó
       // al dejarla, y puede haber otra pregunta en curso.
       if (sigueEnCurso()) {
-        revisionEnCurso.current = null
-        setRevisando(false)
-        setPensando(false)
-        setRespuestaEnCurso('')
+        // Lo mismo que cuando el supervisor la deja, y por eso se llama ahí en
+        // vez de repetir sus cuatro líneas: dentro de sigueEnCurso() el guard
+        // de esa función se cumple siempre.
+        dejarLaRevisionEnCurso()
         setRevisionPaso((prev) => (prev ? { ...prev, listaParaConfirmar: true } : prev))
       }
     }
@@ -861,8 +871,7 @@ export default function SupervisorPanel({
     if (!revisionEnCurso.current) return
     revisionEnCurso.current = null
     setRevisando(false)
-    setPensando(false)
-    setRespuestaEnCurso('')
+    dejarDePensar()
   }
 
   const confirmarRevision = () => {
@@ -922,8 +931,7 @@ export default function SupervisorPanel({
     } catch (e) {
       agregarAlChat({ role: 'ai', text: `No pude responder: ${porQueNoRespondio(e)}` })
     } finally {
-      setPensando(false)
-      setRespuestaEnCurso('')
+      dejarDePensar()
     }
   }
 
@@ -1170,105 +1178,22 @@ export default function SupervisorPanel({
     ? Math.ceil((new Date(contrato.fechaFin).getTime() - Date.now()) / 86400000)
     : null
 
-  // ── Bandeja de entrada: todo lo que le falta al supervisor ahora mismo ──
-  //
-  // Cada elemento sale de un dato real: la alerta de cronograma calculada con
-  // las fechas del contrato, las alertas no leídas del backend, la firma
-  // electrónica de la cuenta, los sub-pasos pendientes de la etapa en curso y
-  // los documentos que el Copiloto ya redactó pero siguen sin firma.
-  const itemsBandeja: ItemBandeja[] = (() => {
-    const items: ItemBandeja[] = []
-
-    if (alertaCronograma && !dismissed.has(alertaCronograma.id)) {
-      const destino = destinoDe('CRONOGRAMA')
-      items.push({
-        id: alertaCronograma.id,
-        severidad:
-          alertaCronograma.severity === 'critica' ? 'critica' : alertaCronograma.severity === 'leve' ? 'leve' : 'ok',
-        categoria: 'Cronograma',
-        titulo: alertaCronograma.severity === 'ok' ? 'El paso en curso va a tiempo' : 'El paso en curso está atrasado',
-        detalle: alertaCronograma.text,
-        accionLabel: destino?.etiqueta,
-        onAccion: destino ? () => irADestino(destino) : undefined,
-        onDescartar: () => dismiss(alertaCronograma.id),
-      })
-    }
-
-    for (const a of alertasApi) {
-      const id = 'api-' + a.id
-      if (dismissed.has(id)) continue
-      const destino = destinoDe(a.tipo)
-      items.push({
-        id,
-        severidad: a.prioridad === 'ALTA' ? 'critica' : a.prioridad === 'MEDIA' ? 'leve' : 'info',
-        categoria: 'Alerta',
-        titulo: a.tipo.charAt(0) + a.tipo.slice(1).toLowerCase().replace(/_/g, ' '),
-        detalle: a.mensaje,
-        fecha: formatFecha(a.fechaCreacion.slice(0, 10)),
-        accionLabel: destino?.etiqueta,
-        onAccion: destino ? () => irADestino(destino) : undefined,
-        onDescartar: () => dismiss(id),
-      })
-    }
-
-    if (tieneFirma === false) {
-      items.push({
-        id: 'firma-pendiente',
-        severidad: 'critica',
-        categoria: 'Firma',
-        titulo: 'Falta su firma electrónica',
-        detalle:
-          'Todavía no se le ha asignado una firma electrónica activa. Sin ella no puede firmar los documentos formales del contrato: solicítela al Administrador.',
-      })
-    }
-
-    if (activeStep) {
-      for (const ss of activeStep.subSteps.filter((s) => !s.completed)) {
-        const esDocIa = AI_GENERATED_DOCS.has(ss.id)
-        items.push({
-          id: 'sub-' + ss.id,
-          severidad: 'leve',
-          categoria: 'Tarea',
-          titulo: `Falta ${esDocIa ? 'firmar' : 'completar'}: ${ss.id} ${ss.label}`,
-          detalle: `Paso ${activeStep.id} — ${activeStep.title}. Responsable: ${ss.responsible} · Documento: ${ss.document}.`,
-          accionLabel: esDocIa ? 'Ir a firmar' : 'Abrir sub-paso',
-          onAccion: () => goToSubStep(ss.id, activeStep.id),
-        })
-      }
-    }
-
-    for (const doc of docsContrato.filter((d) => d.generadoPorIa && d.estado !== 'APROBADO')) {
-      const formal = FORMAL_DOCS.find((f) => doc.nombre.startsWith(f.name))
-      items.push({
-        id: 'doc-' + doc.id,
-        severidad: 'leve',
-        categoria: 'Documento',
-        titulo: `Documento sin firmar: ${doc.nombre}`,
-        detalle: formal
-          ? `${formal.code === 'PENDIENTE_DE_DEFINIR' ? 'Código pendiente de definir' : formal.code} · generado por SICOT en el sub-paso ${formal.subStepId}.`
-          : 'Documento generado por SICOT que todavía no tiene firma registrada.',
-        fecha: fechaDelCentro(doc.fechaSubida),
-        accionLabel: formal ? 'Ir a firmar' : undefined,
-        onAccion: formal ? () => goToSubStep(formal.subStepId, formal.step) : undefined,
-      })
-    }
-    // Sin la lista, la bandeja no puede decir qué borradores siguen sin firmar:
-    // callarlo sería dar a entender que no queda ninguno.
-    if (errorDocumentos) {
-      items.push({
-        id: 'documentos-sin-consultar',
-        severidad: 'leve',
-        categoria: 'Documento',
-        titulo: 'No se pudieron consultar los documentos del contrato',
-        detalle: 'Hasta que el servidor responda, esta bandeja no puede mostrar los documentos que siguen sin firmar.',
-        accionLabel: 'Reintentar',
-        onAccion: recargarDocumentos,
-      })
-    }
-
-    const orden: Record<ItemBandeja['severidad'], number> = { critica: 0, leve: 1, info: 2, ok: 3 }
-    return items.sort((a, b) => orden[a.severidad] - orden[b.severidad])
-  })()
+  // Las reglas de la bandeja —qué aparece, con qué severidad y en qué orden—
+  // viven en components/supervisor/itemsDeLaBandeja.ts, con sus pruebas. Aquí
+  // solo se le pasan los datos de este momento y a dónde lleva cada botón,
+  // porque navegar sí es del panel.
+  const itemsBandeja: ItemBandeja[] = itemsDeLaBandeja(
+    {
+      alertaCronograma,
+      alertasApi,
+      descartadas: dismissed,
+      tieneFirma,
+      pasoEnCurso: activeStep,
+      documentos: docsContrato,
+      errorDocumentos,
+    },
+    { irADestino, descartar: dismiss, irAlSubPaso: goToSubStep, recargarDocumentos },
+  )
 
   const pendientesCriticos = itemsBandeja.filter((i) => i.severidad === 'critica').length
 
