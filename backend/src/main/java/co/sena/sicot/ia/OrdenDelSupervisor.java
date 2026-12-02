@@ -288,6 +288,14 @@ public class OrdenDelSupervisor {
     }
 
     private Optional<ChatResponse> cargar(PreguntaNormalizada objeto, Contexto ctx) {
+        // «Sube el acta de recibo al SECOP» no es cargar en SICOT: se deja
+        // pasar y la contesta CargaEnSecop con los pasos del SECOP II. Hasta el
+        // 02-12-2026 la palabra «acta» la mandaba al 2.1, a cargar el Acta de
+        // Inicio firmada, y «documento» a «en SICOT se cargan el acta y las
+        // fotos».
+        if (objeto.coincide(CargaEnSecop.SECOP)) {
+            return Optional.empty();
+        }
         // El acta firmada y la evidencia de su envío se cargan en el sub-paso
         // del acta (2.1 en el proceso real). Va antes que las fotos: «carga la
         // evidencia del envío» mandaba a la carga de fotos de la bodega.

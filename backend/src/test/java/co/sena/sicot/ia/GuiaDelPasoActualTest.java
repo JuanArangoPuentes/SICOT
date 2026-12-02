@@ -267,7 +267,8 @@ class GuiaDelPasoActualTest {
                 .isEqualTo("En SICOT: cuando tenga lo necesario, pulse «Firmar documento». SICOT arma «Informe de "
                         + "Supervisión» (GCCON-F-031) con los datos exactos del contrato: le pide los datos que el "
                         + "contrato no tiene, le muestra el borrador en «Revisar antes de firmar» y solo se firma "
-                        + "cuando usted pulsa «Firmar».");
+                        + "cuando usted pulsa «Firmar». Ya firmado, descárguelo en Documentos y cárguelo en el "
+                        + "SECOP II, en «Ejecución del contrato»: los pasos están en Documentos.");
         // El paso del acta (proceso real): se carga firmada, con la evidencia del
         // envío. Es el texto de guiaSubPaso.ts para el mismo sub-paso.
         assertThat(GuiaDelPasoActual.comoSeRegistra(new SubetapaResponse(1L, "2.1",
@@ -280,7 +281,8 @@ class GuiaDelPasoActualTest {
         assertThat(GuiaDelPasoActual.comoSeRegistra(
                 sub("5.3", "Firma de la Certificación de cumplimiento", null, EstadoSubetapa.PENDIENTE, "Supervisor")))
                 .isEqualTo("En SICOT: cuando tenga lo necesario, pulse «Firmar documento». SICOT arma «Certificación "
-                        + "de cumplimiento» con los datos exactos del contrato: " + FlujoDeFirma.CORTO);
+                        + "de cumplimiento» con los datos exactos del contrato: " + FlujoDeFirma.CORTO + " "
+                        + CargaEnSecop.DESPUES_DE_FIRMAR);
         assertThat(GuiaDelPasoActual.comoSeRegistra(
                 sub("2.6", "Registro de garantías vigentes", null, EstadoSubetapa.PENDIENTE, "Unidad de Contratación")))
                 .isEqualTo("En SICOT: este sub-paso lo realiza Unidad de Contratación; márquelo como completado "
