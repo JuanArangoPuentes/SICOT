@@ -138,16 +138,11 @@ public class InformeSemanalDelServidor {
     @Scheduled(cron = "${sicot.estatus.cron}", zone = ZonaHoraria.PROPIEDAD)
     public void enviarElSemanal() {
         try {
-            ZoneId zona = reloj.getZone();
-            LocalDate lunesPasado = LocalDate.now(reloj)
-                    .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                    .minusWeeks(1);
-            Instant desde = lunesPasado.atStartOfDay(zona).toInstant();
-            Instant hasta = lunesPasado.plusWeeks(1).atStartOfDay(zona).toInstant();
+            Semana semana = semanaAnterior(LocalDate.now(reloj), reloj.getZone());
 
-            String cuerpo = redactar(desde, hasta);
+            String cuerpo = redactar(semana.desde(), semana.hasta());
             String asunto = "SICOT · estado del servidor, semana del "
-                    + lunesPasado.format(DIA) + " al " + lunesPasado.plusDays(6).format(DIA);
+                    + semana.primerDia().format(DIA) + " al " + semana.ultimoDia().format(DIA);
 
             log.info("\n{}", cuerpo);
             guardar(cuerpo);
@@ -157,6 +152,38 @@ public class InformeSemanalDelServidor {
             // mismo que cierra sesiones caducadas y purga tablas.
             log.error("No se pudo preparar el informe semanal del servidor: {}", e.getMessage(), e);
         }
+    }
+
+    /**
+     * La semana que cubre un informe: lunes a domingo, con los dos instantes
+     * que acotan la consulta.
+     */
+    record Semana(LocalDate primerDia, LocalDate ultimoDia, Instant desde, Instant hasta) { }
+
+    /**
+     * La semana COMPLETA anterior a {@code hoy}, de lunes a domingo.
+     *
+     * <h2>Por qué está extraído y no dentro de {@link #enviarElSemanal()}</h2>
+     * Porque ese método atrapa todas las excepciones para no tumbar el
+     * planificador, así que un error aquí no se notaría: saldría un informe de
+     * la semana equivocada, con buen aspecto y datos reales de otro periodo. La
+     * aritmética de fechas es justo donde eso pasa, y aquí se puede comprobar
+     * con un calendario en la mano.
+     *
+     * <p>Semana completa anterior y no «los últimos siete días»: así dos
+     * informes seguidos no se solapan ni dejan huecos, y «la semana del 30 de
+     * noviembre» significa lo mismo para quien lo lee hoy y para quien lo
+     * revise dentro de un mes.
+     *
+     * <p>{@code hasta} es el lunes siguiente a las 00:00, y la consulta lo usa
+     * como límite ABIERTO ({@code < hasta}): sin eso, un ingreso del lunes a
+     * las 00:00 en punto entraría en dos informes.
+     */
+    static Semana semanaAnterior(LocalDate hoy, ZoneId zona) {
+        LocalDate lunes = hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(1);
+        return new Semana(lunes, lunes.plusDays(6),
+                lunes.atStartOfDay(zona).toInstant(),
+                lunes.plusWeeks(1).atStartOfDay(zona).toInstant());
     }
 
     /**

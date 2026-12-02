@@ -59,15 +59,28 @@ WORKDIR /app
 # sube igual porque el arreglo ya está publicado y la compuerta de imágenes no
 # distingue, que es precisamente lo que la hace útil.
 #
-# NOTA, y es el cuarto anclaje de esta imagen en seis semanas: la ADR-018 quitó
-# este impuesto del frontend armando esa imagen sobre Alpine con `apk upgrade`.
-# Aquí NO se ha hecho lo mismo a propósito: esta base la publica Temurin con su
-# JRE dentro, no la armamos nosotros, así que divergir de ella tiene un coste
-# que allí no existía. Si los anclajes siguen llegando cada pocas semanas, la
-# conversación que toca es si el backend merece el mismo tratamiento — con su
-# propio ADR, no de refilón en una línea de `apk`.
+# busybox (CI del 02-12-2026): la base trae busybox, busybox-binsh y ssl_client
+# en 1.37.0-r31, con CVE-2026-140044 (HIGH, divulgación de información porque el
+# demonio HTTP sirve desde una raíz sin configurar), y Alpine publicó 1.37.0-r32
+# en la rama v3.24. Los tres salen del mismo paquete fuente y los tres están
+# instalados, de ahí los tres anclajes.
+#
+# El applet vulnerable es `httpd`, que SICOT no arranca nunca. Pero el paquete no
+# sobra: `/bin/sh` del ENTRYPOINT y el `wget` del HEALTHCHECK son busybox, así
+# que no es un paquete que se pueda quitar en vez de parchear.
+#
+# NOTA, y es el QUINTO anclaje de esta imagen en seis semanas — un día después
+# del cuarto: la ADR-018 quitó este impuesto del frontend armando esa imagen
+# sobre Alpine con `apk upgrade`, y ese frontend salió inmune a esta CVE sin que
+# nadie tocara nada, porque toma lo último de la rama. Aquí NO se ha hecho lo
+# mismo a propósito: esta base la publica Temurin con su JRE dentro, no la
+# armamos nosotros, así que divergir de ella tiene un coste que allí no existía.
+# La condición que esta nota puso para reabrir la conversación ya se cumplió, y
+# se reabre en su propio ADR, no de refilón en una línea de `apk`: siete
+# paquetes flotan ya con `>=`, que es `apk upgrade` elegido a mano y tarde.
 RUN apk add --no-cache "libexpat>=2.10.0-r0" "brotli-libs>=1.2.1-r0" "libfontenc>=1.1.10-r0" \
     "libcrypto3>=3.5.9-r2" "libssl3>=3.5.9-r2" "openssl>=3.5.9-r2" \
+    "busybox>=1.37.0-r32" "busybox-binsh>=1.37.0-r32" "ssl_client>=1.37.0-r32" \
     && apk add --no-cache wget \
     && addgroup -S sicot && adduser -S sicot -G sicot
 
