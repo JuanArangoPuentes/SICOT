@@ -105,8 +105,60 @@ Se adopta la **opción C**:
 
 ## Consecuencias
 
+### Lo que midió el CI al ejecutarlo (02-12-2026, commit 52b0e32)
+
+`apk upgrade` subió **trece paquetes** —más `apk-tools` y `libapk`, que se
+actualizan solos antes del resto—, y el reparto es el argumento entero de este
+ADR:
+
+| | Paquete | De | A |
+| --- | --- | --- | --- |
+| Los **nueve** que estaban anclados a mano | `busybox`, `busybox-binsh`, `ssl_client` | 1.37.0-r31 | 1.37.0-r32 |
+| | `libcrypto3`, `libssl3`, `openssl` | 3.5.9-r0 | 3.5.10-r0 |
+| | `libexpat` | 2.9.0-r0 | 2.11.0-r0 |
+| | `brotli-libs` | 1.2.0-r1 | 1.2.1-r0 |
+| | `libfontenc` | 1.1.9-r0 | 1.1.10-r0 |
+| Los **cuatro que nadie había anclado nunca** | `zlib` | 1.3.2-r1 | 1.4-r0 |
+| | `libffi` | 3.5.2-r1 | 3.8.2-r0 |
+| | `tzdata` | 2026e-r0 | 2026f-r0 |
+| | `alpine-release` | 3.24.3-r0 | 3.24.4-r0 |
+
+Los nueve anclados los resolvía bien la lista a mano: `apk add "pkg>=X"` instala
+la última de la rama que cumpla, no la mínima. **El hallazgo son los otros
+cuatro.** Ninguno tenía una CRITICAL o HIGH con arreglo publicado, así que Trivy
+nunca los mencionó, así que nadie los habría anclado, así que habrían seguido
+atrasados indefinidamente. Es literalmente el mismo efecto que la ADR-018 midió
+en el frontend, ahora medido aquí.
+
+`tzdata` merece una frase aparte, porque no es un problema de seguridad y por eso
+ninguna compuerta de CVE lo iba a ver nunca: estaba **una versión atrasada**, y
+SICOT programa por zona horaria —el informe semanal se dispara con `zone` y la
+ventana de la semana se calcula con `ZoneId`—. Para Colombia, que no cambia de
+hora, el efecto práctico hoy es pequeño; el punto es que esa clase de atraso solo
+la corrige este mecanismo.
+
+La compuerta nueva, con su salida real:
+
+```
+openjdk version "25.0.4.1" 2026-08-18 LTS
+OpenJDK Runtime Environment Temurin-25.0.4.1+1 (build 25.0.4.1+1-LTS)
+fc-list ve 22 fuentes
+DejaVuSans.ttf: "DejaVu Sans" "Book"
+wget está en /usr/bin/wget
+app.jar y /informes correctos, y el usuario es sicot
+```
+
+La JRE sigue siendo la de la etiqueta: la predicción de que `apk upgrade` no la
+toca queda comprobada ejecutándola, no solo leyendo cómo se construye la base.
+
+Trivy, con las dos imágenes y sin ningún archivo de excepciones: **0
+vulnerabilidades** en el backend y **0** en el frontend.
+
 **Lo que se gana:**
 
+- **Cuatro paquetes que ninguna compuerta habría señalado** dejan de quedarse
+  atrás. Ese es el gane medido, y no era el que se esperaba al abrir el cambio:
+  lo que se buscaba era ahorrar los anclajes.
 - Los parches de Alpine entran **sin intervención**, en la construcción
   siguiente, en lugar de esperar a que una compuerta se ponga roja. Es el
   comportamiento que el frontend ya demostró el 02-12-2026.
