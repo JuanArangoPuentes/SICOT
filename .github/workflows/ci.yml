@@ -563,13 +563,33 @@ jobs:
         # exactamente lo que `apk upgrade` puede romper, ni más ni menos; que
         # PDFBox dibuje de verdad lo cubre la suite del backend, en su job.
         run: |
-          echo "── la JVM arranca, y es la que fija la etiqueta de la base ──"
-          # Se afirma la versión, no solo que el binario corra: es la prueba de
-          # que `apk upgrade` no tocó la JRE, que Temurin instala como tarball
-          # en /opt/java/openjdk y no como paquete de apk.
+          echo "── la JVM arranca, y es la Temurin de la serie que fija la etiqueta ──"
+          # Se afirma algo de la JRE, no solo que el binario corra: es la prueba
+          # de que `apk upgrade` no la tocó, porque Temurin la instala como
+          # tarball en /opt/java/openjdk y no como paquete de apk.
+          #
+          # Se comprueba el fabricante y la versión MAYOR, y la mayor se lee del
+          # propio Dockerfile en vez de escribirla aquí.
+          #
+          # La primera versión de esta compuerta fijaba «25.0.4.1» a mano, y el
+          # 02-12-2026 —el mismo día que se añadió— rompió el PR de Dependabot
+          # que subía la base a 25.0.5_8. Con un mensaje que además era FALSO:
+          # decía «no es la que fija la etiqueta» cuando la etiqueta sí era esa y
+          # el `grep` era el viejo. Y no era solo incómodo: bloqueaba justo el
+          # camino que la ADR-020 señala como respuesta correcta a una CVE de la
+          # base, que es subir la etiqueta.
+          #
+          # Tampoco sirve derivar la versión exacta de la etiqueta: la base
+          # 25.0.5_8 trae la JRE 25.0.5.1. La serie mayor y el fabricante son lo
+          # que de verdad distingue «la JRE de Temurin que pedimos» de «otra
+          # cosa», que es lo único que esta comprobación tiene que detectar.
+          mayor="$(grep -oP '^FROM eclipse-temurin:\K[0-9]+' backend/Dockerfile)"
+          [ -n "$mayor" ] || { echo "::error::no pude leer la versión de la base en backend/Dockerfile"; exit 1; }
           docker run --rm --entrypoint java sicot-backend:ci -version 2>&1 | tee /tmp/java.txt
-          grep -q '25\.0\.4\.1' /tmp/java.txt \
-            || { echo "::error::la JRE de la imagen no es 25.0.4.1, que es la que fija la etiqueta"; exit 1; }
+          grep -q "openjdk version \"$mayor\." /tmp/java.txt \
+            || { echo "::error::la JRE de la imagen no es de la serie $mayor, que es la que fija backend/Dockerfile"; exit 1; }
+          grep -qi temurin /tmp/java.txt \
+            || { echo "::error::la JRE de la imagen ya no es la de Temurin"; exit 1; }
 
           echo "── fontconfig encuentra fuentes de verdad ──"
           docker run --rm --entrypoint sh sicot-backend:ci -c '
