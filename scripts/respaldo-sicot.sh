@@ -67,6 +67,58 @@ DESTINO="${1:-./respaldos}"
 # detectar un problema que se descubre tarde sin que el disco crezca sin fin.
 CONSERVAR="${SICOT_BACKUPS_A_CONSERVAR:-14}"
 
+# ── Las SICOT_RESPALDO_* del `.env` del proyecto ───────────────────────────
+#
+# EL FALLO QUE ARREGLA. docs/operacion/BACKUP_Y_RESTAURACION.md dice, para
+# activar el cifrado: «Y en el `.env` del servidor:
+# SICOT_RESPALDO_GPG_DESTINATARIO=…». No era verdad. La unidad que corre esto
+# —scripts/systemd/sicot-respaldo.service— pasa sus variables con líneas
+# `Environment=`, y NINGUNA unidad del proyecto usa `EnvironmentFile`, así que
+# esas líneas del `.env` no llegaban hasta aquí.
+#
+# O sea que quien siguiera la documentación importaba su clave pública, escribía
+# la variable, y se quedaba con los respaldos SIN CIFRAR creyendo que estaban
+# cifrados. El aviso de abajo lo decía, pero va al log del servicio, que nadie
+# lee a diario. Una medida de seguridad que parece encendida y está apagada es
+# peor que no tenerla: nadie vuelve a mirarla.
+#
+# POR QUÉ AQUÍ Y NO CON `EnvironmentFile=` EN LA UNIDAD. Por dos razones:
+#
+#   1. Así una corrida a mano y una del temporizador hacen lo MISMO. Con el
+#      arreglo en systemd, `./scripts/respaldo-sicot.sh` lanzado a mano habría
+#      seguido dejando un volcado en claro, que es justo lo que alguien hace
+#      para comprobar que el cifrado quedó bien.
+#   2. Así el resto de los secretos del `.env` —JWT_SECRET, DB_PASSWORD— NO
+#      entran en el entorno de la unidad, donde `systemctl show` los mostraría
+#      a quien pueda ejecutarlo.
+#
+# Se leen SOLO las variables que empiezan por `SICOT_RESPALDO_`: este archivo
+# no puede, por tanto, redefinir PATH ni nada ajeno al respaldo. Y no pisa lo
+# que ya venga del entorno, así que `Environment=` de la unidad y un
+# `VAR=x ./respaldo-sicot.sh` siguen mandando sobre el archivo.
+ENV_DEL_PROYECTO="$(cd "$(dirname "$0")/.." && pwd)/.env"
+if [[ -r "$ENV_DEL_PROYECTO" ]]; then
+    while IFS= read -r linea || [[ -n "$linea" ]]; do
+        # El `#` de una línea comentada no entra en el patrón, así que los
+        # ejemplos comentados del `.env` quedan fuera solos.
+        if [[ ! "$linea" =~ ^[[:space:]]*(SICOT_RESPALDO_[A-Z0-9_]+)=(.*)$ ]]; then
+            continue
+        fi
+        nombre="${BASH_REMATCH[1]}"
+        valor="${BASH_REMATCH[2]}"
+        if [[ -n "${!nombre:-}" ]]; then
+            continue
+        fi
+        # Comillas que envuelven el valor entero, si las lleva.
+        if [[ ${#valor} -ge 2 && ${valor:0:1} == '"' && ${valor: -1} == '"' ]]; then
+            valor="${valor:1:${#valor}-2}"
+        elif [[ ${#valor} -ge 2 && ${valor:0:1} == "'" && ${valor: -1} == "'" ]]; then
+            valor="${valor:1:${#valor}-2}"
+        fi
+        export "$nombre=$valor"
+    done < "$ENV_DEL_PROYECTO"
+fi
+
 # ── Cifrado (opcional) ─────────────────────────────────────────────────────
 # Dos formas, y se prefiere la primera:
 #
