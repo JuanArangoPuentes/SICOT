@@ -492,37 +492,60 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Construir imagen del backend
-        # REINTENTO POR LA RED, no por el resultado. Dentro de este build corre
-        # `mvn dependency:go-offline` contra Maven Central sin ningún caché, y el
-        # 25-11-2026 murió con «Could not find artifact
-        # spring-boot-starter-parent:pom:4.1.2 in central», sin llegar nunca al
-        # escaneo de Trivy.
+        # REINTENTO CON ESPERA LARGA, y el motivo exacto importa.
         #
-        # Reintentar aquí es seguro y conviene decir por qué: este build NO
-        # EJECUTA PRUEBAS (-DskipTests en el Dockerfile), así que un fallo real
-        # —un error de compilación, una dependencia que de verdad no existe—
-        # vuelve a fallar las tres veces. Lo único que el reintento puede
-        # convertir en verde es un fallo de red, que es lo que se buscaba.
+        # La primera versión de este paso esperaba 15 s entre intentos, porque
+        # el fallo del 25-11-2026 decía «Could not find artifact
+        # spring-boot-starter-parent:pom:4.1.2 in central (absent)» y eso se
+        # lee como un fallo pasajero. NO LO ERA. Con el reintento puesto, el
+        # 02-12-2026 el log mostró la causa de verdad:
         #
-        # Lo que NO se hace en ninguna parte de este archivo es reintentar un
-        # paso que corra pruebas: eso convierte una prueba inestable en una
-        # compuerta que miente.
+        #   status code: 429, reason phrase: Too Many Requests (429)
+        #
+        # Maven Central limita POR CUOTA la IP del runner, y Maven reporta ese
+        # 429 como «absent». Tres intentos en 45 s caen todos dentro de la misma
+        # ventana de la cuota, así que el reintento corto no servía de nada: lo
+        # único que hizo fue dejar el 429 visible en el log, que es como se
+        # encontró esto.
+        #
+        # Por qué este build provoca la cuota: NO TIENE NINGÚN CACHÉ. Baja el
+        # árbol de dependencias completo en cada corrida, que son cientos de
+        # peticiones a Maven Central por cada PR. El arreglo de raíz es que no
+        # las haga —caché de capas con buildx, o un `--mount=type=cache` en el
+        # Dockerfile— y eso se deja para su propio cambio a propósito: toca el
+        # Dockerfile con el que el servidor del Centro construye en cada
+        # despliegue, y romperlo ahí cuesta más que esperar dos minutos aquí.
+        #
+        # Reintentar sigue siendo seguro: este build NO EJECUTA PRUEBAS
+        # (-DskipTests en el Dockerfile), así que un fallo real vuelve a fallar
+        # las tres veces. Lo que NO se hace en ninguna parte de este archivo es
+        # reintentar un paso que corra pruebas: eso convierte una prueba
+        # inestable en una compuerta que miente.
         run: |
+          esperas=(30 120)
           for intento in 1 2 3; do
             docker build -t sicot-backend:ci ./backend && exit 0
-            echo "::warning::La imagen del backend falló en el intento $intento de 3; se reintenta en 15 s."
-            sleep 15
+            if [ "$intento" -lt 3 ]; then
+              espera=${esperas[$((intento - 1))]}
+              echo "::warning::La imagen del backend falló en el intento $intento de 3 (¿429 de Maven Central?); se reintenta en $espera s."
+              sleep "$espera"
+            fi
           done
           exit 1
 
       - name: Construir imagen del frontend
-        # Mismo motivo que la de arriba: dentro corre `npm ci` y `apk add`
-        # contra la red, y tampoco ejecuta pruebas.
+        # Mismo motivo y misma espera larga que la de arriba: dentro corre
+        # `npm ci` y `apk add` contra la red, los dos registros también limitan
+        # por cuota, y tampoco ejecuta pruebas.
         run: |
+          esperas=(30 120)
           for intento in 1 2 3; do
             docker build -t sicot-frontend:ci ./frontend && exit 0
-            echo "::warning::La imagen del frontend falló en el intento $intento de 3; se reintenta en 15 s."
-            sleep 15
+            if [ "$intento" -lt 3 ]; then
+              espera=${esperas[$((intento - 1))]}
+              echo "::warning::La imagen del frontend falló en el intento $intento de 3; se reintenta en $espera s."
+              sleep "$espera"
+            fi
           done
           exit 1
 
