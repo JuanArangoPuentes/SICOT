@@ -568,7 +568,14 @@ jobs:
         # cerrada y sin parches, sin que ninguna compuerta lo dijera. Mismos
         # criterios que allí (CRITICAL/HIGH con arreglo publicado) y misma
         # versión de Trivy; la caché evita bajar su base dos veces.
+        #
+        # Se escanean las DOS imágenes y se falla al final, no en la primera: el
+        # paso corre con `bash -e`, así que un hallazgo en el backend cortaba el
+        # bucle y el informe del frontend no se imprimía nunca. Pasó el
+        # 02-12-2026 con la CVE-2026-140044 de busybox, y para saber si el
+        # frontend estaba afectado hubo que razonarlo en vez de leerlo.
         run: |
+          fallaron=()
           for imagen in sicot-backend:ci sicot-frontend:ci; do
             echo "::group::$imagen"
             docker run --rm \
@@ -582,9 +589,13 @@ jobs:
                 --ignorefile /sicot/.trivyignore \
                 --exit-code 1 \
                 --no-progress \
-                "$imagen"
+                "$imagen" || fallaron+=("$imagen")
             echo "::endgroup::"
           done
+          if [ ${#fallaron[@]} -gt 0 ]; then
+            echo "::error::Vulnerabilidades CRITICAL/HIGH con arreglo publicado en: ${fallaron[*]}"
+            exit 1
+          fi
 
       - name: Validar los archivos de Compose
         # `config` resuelve variables, fusiona los dos archivos y falla si algo
