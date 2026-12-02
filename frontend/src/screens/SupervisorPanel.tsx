@@ -70,6 +70,7 @@ import {
 import EvidenciaFotografica from '@/components/supervisor/EvidenciaFotografica'
 import ActaFirmadaYEnvio from '@/components/supervisor/ActaFirmadaYEnvio'
 import VerificacionSecop from '@/components/supervisor/VerificacionSecop'
+import { TITULO_CARGA_EN_SECOP } from '@/components/supervisor/CargaEnSecop'
 import BorradorDeCorreo from '@/components/supervisor/BorradorDeCorreo'
 import SolicitudDePedido from '@/components/supervisor/SolicitudDePedido'
 import AcuerdoDeEntregas from '@/components/supervisor/AcuerdoDeEntregas'
@@ -843,7 +844,15 @@ export default function SupervisorPanel({
           // quedó.
           setChatMsgs((prev) => [
             ...prev,
-            { role: 'ai', text: `Firmé «${doc.name}» tal como lo revisó. Lo encuentra en Documentos.` },
+            {
+              role: 'ai',
+              // Lo que sigue a la firma es cargarlo en el SECOP II (proceso de
+              // Alex Zapata, 01-12-2026): los pasos están en Documentos, junto
+              // al botón para descargarlo.
+              text:
+                `Firmé «${doc.name}» tal como lo revisó. Lo encuentra en Documentos: descárguelo ahí y cárguelo en ` +
+                `el SECOP II, en «Ejecución del contrato»; en Documentos, «${TITULO_CARGA_EN_SECOP}» tiene los pasos.`,
+            },
           ])
         } catch (e) {
           setProcesandoFirma(null)

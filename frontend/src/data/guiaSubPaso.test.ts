@@ -23,6 +23,12 @@ describe('guiaDelSubPaso', () => {
     expect(t).toContain('SICOT arma el informe.')
     expect(t).toContain('SICOT arma «Informe de Supervisión» (GCCON-F-031)')
     expect(t).toContain('«dato pendiente»')
+    // Lo que sigue a la firma (proceso de Alex Zapata, 01-12-2026), con la
+    // misma frase que da el Copiloto para el sub-paso.
+    expect(t).toContain(
+      'Ya firmado, descárguelo en Documentos y cárguelo en el SECOP II, en «Ejecución del contrato»: los pasos ' +
+        'están en Documentos.',
+    )
   })
 
   // El proceso real (15-10-2026): el acta la elabora Contratación; SICOT no la
