@@ -95,8 +95,16 @@
 	handle /api/* {
 		reverse_proxy backend:8080
 	}
-	handle /actuator/* {
+	# De /actuator solo sale a Internet la salud, que es pública y es lo que
+	# miran el auto-actualizador y quien comprueba el servidor desde fuera.
+	# Las métricas (/actuator/metrics, /actuator/prometheus) no tienen quien
+	# las consuma desde fuera y describen el sistema por dentro: se quedan en la
+	# red de Docker. Hasta el 30-11-2026 se reenviaba /actuator/* entero.
+	handle /actuator/health* {
 		reverse_proxy backend:8080
+	}
+	handle /actuator/* {
+		respond 404
 	}
 	handle /swagger-ui/* {
 		reverse_proxy backend:8080

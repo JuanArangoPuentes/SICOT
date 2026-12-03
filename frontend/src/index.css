@@ -871,9 +871,8 @@ input[type='radio'] {
   cursor: pointer;
   border-radius: 8px;
   transition: background var(--t);
-  /* Desde el 20-11-2026 la fila del paso es un <button> y no un <div>, para
-     que se alcance con el teclado. Estas cinco líneas deshacen el aspecto que
-     el navegador le da por defecto a un botón —fondo gris, borde, texto
+  /* La fila es un <button> (ADR-021). Estas cinco líneas deshacen el aspecto
+     que el navegador le da por defecto a un botón —fondo gris, borde, texto
      centrado y la fuente del sistema— y dejan la fila exactamente como se
      veía. El anillo de foco NO se toca: es lo que hace que el cambio sirva. */
   width: 100%;
@@ -1022,7 +1021,7 @@ input[type='radio'] {
    AppShell.tsx (CONSULTA_MOVIL), porque el rótulo de cada entrada no se oculta
    con CSS sino que no se renderiza, y eso hay que decidirlo en JavaScript.
 
-   Auditoría del 16 de septiembre de 2026 (docs/AUDITORIA_MOVIL_2026-09-16.md):
+   Auditoría del 16 de septiembre de 2026 (docs/historico/AUDITORIA_MOVIL_2026-09-16.md):
    a 360 px la barra lateral colapsada se llevaba 68 px —el 19 % del ancho— para
    mostrar cinco iconos, las entradas medían 51 × 35 px cuando el mínimo cómodo
    para un dedo son 44 × 44, y el menú de usuario nacía hasta 270 px fuera del

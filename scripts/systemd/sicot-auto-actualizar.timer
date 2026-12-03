@@ -6,8 +6,11 @@
 # unos kilobytes y no escribe ni una línea en el registro.
 #
 # RandomizedDelaySec evita que todos los servidores que algún día corran esto
-# consulten en el mismo segundo. Persistent recupera la corrida perdida si el
-# servidor estuvo apagado: al encenderlo se pone al día sin esperar el ciclo.
+# consulten en el mismo segundo. Lo que pone al día un servidor que estuvo
+# apagado es OnBootSec: tres minutos después de encender, la primera consulta.
+# (Persistent=true no tiene efecto con temporizadores monotónicos como
+# OnUnitInactiveSec —solo con OnCalendar—; se deja porque no estorba, pero no
+# es él quien recupera la corrida perdida, como decía este comentario.)
 [Unit]
 Description=SICOT — temporizador de la actualización automática
 

@@ -23,6 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 
@@ -48,11 +49,19 @@ public class ContratoService {
     private final EtapaRepository etapaRepository;
     private final UsuarioService usuarioService;
 
+    /**
+     * Para abrir la transacción de la invitación a mano y mandar el correo
+     * después del commit (ver {@link #invitarYAsignarSupervisor}).
+     */
+    private final TransactionTemplate transaccion;
+
     public ContratoService(ContratoRepository contratoRepository,
                            UsuarioRepository usuarioRepository,
                            RegistroService registroService,
                            EtapaRepository etapaRepository,
-                           UsuarioService usuarioService) {
+                           UsuarioService usuarioService,
+                           TransactionTemplate transaccion) {
+        this.transaccion = transaccion;
         this.contratoRepository = contratoRepository;
         this.usuarioRepository = usuarioRepository;
         this.registroService = registroService;
@@ -229,15 +238,26 @@ public class ContratoService {
      * —la acaba de recibir por correo— y el aviso le dice dónde descargar
      * SICOT y qué hacer primero.
      */
-    @Transactional
+    // Sin @Transactional a propósito: la transacción va por dentro, con
+    // TransactionTemplate, para que el correo con la clave salga DESPUÉS del
+    // commit. Antes salía dentro, y si algo fallaba después de crear la cuenta
+    // (la asignación, la auditoría) la transacción se deshacía pero el correo
+    // ya había llegado: una clave para una cuenta que no existe. Se hace aquí y
+    // no con un afterCommit porque la respuesta tiene que decir si el correo
+    // salió, y entregar la clave en mano cuando no.
     public InvitacionDeSupervisorResponse invitarYAsignarSupervisor(Long id, InvitarSupervisorRequest request) {
-        // Que el contrato exista se comprueba ANTES de crear a nadie: si no,
-        // un id equivocado dejaría una cuenta de supervisor huérfana.
-        buscar(id);
-        UsuarioService.SupervisorInvitado invitado =
-                usuarioService.invitarSupervisor(request.nombre(), request.email(), request.telefono());
-        ContratoResponse contrato =
-                asignarSupervisor(id, new AsignarSupervisorRequest(invitado.usuario().getId()));
+        Invitacion hecha = transaccion.execute(estado -> {
+            // Que el contrato exista se comprueba ANTES de crear a nadie: si
+            // no, un id equivocado dejaría una cuenta de supervisor huérfana.
+            buscar(id);
+            UsuarioService.SupervisorInvitado creado =
+                    usuarioService.invitarSupervisor(request.nombre(), request.email(), request.telefono());
+            return new Invitacion(creado,
+                    asignarSupervisor(id, new AsignarSupervisorRequest(creado.usuario().getId())));
+        });
+        // Ya confirmado: la cuenta existe de verdad, y ahora sí sale la clave.
+        UsuarioService.SupervisorInvitado invitado = usuarioService.enviarCredencialesAlInvitado(hecha.invitado());
+        ContratoResponse contrato = hecha.contrato();
 
         String detalle;
         if (!invitado.cuentaCreada()) {
@@ -254,6 +274,10 @@ public class ContratoService {
         return new InvitacionDeSupervisorResponse(contrato, invitado.cuentaCreada(),
                 invitado.credencialesEnviadas(),
                 invitado.credencialesEnviadas() ? null : invitado.claveNueva(), detalle);
+    }
+
+    /** Lo que deja la transacción de {@link #invitarYAsignarSupervisor}, antes del correo. */
+    private record Invitacion(UsuarioService.SupervisorInvitado invitado, ContratoResponse contrato) {
     }
 
     /**
