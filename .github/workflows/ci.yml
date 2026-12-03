@@ -817,6 +817,9 @@ jobs:
       - name: Un respaldo fallido no deja nada en la carpeta vigilada
         run: bash scripts/prueba-respaldo-sicot.sh
 
+      - name: Un despliegue que deja el proxy o el túnel caídos vuelve atrás
+        run: bash scripts/prueba-auto-actualizar-sicot.sh
+
   e2e:
     name: Extremo a extremo (Playwright · escritorio y teléfono)
     runs-on: ubuntu-latest
