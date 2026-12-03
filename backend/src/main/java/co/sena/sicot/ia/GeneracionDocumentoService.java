@@ -15,6 +15,8 @@ import co.sena.sicot.service.ContratoService;
 import co.sena.sicot.service.RegistroService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -65,10 +67,31 @@ public class GeneracionDocumentoService {
     private final RegistroService registroService;
     private final Clock reloj;
 
+    /**
+     * Lo más que puede tardar la redacción de las observaciones, contando la
+     * espera a que se libere el modelo ({@code sicot.ia.generacion.tope-segundos}).
+     * La generación es síncrona y no manda nada hasta terminar, y el túnel de
+     * Cloudflare corta a los 100 s una petición callada: el tope queda por
+     * debajo, con margen para armar el PDF, y lo que no quepa va tal cual.
+     */
+    private final Duration topeDeRedaccion;
+
+    /** Con el tope por defecto: es la forma que usan las pruebas. */
     public GeneracionDocumentoService(ContratoService contratoService, SubetapaRepository subetapaRepository,
                                       DocumentoRepository documentoRepository, OllamaClient ollamaClient,
                                       PdfInstitucional pdfInstitucional, RegistroService registroService,
                                       Clock reloj) {
+        this(contratoService, subetapaRepository, documentoRepository, ollamaClient, pdfInstitucional,
+                registroService, reloj, TOPE_DE_REDACCION_POR_DEFECTO);
+    }
+
+    @Autowired
+    public GeneracionDocumentoService(ContratoService contratoService, SubetapaRepository subetapaRepository,
+                                      DocumentoRepository documentoRepository, OllamaClient ollamaClient,
+                                      PdfInstitucional pdfInstitucional, RegistroService registroService,
+                                      Clock reloj,
+                                      @Value("${sicot.ia.generacion.tope-segundos:80}") int topeSegundos) {
+        this.topeDeRedaccion = Duration.ofSeconds(topeSegundos);
         this.contratoService = contratoService;
         this.subetapaRepository = subetapaRepository;
         this.documentoRepository = documentoRepository;
@@ -438,7 +461,7 @@ public class GeneracionDocumentoService {
         try {
             long inicio = System.currentTimeMillis();
             redactado = ollamaClient.generarSinCompetir(promptDeRedaccion(plantilla, completas),
-                    topeDeTokens(plantilla, completas), ESPERA_POR_OTRA_INFERENCIA);
+                    topeDeTokens(plantilla, completas), ESPERA_POR_OTRA_INFERENCIA, topeDeRedaccion);
             log.info("Observaciones de '{}' redactadas en {} ms", plantilla.nombre(), System.currentTimeMillis() - inicio);
         } catch (IaNoDisponibleException | DemasiadasSolicitudesException e) {
             // El documento no depende de la IA: si no responde, o el limitador
@@ -486,6 +509,14 @@ public class GeneracionDocumentoService {
      * y si la IA sigue ocupada recibe sus notas tal cual con la causa verdadera.
      */
     static final Duration ESPERA_POR_OTRA_INFERENCIA = Duration.ofSeconds(90);
+
+    /**
+     * El tope de espera más redacción cuando no se configura otro. Desde la
+     * salida a producción (01-12-2026) manda sobre los 90 s de arriba: la
+     * espera nunca pasa del tope, y lo que quede de él es lo que tiene la
+     * redacción. Ver {@link #topeDeRedaccion}.
+     */
+    static final int TOPE_DE_REDACCION_POR_DEFECTO = 80;
 
     private static final String ACTA_RECIBO = "ACTA_RECIBO";
 

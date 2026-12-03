@@ -78,9 +78,22 @@ cosas: qué cambia, por qué, y **cómo se verificó**. Esa tercera es la que
 importa — «pasa el CI» no es verificación de que la funcionalidad haga lo que
 debe.
 
-Un PR no se mergea si el CI está en rojo. Los cuatro checks bloqueantes son
-backend, frontend, mcp y construcción de imágenes. El de vulnerabilidades es
-informativo y puede tardar bastante.
+Un PR no se mergea si el CI está en rojo. Esto es lo que corre
+[`ci.yml`](.github/workflows/ci.yml) en cada PR hacia `develop` o `master`; las
+seis primeras filas son los chequeos obligatorios de la protección de las dos
+ramas:
+
+| Trabajo | Qué hace | Bloquea el PR |
+| --- | --- | --- |
+| Backend (Java 25 · Maven · PostgreSQL 18) | `./mvnw verify`: pruebas unitarias y de integración, cobertura con umbral (JaCoCo) y el esquema de Flyway validado contra un PostgreSQL 18 real | Sí |
+| Frontend (Node 22 · TypeScript) | `npm run typecheck`, `npm run lint` (ESLint con accesibilidad, `--max-warnings=0`), `npm run format:check`, `npm run test:coverage` (con umbral) y el build | Sí |
+| MCP (Node 22 · TypeScript) | Compila el servidor MCP | Sí |
+| Construcción de imágenes Docker | Construye las imágenes, valida los Compose y el Caddyfile, comprueba que los puertos coincidan y escanea las imágenes con Trivy | Sí |
+| Vulnerabilidades en dependencias | Trivy y `npm audit` sobre Maven y los dos `package-lock.json` | Sí |
+| Análisis estático de seguridad | Semgrep sobre el código propio y Gitleaks sobre todo el historial | Sí |
+| Extremo a extremo (Playwright · escritorio y teléfono) | Levanta PostgreSQL y el backend en perfil `dev` y recorre la interfaz, incluido el proceso GCCON-P-010, en escritorio y en pantalla de teléfono | No es obligatorio en la protección de la rama, pero un PR en rojo aquí no se fusiona |
+| Script de respaldo | `scripts/prueba-respaldo-sicot.sh`: lo que deja el respaldo en la carpeta cuando algo falla, el cifrado y la copia remota | Igual que el anterior |
+| Informe de dependencias (OWASP) | Segunda opinión sobre el backend con la base de la NVD; publica el HTML | No: informa |
 
 ## Qué espera el proyecto de su código
 
@@ -103,7 +116,9 @@ Estas reglas no son estilo, son lo que mantiene el sistema entendible:
 
 - Backend: `./mvnw verify` en `backend/`. Debe quedar en verde antes de abrir
   el PR.
-- Frontend: `npm run test:run` y `npm run typecheck` en `frontend/`.
+- Frontend, en `frontend/`: `npm run typecheck`, `npm run lint`,
+  `npm run test:coverage` (las pruebas con el umbral de cobertura que exige el
+  CI) y `npm run build`.
 - Formato del frontend: `npm run format` en `frontend/`. El CI lo comprueba con
   `npm run format:check`, así que un PR sin formatear no pasa. No hay que
   discutir el estilo: lo fija `frontend/.oxfmtrc.json` y lo arregla el comando.

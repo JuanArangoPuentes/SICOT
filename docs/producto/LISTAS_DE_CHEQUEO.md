@@ -4,7 +4,7 @@
 
 ## Qué se integró
 
-Las **8 listas de chequeo oficiales** que entregó el equipo, transcritas de los `.xlsx`
+Las **8 listas de chequeo oficiales** del SENA, transcritas de los `.xlsx`
 publicados en CompromISO a un catálogo estructurado que el backend sirve por API:
 
 | Código | Nombre del formato | Versión | Tipo | Etapas | Ítems |

@@ -191,6 +191,96 @@ public class OllamaClient {
     }
 
     /**
+     * Como {@link #generarSinCompetir(String, int, Duration)}, pero con un
+     * {@code tope} para todo: la espera a que se libere el modelo y la
+     * inferencia juntas no pasan de ahí.
+     *
+     * <h2>Por qué existe (salida a producción, 01-12-2026)</h2>
+     * La generación de documentos es una petición síncrona que no manda ni un
+     * byte hasta terminar, y el túnel de Cloudflare corta a los 100 s la que no
+     * ha mandado nada: con 90 s de espera más hasta 240 s de redacción, el
+     * supervisor recibía un 524 y perdía el documento entero. Con el tope por
+     * debajo de esos 100 s, la redacción que no cabe se corta aquí, como tiempo
+     * agotado, y quien llama guarda las notas tal cual.
+     *
+     * <p>El corte por el tope NO se le cuenta a la salud del sistema como una
+     * caída: Ollama no falló, solo no cabía en el tiempo que este camino se
+     * puede permitir. Avisarlo despertaba al reparador y al informe del
+     * técnico por un equipo que funciona.
+     *
+     * @param espera cuánto esperar a que termine otra inferencia, acotado por el tope
+     * @param tope   el máximo de espera más inferencia
+     */
+    public String generarSinCompetir(String prompt, int maxTokens, Duration espera, Duration tope) {
+        long inicio = System.nanoTime();
+        Opciones opciones = new Opciones(porDefecto.temperatura(), maxTokens);
+        Duration esperaAcotada = espera.compareTo(tope) < 0 ? espera : tope;
+        return limitador.ejecutarEnExclusiva("ollama:redactar", esperaAcotada, () -> {
+            Duration queda = tope.minusNanos(System.nanoTime() - inicio);
+            if (queda.compareTo(MINIMO_PARA_EMPEZAR) < 0) {
+                // Se fue el tiempo esperando: empezar ahora solo serviría para
+                // cortarla a media lectura del prompt.
+                throw tiempoAgotadoPorElTope(tope, null);
+            }
+            return llamarConTope(prompt, false, opciones, queda, tope);
+        });
+    }
+
+    /**
+     * Como {@link #generar(String, boolean)}, pero sin pasar de {@code tope}
+     * (la espera por un cupo del limitador es de 2 s y cuenta dentro).
+     *
+     * <p>Es para la extracción de un contrato, que tampoco manda nada hasta
+     * terminar y que con el tiempo general (240 s) acababa en el 524 del túnel
+     * de Cloudflare a los 100 s. Mismo criterio que
+     * {@link #generarSinCompetir(String, int, Duration, Duration)}: el corte
+     * por el tope es tiempo agotado y no cuenta como caída de la IA.
+     */
+    public String generarConTope(String prompt, boolean formatoJson, Duration tope) {
+        long inicio = System.nanoTime();
+        Opciones opciones = formatoJson ? new Opciones(0.0, porDefecto.maxTokens()) : porDefecto;
+        return limitador.ejecutar("ollama:generar", () -> {
+            Duration queda = tope.minusNanos(System.nanoTime() - inicio);
+            if (queda.compareTo(MINIMO_PARA_EMPEZAR) < 0) {
+                throw tiempoAgotadoPorElTope(tope, null);
+            }
+            return llamarConTope(prompt, formatoJson, opciones, queda, tope);
+        });
+    }
+
+    /** Con menos de esto no alcanza ni para que el modelo lea el prompt. */
+    private static final Duration MINIMO_PARA_EMPEZAR = Duration.ofSeconds(1);
+
+    /**
+     * Una llamada sin streaming con su propio tiempo de lectura: Ollama no
+     * manda nada hasta terminar, así que el tiempo de lectura del socket es el
+     * de la inferencia entera. El cliente se arma por llamada porque el tiempo
+     * cambia cada vez (lo que quedó del tope); es una llamada por documento
+     * generado, no un camino caliente.
+     */
+    private String llamarConTope(String prompt, boolean formatoJson, Opciones opciones, Duration queda,
+                                 Duration tope) {
+        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
+        fabrica.setConnectTimeout(queda.compareTo(Duration.ofSeconds(10)) < 0 ? queda : Duration.ofSeconds(10));
+        fabrica.setReadTimeout(queda);
+        RestClient conTope = RestClient.builder().baseUrl(ollamaUrl).requestFactory(fabrica).build();
+        try {
+            return llamar(conTope, prompt, formatoJson, opciones);
+        } catch (IaNoDisponibleException e) {
+            if (e.getCausa() == IaNoDisponibleException.Causa.TIEMPO_AGOTADO) {
+                throw tiempoAgotadoPorElTope(tope, e);
+            }
+            throw e;
+        }
+    }
+
+    private IaNoDisponibleException tiempoAgotadoPorElTope(Duration tope, Throwable causa) {
+        log.warn("La respuesta del modelo '{}' no cupo en el tope de {} s", modelo, tope.toSeconds());
+        return new IaNoDisponibleException(IaNoDisponibleException.Causa.TIEMPO_AGOTADO,
+                "La IA no alcanzó a responder en " + tope.toSeconds() + " segundos.", causa);
+    }
+
+    /**
      * Opciones de generación de una llamada.
      *
      * @param temperatura cuánto varía el modelo al escoger cada palabra (0: siempre la más probable)
@@ -388,12 +478,22 @@ public class OllamaClient {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private String llamar(String prompt, boolean formatoJson, Opciones opciones) {
+        return llamar(restClient, prompt, formatoJson, opciones);
+    }
+
+    /**
+     * La llamada sin streaming, con el cliente que se le dé: el de siempre, o
+     * uno con el tiempo de lectura acotado por un tope ({@link #llamarConTope}).
+     * Con otro cliente que no sea el de siempre, quedarse sin tiempo es el tope
+     * de quien llama y no una caída de Ollama: no se avisa a la salud.
+     */
+    private String llamar(RestClient cliente, String prompt, boolean formatoJson, Opciones opciones) {
         ultimoPrompt = prompt;
         try {
             Map<String, Object> options = opcionesDeOllama(opciones);
             GenerateRequest request =
                     new GenerateRequest(modelo, prompt, false, formatoJson ? "json" : null, keepAlive, options);
-            GenerateResponse respuesta = restClient.post()
+            GenerateResponse respuesta = cliente.post()
                     .uri("/api/generate")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
@@ -421,6 +521,10 @@ public class OllamaClient {
         } catch (IaNoDisponibleException e) {
             throw e;
         } catch (Exception e) {
+            if (cliente != restClient && esTiempoAgotado(e)) {
+                throw new IaNoDisponibleException(IaNoDisponibleException.Causa.TIEMPO_AGOTADO,
+                        "La IA no alcanzó a responder en el tiempo disponible.", e);
+            }
             throw comoFalloDeOllama(e);
         }
     }
