@@ -35,13 +35,22 @@ preparar() {
     # tapar ni borrar.
     printf 'PGDMP volcado completo' > "$TRABAJO/destino/sicot-20260101-020000.dump"
 
+    # `docker exec … pg_restore` es la verificación (por entrada estándar, con
+    # el pg_restore del mismo contenedor) y termina según $2; cualquier otro
+    # `docker exec` es el volcado y termina según $1.
     cat > "$TRABAJO/bin/docker" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
     ps)   echo sicot-db ;;
-    # Escribe parte del volcado antes de terminar, como un pg_dump al que se le
-    # llena el disco o se le reinicia la base a mitad.
-    exec) printf 'PGDMP volcado a medias'; [ "$1" = bien ] ;;
+    exec)
+        if [[ " \$* " == *" pg_restore "* ]]; then
+            cat > /dev/null
+            [ "$2" = bien ]
+            exit
+        fi
+        # Escribe parte del volcado antes de terminar, como un pg_dump al que
+        # se le llena el disco o se le reinicia la base a mitad.
+        printf 'PGDMP volcado a medias'; [ "$1" = bien ] ;;
     *)    exit 1 ;;
 esac
 EOF
@@ -52,8 +61,12 @@ EOF
     chmod +x "$TRABAJO/bin/docker" "$TRABAJO/bin/pg_restore"
 }
 
+# SICOT_ENV_ARCHIVO apunta a un archivo que no existe salvo que el caso lo pida:
+# sin eso, el script leería el `.env` real del clon donde se corre la prueba y
+# el resultado dependería de esa máquina.
 ejecutar() {
-    PATH="$TRABAJO/bin:$PATH" bash "$SCRIPT" "$TRABAJO/destino" > "$TRABAJO/salida" 2>&1
+    SICOT_ENV_ARCHIVO="${SICOT_ENV_ARCHIVO:-$TRABAJO/no-hay.env}" \
+        PATH="$TRABAJO/bin:$PATH" bash "$SCRIPT" "$TRABAJO/destino" > "$TRABAJO/salida" 2>&1
 }
 
 # Lo que quedó en la carpeta además del respaldo de la noche anterior.
@@ -113,6 +126,24 @@ if [[ "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* && -n "$quedo" ]]; then
 fi
 
 
+echo "hay un pg_restore local más viejo que la base"
+# El postgresql-client de Ubuntu 24.04 es el 16 y no lee volcados de
+# PostgreSQL 18. Con la base en Docker, la verificación tiene que usar el
+# pg_restore del contenedor y no ese: si no, cada respaldo se descarta.
+preparar bien bien
+cat > "$TRABAJO/bin/pg_restore" <<'EOF'
+#!/usr/bin/env bash
+echo "pg_restore: error: unsupported version (1.16) in file header" >&2
+exit 1
+EOF
+chmod +x "$TRABAJO/bin/pg_restore"
+if ejecutar; then
+    ok "verifica con el pg_restore del contenedor y termina con éxito"
+else
+    falla "usó el pg_restore local y descartó un volcado bueno: $(cat "$TRABAJO/salida")"
+fi
+
+
 # ── Cifrado y copia fuera del servidor (20-11-2026) ────────────────────────
 #
 # Las dos capacidades nuevas del script. Lo que estas comprobaciones fijan no es
@@ -165,6 +196,43 @@ else
     echo "  (omitido: no hay gpg en esta máquina)"
 fi
 
+# El manual dice que el cifrado se configura en el `.env` del servidor. Hasta el
+# 30-11-2026 nada lo leía de ahí, y esta prueba no lo notaba porque solo pasaba
+# la variable por el entorno. Este caso lo configura como lo hace una persona:
+# en el archivo, con comillas, entre otras variables y comentarios. Y fija que
+# el archivo se LEE, no se ejecuta: el `.env` lleva secretos y un `source`
+# expandiría lo que haya dentro.
+echo "cifrado configurado en el .env, como dice el manual"
+if command -v gpg >/dev/null 2>&1; then
+    preparar bien bien
+    printf 'frase-de-paso-de-la-prueba' > "$TRABAJO/clave.pass"
+    chmod 600 "$TRABAJO/clave.pass"
+    cat > "$TRABAJO/servidor.env" <<EOF
+# Configuración del servidor
+DB_PASSWORD=\$(touch "$TRABAJO/se-ejecuto-el-env")
+SICOT_RESPALDO_GPG_CLAVE_ARCHIVO="$TRABAJO/clave.pass"
+JWT_SECRET=algo-con-espacios y comillas'
+EOF
+    if SICOT_ENV_ARCHIVO="$TRABAJO/servidor.env" ejecutar; then
+        ok "termina con éxito"
+    else
+        falla "terminó con error: $(cat "$TRABAJO/salida")"
+    fi
+    quedo="$(nuevos)"
+    if [[ "$quedo" =~ ^sicot-[0-9]{8}-[0-9]{6}\.dump\.gpg$ ]]; then
+        ok "cifra con la clave que dice el .env: $quedo"
+    else
+        falla "el .env pedía cifrar y quedó: $quedo"
+    fi
+    if [[ -e "$TRABAJO/se-ejecuto-el-env" ]]; then
+        falla "el .env se ejecutó como shell: lo que tuviera dentro se habría expandido"
+    else
+        ok "el .env se lee, no se ejecuta"
+    fi
+else
+    echo "  (omitido: no hay gpg en esta máquina)"
+fi
+
 echo "copia fuera del servidor"
 if command -v rsync >/dev/null 2>&1; then
     preparar bien bien
@@ -202,6 +270,86 @@ if grep -q "NO está cifrado" "$TRABAJO/salida" && grep -q "no hay copia fuera d
     ok "avisa de que falta el cifrado y la copia remota"
 else
     falla "no avisó de lo que falta: un control ausente en silencio es el que nadie añade"
+fi
+
+# ── Las SICOT_RESPALDO_* del `.env` del proyecto ───────────────────────────
+#
+# EL FALLO QUE VIGILAN. BACKUP_Y_RESTAURACION.md decía que el cifrado se activa
+# poniendo SICOT_RESPALDO_GPG_* en el `.env` del servidor, y no era verdad: la
+# unidad de systemd que corre el respaldo pasa sus variables con `Environment=`
+# y ninguna usa `EnvironmentFile`, así que esas líneas no llegaban al script.
+# Quien siguiera la documentación se quedaba con los respaldos SIN CIFRAR
+# creyendo que estaban cifrados, y el aviso iba a un log que nadie lee a diario.
+#
+# El script deduce el `.env` de su propia ubicación, así que estas pruebas arman
+# un proyecto de prueba —con una copia del script en su `scripts/`— en vez de
+# escribir un `.env` en el repositorio.
+proyecto_de_prueba() {
+    rm -rf "${TRABAJO:?}/proyecto"
+    mkdir -p "$TRABAJO/proyecto/scripts"
+    cp "$SCRIPT" "$TRABAJO/proyecto/scripts/respaldo-sicot.sh"
+    printf '%s\n' "$@" > "$TRABAJO/proyecto/.env"
+}
+
+ejecutar_el_del_proyecto() {
+    PATH="$TRABAJO/bin:$PATH" bash "$TRABAJO/proyecto/scripts/respaldo-sicot.sh" \
+        "$TRABAJO/destino" > "$TRABAJO/salida" 2>&1
+}
+
+echo "el cifrado se activa desde el .env del proyecto"
+preparar bien bien
+printf 'una frase de paso de prueba' > "$TRABAJO/frase"
+# La primera línea va comentada a propósito: si el `#` no se respetara, el script
+# tomaría la vía de la clave pública con un correo que no está en ningún llavero
+# y el cifrado fallaría, así que esta misma prueba lo detecta.
+proyecto_de_prueba "# SICOT_RESPALDO_GPG_DESTINATARIO=comentada@ejemplo.co" \
+                   "SICOT_RESPALDO_GPG_CLAVE_ARCHIVO=$TRABAJO/frase"
+if ejecutar_el_del_proyecto; then
+    ok "termina bien"
+else
+    falla "terminó con error: $(cat "$TRABAJO/salida")"
+fi
+if grep -q 'Respaldo cifrado' "$TRABAJO/salida"; then
+    ok "el log dice que cifró"
+else
+    falla "no cifró, y la documentación dice que debería: $(cat "$TRABAJO/salida")"
+fi
+if [[ -n "$(nuevos | grep '\.dump\.gpg$' || true)" ]]; then
+    ok "deja el respaldo cifrado en la carpeta vigilada"
+else
+    falla "lo que dejó fue: $(nuevos)"
+fi
+if [[ -z "$(nuevos | grep -v '\.gpg$' || true)" ]]; then
+    ok "no deja el volcado en claro al lado del cifrado"
+else
+    falla "dejó un volcado sin cifrar: $(nuevos)"
+fi
+
+echo "lo que viene del entorno manda sobre el .env"
+preparar bien bien
+proyecto_de_prueba "SICOT_RESPALDO_GPG_CLAVE_ARCHIVO=$TRABAJO/frase"
+# La del entorno apunta a un archivo que no existe: si es la que gana, el script
+# falla nombrándola, y así se ve CUÁL de las dos se usó.
+PATH="$TRABAJO/bin:$PATH" SICOT_RESPALDO_GPG_CLAVE_ARCHIVO="$TRABAJO/no-existe" \
+    bash "$TRABAJO/proyecto/scripts/respaldo-sicot.sh" "$TRABAJO/destino" \
+    > "$TRABAJO/salida" 2>&1
+if grep -q 'no-existe' "$TRABAJO/salida"; then
+    ok "usó la del entorno, no la del archivo"
+else
+    falla "el .env pisó al entorno: $(cat "$TRABAJO/salida")"
+fi
+
+echo "una variable que no es SICOT_RESPALDO_* no se importa"
+preparar bien bien
+# Con 1 respaldo a conservar, la rotación se llevaría el de la noche anterior.
+# Como esta variable NO lleva el prefijo, el archivo no debe poder cambiarla: así
+# el `.env` no puede redefinir nada ajeno al respaldo, PATH incluido.
+proyecto_de_prueba "SICOT_BACKUPS_A_CONSERVAR=1"
+ejecutar_el_del_proyecto
+if [[ -f "$TRABAJO/destino/sicot-20260101-020000.dump" ]]; then
+    ok "ignoró la variable ajena: la rotación siguió en su valor por omisión"
+else
+    falla "importó una variable que no es del respaldo y rotó el respaldo bueno"
 fi
 
 if [[ $fallos -gt 0 ]]; then
