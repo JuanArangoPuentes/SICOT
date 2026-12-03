@@ -43,8 +43,9 @@
 # Uso:
 #   ./scripts/respaldo-sicot.sh [directorio-destino]
 #
-# Programación diaria a las 2:00 (crontab -e):
-#   0 2 * * * /ruta/al/repo/scripts/respaldo-sicot.sh /var/backups/sicot >> /var/log/sicot-respaldo.log 2>&1
+# Programación diaria: la instala scripts/instalar-respaldo.sh como
+# sicot-respaldo.timer, con Persistent=true para que una cita perdida con el
+# equipo apagado corra al encender (cron la saltaba; ver INSTALACION.md, paso 4).
 #
 # La restauración sigue siendo deliberadamente manual: sobrescribe datos
 # oficiales y no debe poder ocurrir por accidente ni por un cron mal escrito.
@@ -67,57 +68,32 @@ DESTINO="${1:-./respaldos}"
 # detectar un problema que se descubre tarde sin que el disco crezca sin fin.
 CONSERVAR="${SICOT_BACKUPS_A_CONSERVAR:-14}"
 
-# ── Las SICOT_RESPALDO_* del `.env` del proyecto ───────────────────────────
+# ── De dónde salen el cifrado y la copia remota ────────────────────────────
+# La documentación dice que se configuran en el `.env` del servidor, y hasta el
+# 30-11-2026 nada las leía de ahí: este script solo miraba el entorno, la unidad
+# de systemd no se las pasaba y el auto-actualizador tampoco. Configurado tal
+# como dice el manual, el respaldo diario seguía saliendo en claro y en el mismo
+# disco, con un aviso en el log que nadie lee.
 #
-# EL FALLO QUE ARREGLA. docs/operacion/BACKUP_Y_RESTAURACION.md dice, para
-# activar el cifrado: «Y en el `.env` del servidor:
-# SICOT_RESPALDO_GPG_DESTINATARIO=…». No era verdad. La unidad que corre esto
-# —scripts/systemd/sicot-respaldo.service— pasa sus variables con líneas
-# `Environment=`, y NINGUNA unidad del proyecto usa `EnvironmentFile`, así que
-# esas líneas del `.env` no llegaban hasta aquí.
-#
-# O sea que quien siguiera la documentación importaba su clave pública, escribía
-# la variable, y se quedaba con los respaldos SIN CIFRAR creyendo que estaban
-# cifrados. El aviso de abajo lo decía, pero va al log del servicio, que nadie
-# lee a diario. Una medida de seguridad que parece encendida y está apagada es
-# peor que no tenerla: nadie vuelve a mirarla.
-#
-# POR QUÉ AQUÍ Y NO CON `EnvironmentFile=` EN LA UNIDAD. Por dos razones:
-#
-#   1. Así una corrida a mano y una del temporizador hacen lo MISMO. Con el
-#      arreglo en systemd, `./scripts/respaldo-sicot.sh` lanzado a mano habría
-#      seguido dejando un volcado en claro, que es justo lo que alguien hace
-#      para comprobar que el cifrado quedó bien.
-#   2. Así el resto de los secretos del `.env` —JWT_SECRET, DB_PASSWORD— NO
-#      entran en el entorno de la unidad, donde `systemctl show` los mostraría
-#      a quien pueda ejecutarlo.
-#
-# Se leen SOLO las variables que empiezan por `SICOT_RESPALDO_`: este archivo
-# no puede, por tanto, redefinir PATH ni nada ajeno al respaldo. Y no pisa lo
-# que ya venga del entorno, así que `Environment=` de la unidad y un
-# `VAR=x ./respaldo-sicot.sh` siguen mandando sobre el archivo.
-ENV_DEL_PROYECTO="$(cd "$(dirname "$0")/.." && pwd)/.env"
-if [[ -r "$ENV_DEL_PROYECTO" ]]; then
-    while IFS= read -r linea || [[ -n "$linea" ]]; do
-        # El `#` de una línea comentada no entra en el patrón, así que los
-        # ejemplos comentados del `.env` quedan fuera solos.
-        if [[ ! "$linea" =~ ^[[:space:]]*(SICOT_RESPALDO_[A-Z0-9_]+)=(.*)$ ]]; then
-            continue
-        fi
-        nombre="${BASH_REMATCH[1]}"
-        valor="${BASH_REMATCH[2]}"
-        if [[ -n "${!nombre:-}" ]]; then
-            continue
-        fi
-        # Comillas que envuelven el valor entero, si las lleva.
-        if [[ ${#valor} -ge 2 && ${valor:0:1} == '"' && ${valor: -1} == '"' ]]; then
-            valor="${valor:1:${#valor}-2}"
-        elif [[ ${#valor} -ge 2 && ${valor:0:1} == "'" && ${valor: -1} == "'" ]]; then
-            valor="${valor:1:${#valor}-2}"
-        fi
-        export "$nombre=$valor"
-    done < "$ENV_DEL_PROYECTO"
-fi
+# Ahora, si una variable no viene en el entorno, se busca en el `.env` del clon
+# (o en el archivo que diga SICOT_ENV_ARCHIVO). Se leen SOLO las tres variables
+# SICOT_RESPALDO_*, línea a línea y sin `source`: el `.env` lleva la contraseña
+# de la base y el secreto de las sesiones, y ejecutarlo como shell expandiría
+# lo que haya dentro. El entorno manda sobre el archivo.
+ENV_ARCHIVO="${SICOT_ENV_ARCHIVO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env}"
+
+leer_del_env() {
+    local linea valor
+    [ -r "$ENV_ARCHIVO" ] || return 0
+    linea="$(grep -E "^[[:space:]]*$1=" "$ENV_ARCHIVO" | tail -n 1)" || return 0
+    valor="${linea#*=}"
+    valor="${valor%$'\r'}"
+    valor="$(printf '%s' "$valor" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    if [[ "$valor" =~ ^\"(.*)\"$ || "$valor" =~ ^\'(.*)\'$ ]]; then
+        valor="${BASH_REMATCH[1]}"
+    fi
+    printf '%s' "$valor"
+}
 
 # ── Cifrado (opcional) ─────────────────────────────────────────────────────
 # Dos formas, y se prefiere la primera:
@@ -132,8 +108,8 @@ fi
 #       se quiere proteger y el servidor ya es de confianza.
 #
 # Sin ninguna de las dos no se cifra y se avisa.
-GPG_DESTINATARIO="${SICOT_RESPALDO_GPG_DESTINATARIO:-}"
-GPG_CLAVE_ARCHIVO="${SICOT_RESPALDO_GPG_CLAVE_ARCHIVO:-}"
+GPG_DESTINATARIO="${SICOT_RESPALDO_GPG_DESTINATARIO:-$(leer_del_env SICOT_RESPALDO_GPG_DESTINATARIO)}"
+GPG_CLAVE_ARCHIVO="${SICOT_RESPALDO_GPG_CLAVE_ARCHIVO:-$(leer_del_env SICOT_RESPALDO_GPG_CLAVE_ARCHIVO)}"
 
 # ── Copia fuera del servidor (opcional) ────────────────────────────────────
 # Destino de `rsync`: una ruta local en OTRO disco montado
@@ -141,7 +117,14 @@ GPG_CLAVE_ARCHIVO="${SICOT_RESPALDO_GPG_CLAVE_ARCHIVO:-}"
 # (respaldos@otro-equipo:/srv/sicot/). Con SSH hace falta una clave sin frase
 # de paso para el usuario que corre el cron; el procedimiento está en
 # docs/operacion/BACKUP_Y_RESTAURACION.md.
-DESTINO_REMOTO="${SICOT_RESPALDO_DESTINO_REMOTO:-}"
+DESTINO_REMOTO="${SICOT_RESPALDO_DESTINO_REMOTO:-$(leer_del_env SICOT_RESPALDO_DESTINO_REMOTO)}"
+# El respaldo previo a cada despliegue (auto-actualizar-sicot.sh, como root) se
+# queda en el servidor: sirve para volver atrás si la versión nueva no arranca,
+# y si dependiera de la red o de una clave SSH que root no tiene, un fallo de la
+# copia bloquearía todos los despliegues. La copia remota es del diario.
+if [[ "${SICOT_RESPALDO_SOLO_LOCAL:-0}" == 1 ]]; then
+    DESTINO_REMOTO=""
+fi
 
 marca() { date '+%Y-%m-%d %H:%M:%S'; }
 log()   { echo "[$(marca)] $*"; }
@@ -236,7 +219,15 @@ log "Verificando la integridad del volcado…"
 #
 # Sin pg_restore local se usa el contenedor, pero por ENTRADA ESTÁNDAR en vez de
 # por volumen — `-i` sin `-t`, que no traduce el binario.
-if command -v pg_restore >/dev/null 2>&1; then
+#
+# En modo docker se usa SIEMPRE el del contenedor, aunque haya uno local (desde
+# el 30-11-2026). El formato del volcado es el del pg_dump del contenedor
+# (PostgreSQL 18), y un pg_restore más viejo no lo lee: el postgresql-client de
+# Ubuntu 24.04 es el 16, y responde «unsupported version in file header». Bastaba
+# con instalar el cliente en el servidor para diagnosticar otra cosa y todos los
+# respaldos pasaban a descartarse como ilegibles, y con ellos la actualización
+# automática, que no despliega sin respaldo previo.
+if [[ "$MODO" == "nativo" ]] && command -v pg_restore >/dev/null 2>&1; then
     verificar() { pg_restore -f - "$PARCIAL"; }
 elif [[ "$MODO" == "docker" ]]; then
     # Con el pg_restore del MISMO contenedor de la base, no con una imagen
