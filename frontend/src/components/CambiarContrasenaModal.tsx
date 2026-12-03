@@ -50,7 +50,20 @@ function mensajeDelServidor(e: unknown): string {
   return e.detail?.fieldErrors?.contrasenaNueva ?? e.detail?.fieldErrors?.contrasenaActual ?? e.message
 }
 
-export function CambiarContrasenaModal({ correo, onClose }: { correo: string; onClose: () => void }) {
+export function CambiarContrasenaModal({
+  correo,
+  onClose,
+  obligatorio = false,
+}: {
+  correo: string
+  onClose: () => void
+  /**
+   * La contraseña es temporal y hay que cambiarla para entrar. No se puede
+   * cerrar sin querer (ni «×» ni Escape): la única otra salida es cerrar sesión,
+   * que es lo que hace entonces `onClose`.
+   */
+  obligatorio?: boolean
+}) {
   const [actual, setActual] = useState('')
   const [nueva, setNueva] = useState('')
   const [confirmacion, setConfirmacion] = useState('')
@@ -88,7 +101,8 @@ export function CambiarContrasenaModal({ correo, onClose }: { correo: string; on
     setError('')
   }
 
-  if (listo) {
+  // En el obligatorio, la sesión nueva ya abrió el panel: no hay nada que confirmar.
+  if (listo && !obligatorio) {
     return (
       <Modal title="Contraseña cambiada" onClose={onClose} width={420}>
         <div style={{ textAlign: 'center', padding: '6px 0 2px' }}>
@@ -113,7 +127,13 @@ export function CambiarContrasenaModal({ correo, onClose }: { correo: string; on
   }
 
   return (
-    <Modal title="Cambiar contraseña" onClose={onClose} width={420} cerrarAlTocarFuera={false}>
+    <Modal
+      title={obligatorio ? 'Elija su contraseña' : 'Cambiar contraseña'}
+      onClose={obligatorio ? () => {} : onClose}
+      hideClose={obligatorio}
+      width={420}
+      cerrarAlTocarFuera={false}
+    >
       {sinConexion ? (
         <>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, margin: '0 0 14px' }}>
@@ -132,7 +152,9 @@ export function CambiarContrasenaModal({ correo, onClose }: { correo: string; on
           }}
         >
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, margin: '0 0 14px' }}>
-            Al cambiarla se cierran las sesiones que tenga abiertas en otros equipos.
+            {obligatorio
+              ? 'La contraseña con la que entró es temporal. Elija una propia para seguir: solo usted debe conocerla.'
+              : 'Al cambiarla se cierran las sesiones que tenga abiertas en otros equipos.'}
           </p>
           {/* El correo, oculto, para que el gestor de contraseñas del navegador
               sepa de qué cuenta es la contraseña nueva. */}
@@ -189,7 +211,7 @@ export function CambiarContrasenaModal({ correo, onClose }: { correo: string; on
               style={{ flex: 1, padding: '10px 0', fontSize: 13 }}
               onClick={onClose}
             >
-              Cancelar
+              {obligatorio ? 'Cerrar sesión' : 'Cancelar'}
             </button>
             <button
               type="submit"

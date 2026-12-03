@@ -495,7 +495,10 @@ async function reenviar(): Promise<ResultadoDelReenvio> {
         resultado.detenido = 'sin-red'
         break
       }
-      if (e instanceof ApiError && e.esNoAutenticado) {
+      // Con la contraseña temporal sin cambiar el servidor no llegó a revisar el
+      // cambio: es trabajo hecho sin red que espera, no uno rechazado. Sale al
+      // cambiarla, que renueva la sesión.
+      if (e instanceof ApiError && (e.esNoAutenticado || e.detail?.codigo === 'CONTRASENA_TEMPORAL')) {
         resultado.detenido = 'sin-sesion'
         break
       }
