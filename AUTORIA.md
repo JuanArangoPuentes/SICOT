@@ -8,7 +8,7 @@ sistema:
 
 - el levantamiento del proceso real de supervisión de contratos del Centro y su
   traducción al procedimiento GCCON-P-010 en 6 etapas y 21 sub-pasos;
-- la arquitectura y las 20 decisiones registradas en
+- la arquitectura y las 21 decisiones registradas en
   [`docs/decisiones/`](./docs/decisiones);
 - el backend (Spring Boot, PostgreSQL), la aplicación web, la de escritorio y la
   de Android (React, Tauri), el Copiloto de IA local y el motor de

@@ -50,7 +50,8 @@ import java.util.stream.Collectors;
  *
  * <p>Lo que tiene respuesta fija no llega al modelo (ADR-006). El orden de
  * consulta es: {@link OrdenDelSupervisor} (las órdenes, que solo devuelven el
- * botón para abrir la pantalla), {@link FichaDeDocumentoFormal} (qué es cada
+ * botón para abrir la pantalla), {@link CargaEnSecop} (cómo se carga un
+ * documento en el SECOP II), {@link FichaDeDocumentoFormal} (qué es cada
  * documento), {@link GuiaDelPasoActual} (en qué paso va y qué le falta) y
  * {@link FichaDelContrato} (valor, fechas, días que quedan, atraso). Al modelo
  * le quedan las preguntas abiertas, y cada respuesta dice de dónde salió
@@ -124,9 +125,10 @@ public class CopilotoChatService {
 
             Cómo se registra el avance en SICOT:
             - Los cuatro documentos que firma el supervisor (3.4, 4.3, 5.3 y 6.3) los arma SICOT con los \
-            datos del contrato; él no los redacta ni los sube. En el sub-paso pulsa «Firmar documento»: SICOT \
-            %s Si el formato lleva observaciones, SICOT le pide sus notas y el Copiloto solo las pasa a \
-            redacción formal.
+            datos del contrato; él no los redacta ni los sube a SICOT. En el sub-paso pulsa «Firmar \
+            documento»: SICOT %s Si el formato lleva observaciones, SICOT le pide sus notas y el Copiloto \
+            solo las pasa a redacción formal. Firmado, lo descarga en Documentos y lo carga él en el SECOP II: \
+            %s.
             - En el 2.1 se cargan el acta firmada y la evidencia del envío, cada una con su botón «Cargar». \
             En 3.1 y 3.2 se cargan fotos de la entrega («Tomar foto de la entrega» o «Elegir una foto», y \
             luego «Cargar evidencia»).
@@ -135,7 +137,7 @@ public class CopilotoChatService {
             Dónde se consiguen los insumos: RUT y cámara de comercio, del contratista o en SECOP II; planilla \
             PILA, del contratista o en el operador de seguridad social; factura electrónica, en el portal de \
             la DIAN; pólizas, con la aseguradora o en SECOP II.\
-            """.formatted(FlujoDeFirma.CORTO);
+            """.formatted(FlujoDeFirma.CORTO, CargaEnSecop.EN_UNA_LINEA);
 
     /**
      * Se añade a toda revisión del paso, fuera del modelo: que la respuesta
@@ -622,13 +624,21 @@ public class CopilotoChatService {
     }
 
     /** Qué atajo contestó, para saber qué más cubre su respuesta. */
-    private enum Ruta { FICHA_DEL_DOCUMENTO, GUIA_DEL_PASO, FICHA_DEL_INSUMO, FICHA_DEL_CONTRATO }
+    private enum Ruta { CARGA_EN_SECOP, FICHA_DEL_DOCUMENTO, GUIA_DEL_PASO, FICHA_DEL_INSUMO, FICHA_DEL_CONTRATO }
 
     private record Atajo(Ruta ruta, ChatResponse respuesta) {
     }
 
     private Optional<Atajo> atajo(String pregunta, Contrato contrato, List<EtapaResponse> etapas,
                                   Supplier<Optional<String>> cronograma) {
+        // Cargar algo en el SECOP II va primero: «¿cómo subo el Informe de
+        // Supervisión al SECOP?» nombra un documento y el SECOP, pero no
+        // pregunta qué es el informe ni qué se verifica en el SECOP (ver
+        // CargaEnSecop, con lo que contestaba cada atajo hasta el 02-12-2026).
+        Optional<ChatResponse> secop = CargaEnSecop.responder(pregunta, contrato);
+        if (secop.isPresent()) {
+            return Optional.of(new Atajo(Ruta.CARGA_EN_SECOP, secop.get()));
+        }
         List<FichaDeDocumentoFormal.Documento> documentos = fichaDeDocumentoFormal.reconocer(pregunta);
         if (!documentos.isEmpty()) {
             ChatResponse.Accion accion = documentos.size() == 1 ? abrirElDocumento(documentos.get(0), etapas) : null;
@@ -692,6 +702,7 @@ public class CopilotoChatService {
 
     private boolean cubre(Ruta ruta, String trozo) {
         return switch (ruta) {
+            case CARGA_EN_SECOP -> CargaEnSecop.reconoce(trozo);
             case FICHA_DEL_DOCUMENTO -> fichaDeDocumentoFormal.cubre(trozo);
             case GUIA_DEL_PASO -> guiaDelPasoActual.cubre(trozo);
             case FICHA_DEL_INSUMO -> FichaDelInsumo.cubre(trozo);

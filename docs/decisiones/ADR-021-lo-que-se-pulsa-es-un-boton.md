@@ -1,8 +1,8 @@
-# ADR-020 — Lo que se pulsa es un `<button>`
+# ADR-021 — Lo que se pulsa es un `<button>`
 
-> Se escribió como ADR-018 el 26-11-2026 en una rama que se integró el
-> 01-12-2026; para entonces `develop` ya tenía otra ADR-018 (la imagen del
-> frontend) y una 019, así que esta pasó a ser la 020. La decisión no cambió.
+> Se escribió como ADR-018 el 26-11-2026, en una rama que tardó en integrarse.
+> Mientras esperaba, `develop` usó los números 018, 019 y 020 para otras
+> decisiones, así que esta es la 021. La decisión no cambió.
 
 **Estado:** Aceptada, ejecutada el 26 de noviembre de 2026 · **Fecha:** 26 de noviembre de 2026
 

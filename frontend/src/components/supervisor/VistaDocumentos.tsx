@@ -13,6 +13,7 @@
 import { useEffect, useState } from 'react'
 import { Chip, SectionHeader } from '@/components/ui'
 import { FORMAL_DOCS } from '@/data/contractFlow'
+import CargaEnSecop from './CargaEnSecop'
 import { descargarDocumento, verificarIntegridad } from '@/services/documentoService'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
 import { describirCaptura, fechaDelCentro } from '@/services/format'
@@ -438,6 +439,11 @@ export default function VistaDocumentos({
           })}
         </div>
       )}
+
+      {/* Lo que sigue a la firma: el documento se descarga aquí y se carga en
+          el SECOP II. Va fuera de la tabla y de sus estados de carga, porque
+          los pasos no dependen de que la lista haya llegado. */}
+      <CargaEnSecop numeroContrato={contrato.numeroContrato} />
 
       {/* Documentos reales del contrato (backend) */}
       {docsContrato.length > 0 && (

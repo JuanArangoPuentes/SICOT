@@ -372,7 +372,7 @@ seguir sin red dentro de los límites de ADR-015, y el respaldo diario es lo que
 acota lo que se puede perder (ADR-002).
 
 **Un solo constructor.** El proyecto lo lleva una persona. Las decisiones están
-escritas junto al código —20 ADR— precisamente para que eso no se vuelva un
+escritas junto al código —21 ADR— precisamente para que eso no se vuelva un
 problema.
 
 ---
@@ -444,7 +444,7 @@ la sección 9.
 | Qué busca | Dónde |
 |---|---|
 | Cómo se usa, pantalla por pantalla | [`docs/producto/MANUAL_DE_USUARIO.md`](./MANUAL_DE_USUARIO.md) |
-| Por qué se decidió algo | `docs/decisiones/` — 20 ADR |
+| Por qué se decidió algo | `docs/decisiones/` — 21 ADR |
 | El proceso real, con los formatos | `docs/producto/PROCESO_REAL_EN_SICOT.md` |
 | Instalar en el Centro | `INSTALACION.md` |
 | Probar en otro equipo o teléfono | `docs/operacion/PROBAR_EN_OTRO_DISPOSITIVO.md` |

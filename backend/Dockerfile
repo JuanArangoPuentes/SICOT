@@ -16,58 +16,34 @@ RUN mvn -B clean package -DskipTests
 FROM eclipse-temurin:25.0.5_8-jre-alpine
 WORKDIR /app
 
+# `apk upgrade` antes de todo, por la ADR-020.
+#
+# Aquí había una lista de NUEVE paquetes anclados a mano con `>=`, que creció
+# cinco veces en seis semanas —libexpat (18-10), brotli-libs (23-10), libfontenc
+# (20-11), openssl (01-12), busybox (02-12), más un ascenso de libexpat el
+# 05-11— y cuya última entrada llegó un día después de la anterior. Esa lista YA
+# era un `apk upgrade`: los nueve paquetes flotaban. Solo que elegidos a mano,
+# reactivamente y tarde, porque cada vez lo descubría el escaneo del CI al
+# ponerse rojo y alguien tenía que mirar. La ADR-020 explica qué se gana, qué se
+# pierde y qué queda prohibido.
+#
+# Esto NO puede tocar la JRE. Temurin no la instala como paquete `apk`: la baja
+# como tarball de adoptium/temurin25-binaries y la extrae en /opt/java/openjdk.
+# Comprobado el 02-12-2026 en la historia de construcción de la propia imagen,
+# no de memoria. Lo que `apk upgrade` sí mueve son los 48 paquetes de Alpine de
+# la base —entre ellos `fontconfig` y `ttf-dejavu`, que SICOT usa de verdad: la
+# JRE mide y dibuja texto cuando PDFBox arma los documentos formales y cuando
+# POI genera el XLSX de la solicitud de pedido.
+#
+# Por eso el CI ahora abre esta imagen y mira la JVM, las fuentes y los dos
+# binarios de los que dependen el ENTRYPOINT y el HEALTHCHECK. El frontend tenía
+# su `nginx -t` desde la ADR-018; el backend no tenía NINGUNA comprobación de su
+# imagen, y ese hueco es lo que hacía arriesgado este cambio.
+#
 # wget se usa en el HEALTHCHECK de abajo; en la imagen alpine viene por
 # BusyBox, pero se declara explícito para que un cambio de imagen base no
 # rompa la comprobación en silencio.
-#
-# La base trae libexpat 2.8.5-r0, con CVE-2026-77214 (HIGH): lectura fuera del
-# búfer al parsear XML. Alpine ya publicó 2.9.0-r0, así que el arreglo es
-# gratis, y esperar a que Temurin reconstruya su imagen dejaba cerrado el
-# escaneo de imágenes, que es un chequeo obligatorio (CI del 18-10-2026). Se
-# sube SOLO ese paquete, por lo mismo que el libtiff del frontend: el resto de
-# la imagen sigue siendo la que fija la etiqueta. Cuando la imagen de Temurin
-# traiga 2.9.0-r0 o posterior, la primera línea sobra y se quita.
-#
-# brotli-libs, por lo mismo (CI del 23-10-2026): la base trae 1.2.0-r1, con
-# CVE-2026-111497 (HIGH, escritura fuera de límites en el decodificador), y
-# Alpine ya publicó 1.2.1-r0.
-#
-# libexpat otra vez (CI del 05-11-2026): 2.9.0-r0 trae tres HIGH de denegación
-# de servicio (CVE-2026-113351, -117610 y -118370) y Alpine publicó 2.10.0-r0.
-# Hay que subir el mínimo y no basta con volver a construir: `apk add` con una
-# condición que lo instalado ya cumple no actualiza nada.
-#
-# libfontenc (CI del 20-11-2026): la base trae 1.1.9-r0, con CVE-2026-109908
-# (HIGH, fallo de validación al parsear un archivo de fuentes), y Alpine
-# publicó 1.1.10-r0 en la rama v3.24. Viene con la pila de fuentes de la JRE,
-# que SICOT usa de verdad: PDFBox mide y dibuja texto al armar los documentos
-# formales y POI al generar el XLSX de la solicitud de pedido, así que no es un
-# paquete que se pueda quitar en vez de parchear.
-#
-# openssl (CI del 01-12-2026): la base trae libcrypto3, libssl3 y openssl en
-# 3.5.9-r0, con CVE-2026-124709 (HIGH, denegación de servicio por fuga de
-# memoria al manejar streams QUIC), y Alpine publicó 3.5.9-r2. Se anclan los
-# TRES porque los tres están instalados y los tres salen del mismo paquete
-# fuente: libcrypto3 y libssl3 son los que enlaza la JRE —y con ellos el TLS
-# del backend hacia el servidor de correo y hacia Ollama—, y `openssl`, la
-# herramienta de línea de órdenes, que SICOT no usa dentro del contenedor (los
-# `openssl rand` de la documentación los ejecuta el técnico en el anfitrión, y
-# el respaldo cifra con gpg) pero que viene instalada en la base y Trivy la
-# reporta igual.
-#
-# SICOT no habla QUIC por ninguna parte, así que el alcance real es nulo; se
-# sube igual porque el arreglo ya está publicado y la compuerta de imágenes no
-# distingue, que es precisamente lo que la hace útil.
-#
-# NOTA, y es el cuarto anclaje de esta imagen en seis semanas: la ADR-018 quitó
-# este impuesto del frontend armando esa imagen sobre Alpine con `apk upgrade`.
-# Aquí NO se ha hecho lo mismo a propósito: esta base la publica Temurin con su
-# JRE dentro, no la armamos nosotros, así que divergir de ella tiene un coste
-# que allí no existía. Si los anclajes siguen llegando cada pocas semanas, la
-# conversación que toca es si el backend merece el mismo tratamiento — con su
-# propio ADR, no de refilón en una línea de `apk`.
-RUN apk add --no-cache "libexpat>=2.10.0-r0" "brotli-libs>=1.2.1-r0" "libfontenc>=1.1.10-r0" \
-    "libcrypto3>=3.5.9-r2" "libssl3>=3.5.9-r2" "openssl>=3.5.9-r2" \
+RUN apk upgrade --no-cache \
     && apk add --no-cache wget \
     && addgroup -S sicot && adduser -S sicot -G sicot
 
@@ -109,19 +85,29 @@ EXPOSE 8080
 # UseContainerSupport está activo por defecto desde hace varias versiones; se
 # escribe igual porque es la premisa de la que depende MaxRAMPercentage.
 #
-# stdout.encoding / stderr.encoding — sin esto los logs PIERDEN LOS ACENTOS.
+# stdout.encoding / stderr.encoding — para que los logs NO PIERDAN LOS ACENTOS.
 # Desde el JDK 19 esas dos propiedades se derivan de la codificación nativa, y
-# en Alpine, que no trae locales, `LANG` viene vacío: la JVM resuelve
-# `native.encoding = ANSI_X3.4-1968` (ASCII) y cada tilde y cada eñe sale como
-# «?». Se ve en la salida de la propia suite:
+# cuando `LANG` viene vacío la JVM resuelve `native.encoding = ANSI_X3.4-1968`
+# (ASCII): cada tilde y cada eñe sale como «?». El síntoma se vio de verdad:
 #     Extracci?n de 'acta.pdf' completada
 #     El modelo no respondi? para 'notificacion.pdf'
-# Todos los mensajes de SICOT están en español y están escritos uno por uno
-# para que el técnico del Centro entienda qué pasó sin leer el código; servirlos
-# mutilados tira a la basura justo ese trabajo. No se arregla con `ENV LANG`:
-# musl ignora los locales que no tiene instalados, así que se fija la propiedad
-# de la JVM, que es la que de verdad decide. `file.encoding` ya es UTF-8 por
-# defecto desde el JDK 18 (JEP 400) y no hace falta tocarlo.
+# Todos los mensajes de SICOT están en español y escritos uno por uno para que
+# el técnico del Centro entienda qué pasó sin leer el código; servirlos
+# mutilados tira a la basura justo ese trabajo.
+#
+# RECTIFICACIÓN (02-12-2026), porque aquí decía algo falso: afirmaba que «en
+# Alpine, que no trae locales, `LANG` viene vacío». En ESTA base no es así. La
+# historia de construcción de `eclipse-temurin:*-jre-alpine`, leída del
+# registro, instala `musl-locales` y `musl-locales-lang` y declara
+# `LANG=en_US.UTF-8`, `LANGUAGE=en_US:en` y `LC_ALL=en_US.UTF-8`. Esas dos
+# líneas de salida mutilada salieron de la suite, que corre FUERA de esta
+# imagen, no del contenedor.
+#
+# Las propiedades se quedan igual, y a propósito: fijan el resultado sin
+# depender de qué locales traiga la base ni de si una etiqueta futura los
+# quita. Lo que cambia es el motivo escrito, que es lo que alguien leerá dentro
+# de un año. `file.encoding` ya es UTF-8 por defecto desde el JDK 18 (JEP 400) y
+# no hace falta tocarlo.
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"
 
 # El healthcheck vive también aquí, no solo en docker-compose.yml: así la

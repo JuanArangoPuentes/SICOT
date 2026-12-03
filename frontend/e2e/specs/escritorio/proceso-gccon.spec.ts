@@ -76,7 +76,7 @@ test.describe('el supervisor recorre el proceso GCCON-P-010', () => {
 
     // ── 1. El expediente es el de la plantilla GCCON-P-010, no una maqueta ──
     await page.locator('[data-tour="nav-contrato"]').click()
-    // Por la etiqueta: la fila ES un <button> (ADR-020). Buscarla así es lo
+    // Por la etiqueta: la fila ES un <button> (ADR-021). Buscarla así es lo
     // que impide que vuelva a ser un div, que es el defecto que esta prueba
     // existe para que no vuelva.
     const pasos = page.locator('button.step-row')

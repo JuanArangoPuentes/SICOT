@@ -52,7 +52,11 @@ export function guiaDelSubPaso(step: Step, sub: SubStep): string {
               'Antes le pediré que me cuente qué hizo en el paso, para revisarlo con usted. '
           : 'Se genera y se firma en el momento, sin observaciones: revise antes que todo lo del paso esté hecho. ') +
         'Justo antes de generarlo le pediré los datos que el formato necesita y el contrato no tiene (facturas, ' +
-        'pólizas, cédulas…); lo que deje vacío queda marcado como «dato pendiente».',
+        'pólizas, cédulas…); lo que deje vacío queda marcado como «dato pendiente». ' +
+        // La misma frase que CargaEnSecop.DESPUES_DE_FIRMAR en el backend,
+        // que es la que da el Copiloto para este sub-paso.
+        'Ya firmado, descárguelo en Documentos y cárguelo en el SECOP II, en «Ejecución del contrato»: los pasos ' +
+        'están en Documentos.',
     )
   } else if (sub.documentosRequeridos === ACTA_FIRMADA_Y_ENVIO) {
     // El proceso real: el acta la elabora Contratación y llega por correo; el

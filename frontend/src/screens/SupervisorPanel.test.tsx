@@ -696,6 +696,9 @@ describe('SupervisorPanel', () => {
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
     expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'huella-del-borrador')
-    expect(screen.getByText(/firmé «Certificación de cumplimiento» tal como lo revisó/i)).toBeInTheDocument()
+    // Y le dice lo que sigue: cargarlo en el SECOP II, con los pasos en Documentos.
+    expect(screen.getByText(/firmé «Certificación de cumplimiento» tal como lo revisó/i)).toHaveTextContent(
+      'cárguelo en el SECOP II, en «Ejecución del contrato»',
+    )
   })
 })
