@@ -33,6 +33,8 @@ export interface AuthResponse {
   nombre: string
   email: string
   rol: Rol
+  /** La contraseña la puso otra persona: el servidor no responde nada más hasta que se cambie. */
+  contrasenaTemporal?: boolean
 }
 
 // ─── Usuarios ────────────────────────────────────────────────────────────────
@@ -611,6 +613,8 @@ export interface ErrorResponse {
   message: string
   path: string
   fieldErrors: Record<string, string> | null
+  /** Motivo que el cliente necesita distinguir de otros con el mismo estado. */
+  codigo?: string
 }
 
 // ─── Seguimiento de supervisores (Administrador) ─────────────────────────────

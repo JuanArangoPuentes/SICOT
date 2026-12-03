@@ -38,6 +38,9 @@ npm install
 npm run build
 ```
 
+Si la cuenta la acaba de crear el Administrador, su contraseña es temporal y el servidor responde 403 a
+todo hasta que se cambie: entre una vez a SICOT con ella, elija una propia y póngala en `SICOT_PASSWORD`.
+
 ## Probarlo manualmente
 
 ```bash

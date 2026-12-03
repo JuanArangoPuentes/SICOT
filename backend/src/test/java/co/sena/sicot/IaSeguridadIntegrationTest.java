@@ -460,6 +460,7 @@ class IaSeguridadIntegrationTest extends PruebaDeIntegracion {
                         {"nombre":"Supervisor Ajeno","email":"supervisor.ajeno@soy.sena.edu.co",
                          "password":"AjenoDelLote4*","telefono":"3000000000","rol":"SUPERVISOR"}
                         """));
+        darPorPropiasLasContrasenasAsignadas();
     }
 
     private long usuarioId(String email, String password) throws Exception {

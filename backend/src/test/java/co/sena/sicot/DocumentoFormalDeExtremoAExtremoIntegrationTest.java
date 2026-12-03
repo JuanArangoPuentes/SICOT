@@ -395,6 +395,7 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
                                  "telefono":"3000000000","rol":"SUPERVISOR"}""".formatted(EMAIL_SUPERVISOR_NUEVO)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+        darPorPropiasLasContrasenasAsignadas();
         mockMvc.perform(post("/api/firmas")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
