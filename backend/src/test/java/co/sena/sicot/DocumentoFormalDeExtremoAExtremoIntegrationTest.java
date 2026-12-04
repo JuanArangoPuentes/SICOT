@@ -355,6 +355,36 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         return etapas.get(2).get("subEtapas").get(3).get("id").asLong();
     }
 
+    /**
+     * Sin sub-paso no hay borrador que reutilizar, así que sin reconocer el
+     * reintento quedarían dos documentos en el expediente.
+     */
+    @Test
+    void repetirLaMismaSolicitudDevuelveElMismoDocumento() throws Exception {
+        long primero = generarConSolicitud("0f1e-2d3c");
+        long repetido = generarConSolicitud("0f1e-2d3c");
+        long otro = generarConSolicitud("9a8b-7c6d");
+
+        assertThat(repetido).isEqualTo(primero);
+        assertThat(otro).isNotEqualTo(primero);
+
+        mockMvc.perform(post("/api/contratos/{c}/documentos/generar", contratoId)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"CERTIFICACION_CUMPLIMIENTO\",\"idSolicitud\":\"../../x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.idSolicitud").exists());
+    }
+
+    private long generarConSolicitud(String idSolicitud) throws Exception {
+        return objectMapper.readTree(mockMvc.perform(post("/api/contratos/{c}/documentos/generar", contratoId)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"CERTIFICACION_CUMPLIMIENTO\",\"idSolicitud\":\"" + idSolicitud + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+    }
+
     private long generarInforme(long subetapa) throws Exception {
         return generarInformeConHuella(subetapa).get("id").asLong();
     }

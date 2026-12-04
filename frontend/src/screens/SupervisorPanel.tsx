@@ -595,17 +595,37 @@ export default function SupervisorPanel({
                 text:
                   `Estoy armando «${doc.name}» y redactando sus observaciones: puede tardar varios minutos. ` +
                   'Mantenga SICOT abierto y en pantalla mientras tanto; en el teléfono, si cambia de aplicación, ' +
-                  'se corta la conexión. No se firmará nada sin que usted revise el borrador.',
+                  'recojo el borrador cuando vuelva. No se firmará nada sin que usted lo revise.',
               })
             }
-            const generado = await generarDocumento(contrato.id, {
-              tipo: doc.tipo,
-              subetapaId: sub?.apiId ?? null,
-              notas: notas ?? null,
-              datos: datos?.campos ?? {},
-              tablas: datos?.tablas ?? {},
-              redactarConIa: opciones?.redactarConIa ?? true,
-            })
+            // Creado fuera de la petición para que el reintento lleve el mismo:
+            // así el servidor entrega el borrador que ya hizo, o el que sigue
+            // haciendo, en vez de redactarlo otra vez.
+            const idSolicitud = idDeSolicitud()
+            const generado = await repetirSiSeCorta(
+              () =>
+                generarDocumento(contrato.id, {
+                  tipo: doc.tipo,
+                  subetapaId: sub?.apiId ?? null,
+                  notas: notas ?? null,
+                  datos: datos?.campos ?? {},
+                  tablas: datos?.tablas ?? {},
+                  redactarConIa: opciones?.redactarConIa ?? true,
+                  idSolicitud,
+                }),
+              {
+                alCortarsePorSegundoPlano: () =>
+                  agregarAlChat({
+                    role: 'ai',
+                    text: `Se cortó la conexión porque SICOT pasó a segundo plano. Recojo ahora el borrador de «${doc.name}», que el servidor siguió armando; mantenga SICOT en pantalla hasta que aparezca.`,
+                  }),
+                alCortarseLaConexion: () =>
+                  agregarAlChat({
+                    role: 'ai',
+                    text: `Se cortó la conexión con el servidor mientras armaba «${doc.name}». Lo recojo en cuanto vuelva a responder.`,
+                  }),
+              },
+            )
             // Nada se firma sin que el supervisor vea el borrador: queda sin
             // firmar y se le muestra, con sus observaciones si las lleva. Antes
             // solo se detenía cuando el Copiloto había redactado; en los demás
@@ -653,10 +673,10 @@ export default function SupervisorPanel({
         } catch (e) {
           setProcesandoFirma(null)
           if (revision) setRevisionPaso(revision)
-          // Aquí NO se reintenta, a diferencia del chat del copiloto: si la
-          // conexión se cortó, el servidor puede haber hecho su parte igualmente
-          // —así pasó al medirlo—. Lo honesto es decir qué se estaba haciendo y
-          // qué comprobar. Hasta el 02-10-2026 todo fallo sin respuesta del
+          // La firma NO se reintenta, a diferencia de la generación (que ya se
+          // repitió arriba antes de llegar aquí): si la conexión se cortó, el
+          // servidor puede haberla registrado igualmente. Lo honesto es decir
+          // qué se estaba haciendo y qué comprobar. Hasta el 02-10-2026 todo fallo sin respuesta del
           // servidor se atribuía al «Copiloto IA», también al firmar un
           // borrador ya revisado, donde el Copiloto no interviene.
           const motivo = e instanceof ApiError ? campoQueFalla(e) : null
