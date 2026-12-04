@@ -5,7 +5,7 @@ import co.sena.sicot.dto.documento.DocumentoResponse;
 import co.sena.sicot.dto.documento.VerificacionIntegridadResponse;
 import co.sena.sicot.dto.ia.GenerarDocumentoRequest;
 import co.sena.sicot.entity.Documento;
-import co.sena.sicot.ia.GeneracionDocumentoService;
+import co.sena.sicot.ia.GeneracionRepetible;
 import co.sena.sicot.service.ArchivoValidator;
 import co.sena.sicot.service.DocumentoService;
 import co.sena.sicot.service.LimitadorDeArchivos;
@@ -44,7 +44,7 @@ public class DocumentoController {
     static final String CABECERA_INTEGRIDAD = "X-SICOT-Integridad";
 
     private final DocumentoService documentoService;
-    private final GeneracionDocumentoService generacionDocumentoService;
+    private final GeneracionRepetible generacionRepetible;
 
     /**
      * Acota cuántos archivos se mueven a la vez. Va en el controlador y no en
@@ -55,10 +55,10 @@ public class DocumentoController {
     private final LimitadorDeArchivos limitadorDeArchivos;
 
     public DocumentoController(DocumentoService documentoService,
-                               GeneracionDocumentoService generacionDocumentoService,
+                               GeneracionRepetible generacionRepetible,
                                LimitadorDeArchivos limitadorDeArchivos) {
         this.documentoService = documentoService;
-        this.generacionDocumentoService = generacionDocumentoService;
+        this.generacionRepetible = generacionRepetible;
         this.limitadorDeArchivos = limitadorDeArchivos;
     }
 
@@ -215,7 +215,9 @@ public class DocumentoController {
             description = "Crea el documento en estado PENDIENTE — el supervisor lo revisa y firma después con "
                     + "POST /{id}/firmar. Si las observaciones las redactó el Copiloto "
                     + "(observacionesRedactadasConIa), el cliente debe mostrarlas antes de firmar y firmar con "
-                    + "?huellaRevisada=<huellaDelBorrador>. Con redactarConIa=false van las notas tal cual.")
+                    + "?huellaRevisada=<huellaDelBorrador>. Con redactarConIa=false van las notas tal cual. "
+                    + "Con idSolicitud, repetir la misma solicitud tras un corte recoge el borrador del primer "
+                    + "intento en vez de redactarlo otra vez.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Documento generado, con cómo quedaron sus observaciones",
                     content = @Content(schema = @Schema(
@@ -247,8 +249,7 @@ public class DocumentoController {
             throw new BusinessException("SICOT ya no arma el Acta de Inicio: la elabora la Unidad de Contratación. "
                     + "Cárguela firmada, con la evidencia de su envío, en el sub-paso del acta (paso 2).");
         }
-        return ResponseEntity.ok(generacionDocumentoService.generar(contratoId, request.subetapaId(), request.tipo(),
-                request.notas(), request.datos(), request.tablas(), !Boolean.FALSE.equals(request.redactarConIa())));
+        return ResponseEntity.ok(generacionRepetible.generar(contratoId, request));
     }
 
     @Operation(summary = "Firmar un documento con la firma electrónica de la cuenta actual",
