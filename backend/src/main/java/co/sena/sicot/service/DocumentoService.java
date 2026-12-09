@@ -168,10 +168,29 @@ public class DocumentoService {
     }
 
     @Transactional(readOnly = true)
-    public Documento buscarConContenido(Long id) {
+    public Documento buscarConContenido(Long contratoId, Long id) {
+        Documento documento = delContrato(contratoId, id);
+        SecurityUtils.verificarAccesoAlContrato(documento.getContrato());
+        return documento;
+    }
+
+    /**
+     * El documento {@code id}, siempre que sea del contrato de la URL.
+     *
+     * <p>Hasta la salida a producción (01-12-2026) las rutas
+     * {@code /api/contratos/{contratoId}/documentos/{id}/…} no miraban el
+     * {@code contratoId}: con el id de un documento de otro contrato (al que
+     * sí se tuviera acceso) respondían igual, y la ruta decía una cosa y la
+     * respuesta otra. Un documento de otro contrato es, para esta ruta, uno
+     * que no existe: 404 con el mismo mensaje, que no confirma que exista en
+     * otra parte.
+     */
+    private Documento delContrato(Long contratoId, Long id) {
         Documento documento = documentoRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("Documento", id));
-        SecurityUtils.verificarAccesoAlContrato(documento.getContrato());
+        if (documento.getContrato() == null || !documento.getContrato().getId().equals(contratoId)) {
+            throw ResourceNotFoundException.of("Documento", id);
+        }
         return documento;
     }
 
@@ -192,9 +211,8 @@ public class DocumentoService {
      *                       documento cargado puede ser {@code null}.
      */
     @Transactional
-    public DocumentoResponse firmar(Long id, String huellaRevisada) {
-        Documento documento = documentoRepository.findById(id)
-                .orElseThrow(() -> ResourceNotFoundException.of("Documento", id));
+    public DocumentoResponse firmar(Long contratoId, Long id, String huellaRevisada) {
+        Documento documento = delContrato(contratoId, id);
         SecurityUtils.verificarAccesoAlContrato(documento.getContrato());
         if (documento.getFirmaId() != null) {
             throw new BusinessException("Este documento ya fue firmado.");
@@ -325,8 +343,8 @@ public class DocumentoService {
      * este método sí escribe y {@link #estadoDeIntegridad} no.
      */
     @Transactional
-    public VerificacionIntegridadResponse verificarIntegridad(Long id) {
-        Documento documento = buscarConContenido(id);
+    public VerificacionIntegridadResponse verificarIntegridad(Long contratoId, Long id) {
+        Documento documento = buscarConContenido(contratoId, id);
         String firmadoPor = documento.getFirmadoPor() != null ? documento.getFirmadoPor().getNombre() : null;
         VerificacionIntegridadResponse.Estado estado = estadoDeIntegridad(documento);
 

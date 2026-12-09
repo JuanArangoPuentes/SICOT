@@ -166,15 +166,13 @@ export function CambiarContrasenaModal({
               style={{ width: '100%', padding: '9px 10px' }}
               value={actual}
               onChange={alEscribir(setActual)}
-              /* La regla desaconseja `autoFocus` y tiene razón EN UNA PÁGINA: mover el
-                 foco sin que nadie lo pida desorienta a quien usa lector de pantalla.
-                 En un DIÁLOGO que la persona acaba de abrir a propósito es lo
-                 contrario: el foco tiene que entrar en el diálogo, o quien navega con
-                 teclado se queda detrás de él (y Modal ya lo lleva al contenedor por
-                 programa, con `dialogoRef`). Llevarlo directamente al primer campo
-                 ahorra un tabulador y no sorprende a nadie. Se deja la excepción
-                 marcada en vez de apagar la regla: en la siguiente pantalla que la
-                 use, la regla volverá a preguntar. */
+              // El aviso de no usar autoFocus es para una página, donde roba el
+              // foco sin que nadie lo haya pedido. Aquí es lo contrario: el
+              // diálogo lo abre el sistema para obligar al cambio de
+              // contraseña, no hay nada más que hacer en pantalla, y las
+              // prácticas de diálogo del W3C piden justamente llevar el foco
+              // al primer campo. Sin esto, quien usa lector de pantalla tiene
+              // que ir a buscarlo.
               // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
             />

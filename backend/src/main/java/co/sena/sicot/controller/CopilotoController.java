@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.io.IOException;
+
 @RestController
 @RequestMapping("/api/contratos/{contratoId}/copiloto")
 @Tag(name = "Copiloto IA", description = "Chat conversacional real (Ollama) anclado a los datos reales del contrato")
@@ -105,9 +107,9 @@ public class CopilotoController {
     })
     @PostMapping(value = "/chat/en-vivo", produces = "application/x-ndjson")
     @PreAuthorize("hasAnyRole('SUPERVISOR', 'ADMINISTRADOR')")
-    public ResponseEntity<StreamingResponseBody> chatEnVivo(@PathVariable Long contratoId,
-                                                            @Valid @RequestBody ChatRequest request,
-                                                            HttpServletResponse respuestaHttp) {
+    public StreamingResponseBody chatEnVivo(@PathVariable Long contratoId,
+                                            @Valid @RequestBody ChatRequest request,
+                                            HttpServletResponse respuestaHttp) throws IOException {
         copilotoChatService.exigirAcceso(contratoId);
         // La respuesta se escribe en otro hilo, que no hereda la sesión de esta
         // petición: sin ella, ContratoService.buscar no sabría quién pregunta.
@@ -122,7 +124,28 @@ public class CopilotoController {
         // 57 s). Es el mismo flujo de debajo, con las cabeceras ya escritas.
         // No se activa la bandera global porque devolvería el vaciado a todas
         // las respuestas JSON, que es justo lo que Spring quitó a propósito.
-        StreamingResponseBody cuerpo = salida -> {
+        //
+        // Las cabeceras se escriben y la respuesta se compromete AQUÍ, en el hilo
+        // de la petición, antes de pasarle el cuerpo al otro hilo. Si no, los
+        // dos hilos tocan a la vez la lista de cabeceras de Tomcat, que no está
+        // hecha para eso: al volver por los filtros, este hilo escribe las de
+        // seguridad (HeaderWriterFilter de Spring Security las pone al final si
+        // la respuesta no salió aún), y el otro, con su primer flush(), ya está
+        // armando la respuesta con esa misma lista. Cuando coinciden, la lista
+        // queda con huecos, Tomcat cae en un NullPointerException y cierra la
+        // conexión sin mandar ni la línea de estado: el cliente ve «header
+        // parser received no bytes» y el supervisor, un error sin causa. Pasó
+        // en el CI el 27-11-2026 (CopilotoEnVivoPorLaRedIntegrationTest).
+        // Comprometiéndola aquí, Spring Security escribe sus cabeceras en este
+        // mismo flushBuffer() y el otro hilo ya no encuentra nada por escribir.
+        respuestaHttp.setStatus(HttpServletResponse.SC_OK);
+        respuestaHttp.setContentType(RespuestaEnVivoDelCopiloto.NDJSON.toString());
+        // Que ningún proxy la guarde ni la comprima: las dos cosas retienen los
+        // trozos hasta el final.
+        respuestaHttp.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-transform");
+        respuestaHttp.setHeader("X-Accel-Buffering", "no");
+        respuestaHttp.flushBuffer();
+        return salida -> {
             RespuestaEnVivoDelCopiloto respuesta =
                     new RespuestaEnVivoDelCopiloto(respuestaHttp.getOutputStream(), objectMapper);
             SecurityContextHolder.setContext(contexto);
@@ -132,13 +155,6 @@ public class CopilotoController {
                 SecurityContextHolder.clearContext();
             }
         };
-        return ResponseEntity.ok()
-                .contentType(RespuestaEnVivoDelCopiloto.NDJSON)
-                // Que ningún proxy la guarde ni la comprima: las dos cosas
-                // retienen los trozos hasta el final.
-                .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-transform")
-                .header("X-Accel-Buffering", "no")
-                .body(cuerpo);
     }
 
     @Operation(summary = "Precalentar el contexto de este contrato en el modelo",

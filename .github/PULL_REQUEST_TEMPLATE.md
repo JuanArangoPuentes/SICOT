@@ -20,7 +20,7 @@
 ## Comprobaciones
 
 - [ ] `./mvnw verify` en verde (si tocó el backend)
-- [ ] `npm run test:run` y `npm run typecheck` en verde (si tocó el frontend)
+- [ ] `npm run typecheck`, `npm run lint`, `npm run format:check` y `npm run test:coverage` en verde (si tocó el frontend)
 - [ ] Si corrige un fallo, hay una prueba que lo habría detectado
 - [ ] Si cambia el esquema, es una migración **nueva** (nunca se edita una ya aplicada)
 - [ ] Si toma una decisión no obvia, está explicada junto al código o en un ADR

@@ -27,6 +27,14 @@
   dado. Cuándo revisarlo: el día que el SENA dé un dominio con certificado
   público (la opción C de ADR-009); entonces `src="user"` sobra y debe quitarse.
 
+  Revisado el 30-11-2026: el servidor oficial ya sale por un dominio con
+  certificado público (https://sicot.medialab-sena.com, por el túnel de
+  Cloudflare), y para él `src="user"` no hace falta. Se mantiene porque
+  INSTALACION.md sigue ofreciendo la instalación en la red del Centro con la
+  autoridad propia de Caddy (SICOT_TLS=internal), y sin esta línea el APK
+  oficial no hablaría con ese servidor. Se quita el día que esa opción se
+  retire.
+
   Existe una variante para depuración en `src/debug/res/xml/` que además permite
   `http://`, para trabajar contra un backend local. Android elige una u otra al
   compilar; la de publicación nunca permite tráfico sin cifrar.

@@ -16,11 +16,19 @@
 # QUÉ PUEDE HACER LO QUE SE CONECTE POR AQUÍ, DICHO SIN ADORNOS
 # ------------------------------------------------------------
 # Ejecutar comandos en este servidor como el usuario dueño del clon, dentro de
-# esa carpeta. NO puede usar `sudo` sin la contraseña, que no está guardada en
-# ningún sitio: las tareas de root —parar el temporizador, leer el registro de
-# /var/log— siguen necesitando a una persona. Quien puede conectarse son las
-# sesiones de Claude de la misma cuenta, y solo después de que su dueño lo haya
-# autorizado una vez, en persona, en un dispositivo de confianza.
+# esa carpeta. No puede usar `sudo` sin la contraseña, que no está guardada en
+# ningún sitio. PERO ese usuario está en el grupo `docker` (el respaldo diario
+# lo necesita: ver instalar-respaldo.sh), y estar en ese grupo EQUIVALE A ROOT:
+# un `docker run -v /:/host …` monta el disco entero. Así que, mientras el
+# usuario siga en el grupo, lo que se conecte por aquí tiene alcance total
+# sobre el servidor, incluidos los otros proyectos que aloja. Hasta el
+# 30-11-2026 este comentario decía lo contrario.
+#
+# Quien puede conectarse son las sesiones de Claude de la misma cuenta, y solo
+# después de que su dueño lo haya autorizado una vez, en persona, en un
+# dispositivo de confianza. Si el canal no se va a usar en una temporada, lo
+# prudente es apagarlo (abajo) y encenderlo cuando haga falta con
+# `sudo systemctl start claude-remote-control`.
 #
 # El interruptor para quitarlo:
 #   sudo systemctl disable --now claude-remote-control

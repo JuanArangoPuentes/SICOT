@@ -60,8 +60,13 @@ on:
         description: 'Versión a publicar (p. ej. v0.10.0). Si la etiqueta no existe, se crea sobre master'
         required: true
 
+# `actions: write` es para despachar «Publicar APK» al terminar (último paso).
+# Sin él, `gh workflow run` respondía 403 y el APK había que pedirlo a mano: no
+# era la protección de GitHub contra bucles —que no aplica a workflow_dispatch—
+# sino un permiso que faltaba.
 permissions:
   contents: write
+  actions: write
 
 jobs:
   escritorio:
@@ -96,8 +101,16 @@ jobs:
         #    esta limpieza, el error no se vería hasta la primera publicación, y
         #    diría que la llave está mal en vez de que sobra un carácter.
         #
-        #    `add-mask` va antes de escribirla en el entorno para que el valor
-        #    limpio quede tapado en el registro igual que el secreto original.
+        #    `add-mask` va antes de nada para que el valor limpio quede tapado
+        #    en el registro igual que el secreto original.
+        #
+        #    La llave limpia NO se escribe en $GITHUB_ENV (así estuvo hasta el
+        #    30-11-2026): desde ahí llegaba a todos los pasos siguientes,
+        #    incluido `npm ci`, que ejecuta los scripts de instalación de
+        #    cualquier paquete del árbol. Una dependencia comprometida habría
+        #    podido leer la llave y firmar un instalador que todos los equipos
+        #    de escritorio aceptarían solos. Ahora la limpieza se repite dentro
+        #    del paso que compila, que es el único que la necesita.
         #
         # 3. Decir si la contraseña está vacía. Es el otro borde que rompe la
         #    firma, y el único que no se nota hasta el final de la compilación.
@@ -110,7 +123,6 @@ jobs:
           fi
           LIMPIA=$(printf '%s' "$LLAVE" | tr -d '[:space:]')
           echo "::add-mask::$LIMPIA"
-          echo "TAURI_SIGNING_PRIVATE_KEY=$LIMPIA" >> "$GITHUB_ENV"
           echo "La llave de firma está presente (${#LIMPIA} caracteres tras limpiar espacios)."
           # La contraseña es el otro borde que rompe la firma, y rompe de una
           # forma que no se adivina: con una contraseña que no sea la de la
@@ -214,14 +226,31 @@ jobs:
 
       - name: Compilar el instalador firmado
         working-directory: frontend
-        # TAURI_SIGNING_PRIVATE_KEY la pone el paso de limpieza, en el entorno
-        # del job. La contraseña se declara aunque el secreto no exista: entonces
+        # La llave llega SOLO a este paso (ver «Comprobar y limpiar el secreto
+        # de firma»), limpia de espacios aquí mismo. La contraseña se declara
+        # aunque el secreto no exista: entonces
         # vale cadena vacía, que es lo que espera una llave generada sin
         # contraseña. Comprobado el 10-11-2026: con la variable vacía firma, y
         # SIN la variable falla con «incorrect updater private key password».
+        # VITE_API_URL es la dirección del servidor que la instalación usa
+        # mientras nadie escriba otra en Configuración → Servidor (la guardada
+        # en el equipo siempre manda, así que el mismo artefacto sirve para
+        # otro Centro). Hasta la 1.0.0 se compilaba sin ella y el defecto era
+        # http://localhost:8080: en un teléfono, el propio teléfono, y además
+        # http en claro, que el APK de publicación no permite. Cada instalación
+        # nueva fallaba al primer intento hasta que alguien escribía la
+        # dirección a mano. Desde el 05-11-2026 el servidor oficial existe.
+        shell: bash
         env:
+          LLAVE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run tauri build
+          VITE_API_URL: https://sicot.medialab-sena.com
+        run: |
+          set -eu
+          TAURI_SIGNING_PRIVATE_KEY=$(printf '%s' "$LLAVE" | tr -d '[:space:]')
+          echo "::add-mask::$TAURI_SIGNING_PRIVATE_KEY"
+          export TAURI_SIGNING_PRIVATE_KEY
+          npm run tauri build
 
       - name: Reunir los archivos y armar el descriptor
         # `latest.json` es lo que consulta cada instalación: la versión, la URL
@@ -297,11 +326,13 @@ jobs:
 
       - name: Pedir el APK firmado
         # El APK se compila en Linux con el SDK de Android, así que es otro
-        # flujo. GitHub no deja que un flujo lanzado con el token por omisión
-        # dispare otro —es la protección contra bucles—, así que esto puede no
-        # surtir efecto; cuando no lo surta, el APK se pide desde la pestaña
-        # Actions («Publicar APK» → Run workflow → la etiqueta). No se falla por
-        # eso: el instalador y el descriptor ya quedaron publicados.
+        # flujo. La versión que acaba de crear este flujo no dispara el evento
+        # `release` de «Publicar APK» (GitHub no encadena eventos creados con el
+        # token por omisión), pero un `workflow_dispatch` sí se permite: para
+        # eso es el permiso `actions: write` de arriba. Si aun así falla, el APK
+        # se pide desde Actions («Publicar APK» → Run workflow → la etiqueta).
+        # No se falla por eso: el instalador y el descriptor ya quedaron
+        # publicados.
         shell: bash
         continue-on-error: true
         env:

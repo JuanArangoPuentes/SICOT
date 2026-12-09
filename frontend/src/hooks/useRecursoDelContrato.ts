@@ -26,7 +26,7 @@ import { useEffect, useState } from 'react'
  * No es una caché ni un gestor de estado de servidor. No deduplica peticiones ni
  * revalida. Es la extracción del patrón que ya existía repetido, para que la
  * lógica de datos salga del componente y se pueda probar por separado. Si más
- * adelante el equipo quiere una librería de estado de servidor, la migración
+ * adelante hace falta una librería de estado de servidor, la migración
  * parte de hooks aislados en vez de un archivo de mil líneas.
  *
  * @param contratoId contrato del que colgar la petición, o `null` si no hay uno
