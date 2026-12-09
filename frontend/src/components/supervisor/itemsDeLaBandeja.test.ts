@@ -210,8 +210,8 @@ describe('los documentos que el Copiloto redactó y siguen sin firma', () => {
   it.each([
     [{ generadoPorIa: false, estado: 'PENDIENTE' as const }, 'no lo redactó el Copiloto'],
     [{ generadoPorIa: true, estado: 'APROBADO' as const }, 'ya está aprobado'],
-  ])('no aparece si %o (%s)', (p, _porque) => {
-    expect(bandeja({ documentos: [documento(p)] })).toEqual([])
+  ])('no aparece si %o (%s)', (p, porque) => {
+    expect(bandeja({ documentos: [documento(p)] }), porque).toEqual([])
   })
 
   // Cuando el nombre corresponde a un formato institucional se dice su código

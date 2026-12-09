@@ -40,10 +40,9 @@ export interface ResultadoDelPegado {
  * porque ninguna hoja escribe tres decimales en pesos).
  */
 export function leerNumero(texto: string): number | null {
-  // \u00A0 escrito con su código y no como el carácter: un espacio
-  // indivisible pegado desde Excel es INVISIBLE en el editor, así que una
-  // regular que lo lleva dentro parece tener un espacio normal de más y el
-  // siguiente que la toque lo «arregla» borrándolo. Con el escape se ve qué hace.
+  // El espacio duro va escrito como \u00A0 y no como el carácter: pegado de
+  // una hoja de cálculo es invisible en el código, y una regla de formato o un
+  // editor podrían «limpiarlo» sin que nadie lo note.
   const limpio = texto
     .replace(/\$/g, '')
     .replace(/\s|\u00A0/g, '')

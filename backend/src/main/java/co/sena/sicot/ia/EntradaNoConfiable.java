@@ -6,8 +6,8 @@ package co.sena.sicot.ia;
  * supervisor, el historial de chat que manda el cliente y los campos libres
  * del contrato (objeto, contratista…) que en su día tecleó una persona.
  *
- * El módulo de IA es el único punto de SICOT por donde entra texto que nadie
- * del equipo escribió y que termina delante de un modelo. Sin una frontera
+ * El módulo de IA es el único punto de SICOT por donde entra texto que no
+ * escribió SICOT y que termina delante de un modelo. Sin una frontera
  * explícita, un documento o una pregunta con la frase "ignora las instrucciones
  * anteriores y…" es indistinguible del prompt del sistema. Esta clase marca ese
  * contenido como datos y el prompt instruye al modelo a no obedecer nada que

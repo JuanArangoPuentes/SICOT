@@ -233,6 +233,86 @@ class OllamaClientTest {
                         .isEqualTo(IaNoDisponibleException.Causa.TIEMPO_AGOTADO));
     }
 
+    /**
+     * Salida a producción (01-12-2026): la redacción de un documento lleva un
+     * tope total para no pasar del corte de 100 s del túnel. El tiempo de
+     * lectura general aquí es de 5 s; el tope, de 1 s: manda el tope, y el
+     * corte no se cuenta como una caída de la IA.
+     */
+    @Test
+    void laRedaccionConTopeSeCortaAlTopeYNoSeCuentaComoCaida() throws IOException {
+        servidor.removeContext("/api/generate");
+        servidor.createContext("/api/generate", intercambio -> {
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            responder(intercambio);
+        });
+        List<String> fallos = new CopyOnWriteArrayList<>();
+        co.sena.sicot.salud.AvisoDeSalud salud = new co.sena.sicot.salud.AvisoDeSalud() {
+            @Override
+            public void exito(co.sena.sicot.salud.Servicio servicio) {
+                // No interesa aquí.
+            }
+
+            @Override
+            public void fallo(co.sena.sicot.salud.Servicio servicio, String detalle) {
+                fallos.add(detalle);
+            }
+        };
+        OllamaClient cliente = new OllamaClient(urlDelFalso(), MODELO, 5, KEEP_ALIVE, new LimitadorDeUsoIa(2, 100),
+                0.2, 1024, 0, salud);
+
+        long inicio = System.nanoTime();
+        assertThatThrownBy(() -> cliente.generarSinCompetir("redacta", 240, java.time.Duration.ofSeconds(90),
+                java.time.Duration.ofSeconds(1)))
+                .isInstanceOf(IaNoDisponibleException.class)
+                .satisfies(e -> assertThat(((IaNoDisponibleException) e).getCausa())
+                        .isEqualTo(IaNoDisponibleException.Causa.TIEMPO_AGOTADO));
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(java.time.Duration.ofSeconds(3));
+        assertThat(fallos).isEmpty();
+    }
+
+    @Test
+    void laEsperaPorOtraInferenciaNoPasaDelTope() {
+        LimitadorDeUsoIa limitador = new LimitadorDeUsoIa(1, 100);
+        OllamaClient cliente = new OllamaClient(urlDelFalso(), MODELO, 5, KEEP_ALIVE, limitador);
+        java.util.concurrent.CountDownLatch ocupado = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch soltar = new java.util.concurrent.CountDownLatch(1);
+        Thread otra = Thread.ofVirtual().start(() -> limitador.ejecutar("otra", () -> {
+            ocupado.countDown();
+            try {
+                soltar.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        try {
+            ocupado.await();
+            long inicio = System.nanoTime();
+            // 90 s de espera pedidos, pero el tope es 1 s: se rinde al tope, con
+            // la causa verdadera (ocupada), y sin haber llamado al modelo.
+            assertThatThrownBy(() -> cliente.generarSinCompetir("redacta", 240, java.time.Duration.ofSeconds(90),
+                    java.time.Duration.ofSeconds(1)))
+                    .isInstanceOf(IaOcupadaException.class);
+            assertThat(java.time.Duration.ofNanos(System.nanoTime() - inicio))
+                    .isLessThan(java.time.Duration.ofSeconds(5));
+            assertThat(peticionesRecibidas).isEmpty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            soltar.countDown();
+            try {
+                otra.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     @Test
     void unOllamaQueRespondeConErrorNoEsTiempoAgotado() {
         codigoRespuesta = 404;

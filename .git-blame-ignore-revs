@@ -19,3 +19,6 @@
 # Primera pasada del formateador, al activarlo en la compuerta de CI: hasta
 # entonces oxfmt estaba fuera del CI porque la versión 0.2.x rompía la sintaxis.
 8da411463b1071cfc04f8cbeecf7b67e907adcf7
+
+# mvnw.cmd normalizado a LF en el índice (solo finales de línea)
+4ccca8323977cd708f29a91a21a2d497fe6f2ab3

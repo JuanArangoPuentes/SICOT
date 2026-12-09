@@ -13,12 +13,22 @@
 
     <groupId>co.sena</groupId>
     <artifactId>sicot-backend</artifactId>
-    <version>0.1.0</version>
+    <version>1.0.0</version>
     <name>SICOT Backend</name>
     <description>
         Backend de SICOT — Sistema Inteligente para la Gestión y Acompañamiento de Contratos.
         Centro Tecnológico del Mobiliario (SENA - Regional Antioquia).
     </description>
+
+    <developers>
+        <developer>
+            <name>Juan Santiago Arango Puentes</name>
+            <email>jarangop8@soy.sena.edu.co</email>
+            <roles>
+                <role>autor</role>
+            </roles>
+        </developer>
+    </developers>
 
     <properties>
         <java.version>25</java.version>
@@ -162,7 +172,7 @@
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
-            <version>5.4.1</version>
+            <version>5.5.1</version>
         </dependency>
 
         <!-- Detección del tipo real de archivo por contenido (magic bytes), no por
@@ -170,7 +180,7 @@
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
-            <version>3.3.2</version>
+            <version>3.3.3</version>
         </dependency>
 
         <!-- Fecha de captura y ubicación GPS de las fotos de evidencia (EXIF).
@@ -241,6 +251,19 @@
                         <profile>dev</profile>
                     </profiles>
                 </configuration>
+                <executions>
+                    <!--
+                        build-info escribe META-INF/build-info.properties con la
+                        versión de este pom. Swagger la lee de ahí (OpenApiConfig)
+                        en vez de llevarla escrita a mano: la escrita a mano se
+                        quedó en 0.1.0 mientras el producto llegaba a la 0.10.0.
+                    -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <!--
@@ -249,8 +272,8 @@
                 código corrían: un número sin denominador.
 
                 Durante un tiempo se midió SIN umbral, a propósito: poner una
-                cifra inventada el primer día solo enseña al equipo a subirla o
-                a saltársela. Ya hay datos reales, así que el mínimo existe y
+                cifra inventada el primer día solo enseña a subirla o a
+                saltársela. Ya hay datos reales, así que el mínimo existe y
                 está justificado abajo. El informe legible queda en
                 target/site/jacoco/index.html.
             -->
