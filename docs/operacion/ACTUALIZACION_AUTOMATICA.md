@@ -65,7 +65,9 @@ Ya no vuelve a ocurrir: las órdenes de git se ejecutan como el dueño del clon.
    actualiza**: Flyway no deshace una migración.
 3. Trae el commit (lo que esté cambiado en el servidor se guarda en `git stash`,
    no se pierde) y `docker compose up -d --build --remove-orphans`.
-4. Espera a que `sicot-backend` y `sicot-frontend` queden sanos.
+4. Espera a que `sicot-backend` y `sicot-frontend` queden sanos, y a que el
+   proxy (`sicot-proxy`) y el túnel (`sicot-tunel`) sigan en pie si lo estaban
+   antes de desplegar. Un túnel caído por falta de Internet no cuenta como fallo.
 5. Si quedan sanos: limpia las imágenes viejas y anota el commit en
    `.ultimo-despliegue`. **Si no**: vuelve al commit anterior, lo reconstruye y
    abre una incidencia en GitHub (si el servidor tiene `gh` autenticado).

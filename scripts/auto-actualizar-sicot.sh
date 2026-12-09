@@ -83,10 +83,17 @@ export GIT_CONFIG_KEY_0=safe.directory
 export GIT_CONFIG_VALUE_0="$SICOT_DIR"
 
 # Los contenedores que tienen que quedar sanos para dar el despliegue por bueno.
-# `sicot-backend` y `sicot-frontend` declaran healthcheck en docker-compose.yml;
-# el proxy lo declara en docker-compose.prod.yml. Un contenedor que no exista
-# —el proxy no está en el perfil de desarrollo— no cuenta como fallo.
+# `sicot-backend` y `sicot-frontend` declaran healthcheck en docker-compose.yml.
 CONTENEDORES_VITALES=(sicot-backend sicot-frontend)
+
+# Por donde entra la gente. Con los dos de arriba sanos y uno de estos caído,
+# SICOT está en pie y nadie puede usarlo.
+#
+# No se exigen siempre, sino solo los que estaban en pie ANTES de desplegar:
+#   - una instalación sin proxy o sin túnel no los tiene, y no es un fallo;
+#   - si uno ya estaba caído, volver atrás no lo arregla, y exigirlo bloquearía
+#     todos los despliegues, incluido el que lo repara.
+CONTENEDORES_DE_ACCESO=(sicot-proxy sicot-tunel)
 
 # GIT CORRE COMO EL DUEÑO DEL CLON, NO COMO ROOT
 # ----------------------------------------------
@@ -284,6 +291,19 @@ fi
 
 git_del_clon reset --quiet --hard "$NUEVO"
 
+# Estado de un contenedor: su salud si la declara, y si no, si está corriendo.
+estado_de() {
+  docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$1" 2>/dev/null || echo ausente
+}
+
+# Qué accesos hay que encontrar en pie después (ver CONTENEDORES_DE_ACCESO).
+ACCESOS=()
+for nombre in "${CONTENEDORES_DE_ACCESO[@]}"; do
+  case "$(estado_de "$nombre")" in
+    healthy|running) ACCESOS+=("$nombre") ;;
+  esac
+done
+
 # ── 3. Reconstruir y arrancar ───────────────────────────────────────────────
 # `COMPOSE_FILE` viene del .env del servidor (prod, y el túnel si se publica
 # así), igual que cuando se levanta a mano. --remove-orphans limpia el
@@ -298,7 +318,7 @@ fi
 esta_sano() {
   local nombre estado
   for nombre in "${CONTENEDORES_VITALES[@]}"; do
-    estado="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$nombre" 2>/dev/null || echo ausente)"
+    estado="$(estado_de "$nombre")"
     case "$estado" in
       healthy|running) ;;
       ausente) registrar "AVISO  el contenedor $nombre no existe." ; return 1 ;;
@@ -308,21 +328,72 @@ esta_sano() {
   return 0
 }
 
+# ¿Siguen en pie los accesos que lo estaban? Deja en ACCESOS_CAIDOS los que no.
+#
+# El túnel no declara healthcheck (su imagen no trae con qué hacerlo), y un
+# contenedor que se cae y se reinicia sin parar aparece «running» a ratos. Por
+# eso se exige además que sea el MISMO arranque que en la vuelta anterior.
+ARRANQUES_ANTERIORES=""
+ACCESOS_CAIDOS=""
+accesos_en_pie() {
+  local nombre arranque arranques=""
+  ACCESOS_CAIDOS=""
+  for nombre in "${ACCESOS[@]}"; do
+    arranque="$nombre=$(docker inspect --format '{{.State.StartedAt}}' "$nombre" 2>/dev/null || echo ausente)"
+    arranques="$arranques $arranque"
+    case "$(estado_de "$nombre")" in
+      healthy|running)
+        case "$ARRANQUES_ANTERIORES " in
+          *" $arranque "*) ;;
+          *) ACCESOS_CAIDOS="$ACCESOS_CAIDOS $nombre" ;;
+        esac ;;
+      *) ACCESOS_CAIDOS="$ACCESOS_CAIDOS $nombre" ;;
+    esac
+  done
+  ARRANQUES_ANTERIORES="$arranques"
+  [ -z "$ACCESOS_CAIDOS" ]
+}
+
+# Sin Internet el túnel se cae solo, con cualquier versión. Se pregunta a GitHub
+# porque este mismo despliegue acaba de descargar de ahí.
+hay_internet() {
+  git_del_clon ls-remote --quiet --exit-code origin "$SICOT_RAMA" > /dev/null 2>&1
+}
+
+# El despliegue vale si lo único que falta es el túnel y falta por Internet.
+# Volver atrás en ese caso dejaría al Centro en la versión vieja, con la nueva
+# marcada como fallida, por un corte del proveedor.
+solo_falta_internet() {
+  esta_sano && [ "$ACCESOS_CAIDOS" = " sicot-tunel" ] && ! hay_internet
+}
+
+dar_por_bueno() {
+  registrar "LISTO  ${NUEVO:0:8} $1"
+  # Las imágenes viejas se acumulan: una reconstrucción diaria llena el disco
+  # del servidor en semanas, y un disco lleno tumba PostgreSQL.
+  docker image prune --force >> "$SICOT_LOG" 2>&1 || true
+  printf '%s %s
+' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$NUEVO" > "$SICOT_ESTADO"
+  suyo "$SICOT_ESTADO"
+  rm -f "$SICOT_FALLIDO"
+}
+
 ESPERADO=$((SECONDS + SICOT_ESPERA_SALUD))
 while [ "$SECONDS" -lt "$ESPERADO" ]; do
-  if esta_sano; then
-    registrar "LISTO  ${NUEVO:0:8} corriendo y sano."
-    # Las imágenes viejas se acumulan: una reconstrucción diaria llena el disco
-    # del servidor en semanas, y un disco lleno tumba PostgreSQL.
-    docker image prune --force >> "$SICOT_LOG" 2>&1 || true
-    printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$NUEVO" > "$SICOT_ESTADO"
-    suyo "$SICOT_ESTADO"
-    rm -f "$SICOT_FALLIDO"
+  if esta_sano && accesos_en_pie; then
+    dar_por_bueno "corriendo y sano."
     exit 0
   fi
   sleep 10
 done
 
-registrar "FALLO  ${NUEVO:0:8} no quedó sano en ${SICOT_ESPERA_SALUD}s. Se vuelve a ${ANTES:0:8}."
-volver_atras "la versión nueva no quedó sana en ${SICOT_ESPERA_SALUD}s"
+if solo_falta_internet; then
+  dar_por_bueno "corriendo y sano, con el túnel caído porque el servidor no tiene Internet."
+  exit 0
+fi
+
+MOTIVO_DEL_FALLO="no quedó sano en ${SICOT_ESPERA_SALUD}s"
+[ -z "$ACCESOS_CAIDOS" ] || MOTIVO_DEL_FALLO="dejó caído:$ACCESOS_CAIDOS"
+registrar "FALLO  ${NUEVO:0:8} $MOTIVO_DEL_FALLO. Se vuelve a ${ANTES:0:8}."
+volver_atras "la versión nueva $MOTIVO_DEL_FALLO"
 exit 1
