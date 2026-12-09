@@ -433,6 +433,11 @@ export interface GenerarDocumentoRequest {
    * tabla sin filas sale en el PDF como «[dato pendiente…]».
    */
   tablas?: TablasDelDocumento
+  /**
+   * Uno por documento que se pide, y el mismo en su reintento tras un corte: el
+   * servidor entrega el borrador del primer intento en vez de redactar otro.
+   */
+  idSolicitud?: string
 }
 
 /**
