@@ -1126,11 +1126,10 @@ export default function GestionPanel({
                   handleFilesChosen(f)
                 }}
               />
-              {/* <button> y no <div onClick>: esta zona es la ÚNICA forma de
-                  cargar la ficha de un contrato, y con un div no se alcanza con
-                  el teclado — quien no usa ratón no podía registrar un
-                  contrato. El `<input type="file">` de arriba está oculto, así
-                  que tampoco servía de alternativa. */}
+              {/* Un <button>, por la regla de la ADR-021: abre el selector de
+                  archivos, y como <div> no había forma de cargar un documento
+                  sin ratón. Los estilos propios del botón se anulan aquí para
+                  que siga viéndose como la zona de arrastre que era. */}
               <button
                 type="button"
                 onClick={handleFileSelect}
@@ -1138,8 +1137,8 @@ export default function GestionPanel({
                   display: 'block',
                   width: '100%',
                   background: 'none',
-                  color: 'inherit',
                   font: 'inherit',
+                  color: 'inherit',
                   border: '2px dashed var(--border)',
                   borderRadius: 10,
                   padding: '40px 20px',
@@ -1151,13 +1150,15 @@ export default function GestionPanel({
                 onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
               >
                 <IconFileText size={34} style={{ color: 'var(--text-muted)', margin: '0 auto 12px' }} />
-                <p style={{ color: 'var(--text-secondary)', fontSize: 14, margin: 0 }}>
+                {/* <span> y no <p>: dentro de un botón, un párrafo deja el HTML
+                    inválido. `display: block` le da el mismo comportamiento. */}
+                <span style={{ display: 'block', color: 'var(--text-secondary)', fontSize: 14 }}>
                   Haga clic para seleccionar uno o varios documentos
                   <br />
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                     PDF o Word (.docx) — hasta 6 archivos y 20 MB entre todos
                   </span>
-                </p>
+                </span>
               </button>
               <p style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 12, textAlign: 'center' }}>
                 SICOT lee los documentos que cargue y combina lo que encuentre en todos para proponer los datos del

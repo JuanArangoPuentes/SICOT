@@ -35,7 +35,7 @@ const SIN_ALERTAS: never[] = []
 const SIN_DOCUMENTOS: never[] = []
 import { usePrefs } from '@/prefs'
 import AppShell, { type NavGroup } from '@/components/AppShell'
-import Registros, { type Registro } from '@/components/Registros'
+import Registros, { type EstadoDeRegistros, type Registro } from '@/components/Registros'
 import Bandeja, { type ItemBandeja } from '@/components/supervisor/Bandeja'
 import ContratoInfo from '@/components/supervisor/ContratoInfo'
 import VistaDocumentos from '@/components/supervisor/VistaDocumentos'
@@ -160,6 +160,8 @@ export default function SupervisorPanel({
   onOpenSettings,
   onStartTour,
   registros,
+  estadoRegistros = 'listo',
+  onReintentarRegistros,
   onRefreshRegistros,
   pedidosCopiloto = 0,
   onContratoActualizado,
@@ -179,6 +181,9 @@ export default function SupervisorPanel({
   onOpenSettings: () => void
   onStartTour: () => void
   registros: Registro[]
+  /** Si la bitácora se está consultando, no se pudo leer o ya llegó (ver Registros). */
+  estadoRegistros?: EstadoDeRegistros
+  onReintentarRegistros?: () => void
   onRefreshRegistros: () => Promise<void>
   /** Sube cada vez que el avatar flotante pide abrir el Copiloto. */
   pedidosCopiloto?: number
@@ -1457,13 +1462,14 @@ export default function SupervisorPanel({
                       borderColor: step.status === 'active' ? 'var(--accent)' : 'var(--border)',
                     }}
                   >
-                    {/* <button> y no <div onClick>: plegar y desplegar un paso
-                        es la navegación principal del panel del supervisor, y
-                        con un div no se alcanza con el teclado. Quien no usa
-                        ratón —o usa un lector de pantalla— no podía abrir
-                        ningún paso del proceso. Un botón trae gratis el foco,
-                        Enter, espacio y el rol correcto; `aria-expanded` dice
-                        si está abierto, que es lo que el div no podía decir. */}
+                    {/* Un <button>, por la regla de la ADR-021. Plegar y
+                        desplegar un paso es la navegación principal del panel
+                        del supervisor: con un <div onClick> no se alcanzaba
+                        con el teclado, y quien no usa ratón no podía abrir
+                        ningún paso del proceso. `aria-expanded` dice si está
+                        abierto. El aspecto de la fila lo devuelve .step-row en
+                        index.css; lo vigila la prueba de extremo a extremo
+                        «los seis pasos se pueden abrir y cerrar sin ratón». */}
                     <button
                       type="button"
                       className="step-row"
@@ -1643,8 +1649,8 @@ export default function SupervisorPanel({
                               {/* Responsable y documento van como texto, no como
                                   etiquetas de color.
 
-                                  Eran tres «chips» por sub-paso y hay 27 sub-pasos:
-                                  81 rectángulos de color en una sola pantalla,
+                                  Eran tres «chips» por sub-paso, y con los 27 sub-pasos
+                                  de entonces eran 81 rectángulos de color en una sola pantalla,
                                   todos con el mismo peso visual que las cosas que
                                   sí piden acción. El dato sigue estando; lo que se
                                   quita es el grito.
@@ -1849,7 +1855,9 @@ export default function SupervisorPanel({
       )}
 
       {/* ── Registros ── */}
-      {tab === 'registros' && <Registros extra={registros} />}
+      {tab === 'registros' && (
+        <Registros extra={registros} estado={estadoRegistros} onReintentar={onReintentarRegistros} />
+      )}
 
       {datosDocumento && (
         <DatosDelDocumento

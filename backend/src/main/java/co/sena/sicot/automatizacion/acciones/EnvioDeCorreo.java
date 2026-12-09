@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  *
  * <h2>Por qué comprueba la configuración antes de intentarlo</h2>
  * Un despliegue sin SMTP es una decisión legítima, y hoy es lo normal en las
- * máquinas de desarrollo del equipo. Sin esta comprobación, cada aviso al
+ * máquinas de desarrollo. Sin esta comprobación, cada aviso al
  * supervisor se intentaría cinco veces con espera creciente y terminaría en
  * FALLIDA: la pantalla de operación se llenaría de errores rojos que no
  * corresponden a nada roto, y el primer fallo real quedaría enterrado entre

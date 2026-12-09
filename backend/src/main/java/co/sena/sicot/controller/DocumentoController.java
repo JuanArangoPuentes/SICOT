@@ -133,12 +133,12 @@ public class DocumentoController {
     })
     @GetMapping("/{id}/archivo")
     public ResponseEntity<byte[]> descargar(@PathVariable Long contratoId, @PathVariable Long id) {
-        return limitadorDeArchivos.ejecutar("descargar documento", () -> entregar(id));
+        return limitadorDeArchivos.ejecutar("descargar documento", () -> entregar(contratoId, id));
     }
 
     /** El cuerpo de la descarga, ya con el cupo de memoria concedido. */
-    private ResponseEntity<byte[]> entregar(Long id) {
-        Documento documento = documentoService.buscarConContenido(id);
+    private ResponseEntity<byte[]> entregar(Long contratoId, Long id) {
+        Documento documento = documentoService.buscarConContenido(contratoId, id);
         // Un documento sin contenido se servía como 200 con cero bytes, y el
         // navegador guardaba un «.pdf» vacío que el lector daba por dañado
         // (así bajaron tres archivos de las filas de demostración sin archivo,
@@ -208,7 +208,7 @@ public class DocumentoController {
     @GetMapping("/{id}/verificacion")
     public ResponseEntity<VerificacionIntegridadResponse> verificar(@PathVariable Long contratoId,
                                                                     @PathVariable Long id) {
-        return ResponseEntity.ok(documentoService.verificarIntegridad(id));
+        return ResponseEntity.ok(documentoService.verificarIntegridad(contratoId, id));
     }
 
     @Operation(summary = "Generar (redactar) un documento formal con el Copiloto IA a partir de los datos reales del contrato",
@@ -283,6 +283,6 @@ public class DocumentoController {
         // Firmar es la operación más cara en memoria de las tres: estampar la
         // firma visible produce un segundo PDF completo junto al original.
         return ResponseEntity.ok(limitadorDeArchivos.ejecutar("firmar documento",
-                () -> documentoService.firmar(id, huellaRevisada)));
+                () -> documentoService.firmar(contratoId, id, huellaRevisada)));
     }
 }

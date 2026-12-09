@@ -53,7 +53,7 @@ seguridad y aislamiento entre supervisores con pruebas dedicadas.
 
 ## Qué comprueba el CI en cada PR
 
-Cuatro compuertas, todas con herramientas libres, sin cuenta ni clave y sin
+Cinco herramientas, todas libres, sin cuenta ni clave y sin
 límite de uso. La decisión de cuál bloquea y cuál sólo informa está razonada en
 [ADR-011](docs/decisiones/ADR-011-arranque-fail-closed-y-compuertas-de-seguridad.md).
 

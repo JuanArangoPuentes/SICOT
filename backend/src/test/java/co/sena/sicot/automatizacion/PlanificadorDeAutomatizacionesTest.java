@@ -122,6 +122,40 @@ class PlanificadorDeAutomatizacionesTest {
         assertThatCode(() -> planificador.recuperarAlArrancar()).doesNotThrowAnyException();
     }
 
+    @Test
+    @DisplayName("al arrancar después de las 06:00 se evalúa el calendario del día: el cron no se recupera solo")
+    void alArrancarDespuesDeLasSeisSeEvaluaElCalendario() {
+        planificador.recuperarAlArrancar();
+
+        // El reloj marca las 08:00 en Bogotá: el cron de las 06:00 ya pasó y,
+        // si el backend estaba apagado, ese día se quedaba sin avisos. Repetirlo
+        // no duplica nada (MotorDeAutomatizacionIntegrationTest
+        // .evaluarElCalendarioVariasVecesNoDuplicaNingunaAlerta).
+        verify(motor).evaluarCalendario(LocalDate.of(2026, 11, 20));
+    }
+
+    @Test
+    @DisplayName("al arrancar antes de las 06:00 del Centro no se evalúa: ya lo hará el cron")
+    void alArrancarAntesDeLasSeisNoSeAdelantaElCalendario() {
+        // 05:30 en Bogotá son las 10:30 en UTC: se decide con la hora del
+        // Centro, no con la del contenedor.
+        Clock madrugada = Clock.fixed(Instant.parse("2026-11-20T10:30:00Z"), BOGOTA);
+        new PlanificadorDeAutomatizaciones(motor, ejecutor, almacen, propiedades(), madrugada).recuperarAlArrancar();
+
+        verify(motor, never()).evaluarCalendario(any());
+    }
+
+    @Test
+    @DisplayName("si la cola falla al arrancar, el calendario del día se evalúa igual, y su fallo tampoco escapa")
+    void alArrancarLaColaYElCalendarioNoSeArrastranEntreSi() {
+        when(ejecutor.procesarPendientes()).thenThrow(new RuntimeException("la cola está bloqueada"));
+        doThrow(new RuntimeException("una regla con un dato inesperado"))
+                .when(motor).evaluarCalendario(any());
+
+        assertThatCode(() -> planificador.recuperarAlArrancar()).doesNotThrowAnyException();
+        verify(motor).evaluarCalendario(LocalDate.of(2026, 11, 20));
+    }
+
     // ── Utilidades ──────────────────────────────────────────────────────────
 
     /** 20 de noviembre de 2026, 08:00 en Bogotá. */
