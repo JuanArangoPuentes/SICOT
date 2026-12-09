@@ -13,6 +13,12 @@ guardados con el contrato (paso 3), el **teléfono del contratista** desde el
 registro de proveedores del SECOP II (paso 5) y el **enlace para descargar
 SICOT** en el aviso de designación (paso 1).
 
+**Lo que cambió el 02-12-2026.** Alex documentó cómo se carga un documento en
+el SECOP II —el principio de la pregunta 4 de abajo—, y SICOT pone esos pasos
+donde hacen falta: después de firmar un documento. Ver
+[«Después de firmar»](#después-de-firmar--cargar-en-el-secop-ii) y
+[CARGAR_EN_SECOP.md](CARGAR_EN_SECOP.md).
+
 Todo lo de abajo se probó de punta a punta con los documentos reales del
 contrato **CO1.PCCNTR.10057820** (Lote 4, Suministros Maybe S.A.S): el acto de
 designación GCCON-F-032 y el acta de inicio firmada.
@@ -81,6 +87,13 @@ aplicación con conexión. **Lo que no hace es trabajar sin conexión**: si en e
 momento el supervisor no tiene internet, no ve lo nuevo hasta que la tenga. Que
 eso baste o no es la pregunta 1 de abajo; sincronizar sin conexión es mucho más
 trabajo, y no se construye sin saber que hace falta.
+
+> **Actualización (desde la 0.8.0, 05-11-2026).** Esto ya cambió: el supervisor
+> sí trabaja sin conexión en la aplicación de escritorio y en el teléfono. Ve la
+> última copia de sus contratos, cierra o avanza sub-pasos y lo hecho se envía
+> al volver la red, con la hora en que lo hizo
+> ([ADR-015](../decisiones/ADR-015-trabajo-sin-conexion-del-supervisor.md)).
+> Cómo se usa, en el [manual de usuario](MANUAL_DE_USUARIO.md).
 
 **Respuesta a su pregunta** («¿qué pasa si el supervisor tiene instalado el
 sistema y realizará un nuevo contrato?»): el contrato nuevo se suma a los que ya
@@ -287,6 +300,31 @@ estudio previo para los contactos, y de conocer el formato de la tabla de la
 oferta, que no tenemos. Y la inspección (etapa 3) todavía no marca qué entrega
 acordada se recibió: esa etapa sigue el manual hasta que Alex la documente.
 
+## Después de firmar — cargar en el SECOP II
+
+**Lo que documentó Alex (01-12-2026).** Cómo se carga un documento en el SECOP
+II: entrar con su usuario y contraseña, «Contratos», buscar el número del
+contrato, «Detalle», «Ejecución del contrato», «Cargar nuevo», «Buscar
+documento» y «Anexar». La copia versionada y los detalles están en
+[CARGAR_EN_SECOP.md](CARGAR_EN_SECOP.md).
+
+**Lo que hace SICOT hoy (02-12-2026).**
+- **SICOT no carga nada en el SECOP.** Lo hace el supervisor con su usuario, y
+  el sitio no deja que lo maneje un programa (responde 403).
+- En **Documentos**, junto al botón «Descargar», están los ocho pasos con el
+  **número del contrato** para copiar en la búsqueda y el enlace de ingreso al
+  SECOP II.
+- Al firmar un documento, el Copiloto dice que se descarga en Documentos y se
+  carga en el SECOP II, en «Ejecución del contrato». La guía de los sub-pasos
+  que firman (3.4, 4.3, 5.3 y 6.3) lo dice igual en el tutorial y en el chat.
+- «¿Cómo subo el informe al SECOP?» se contesta sin modelo con los pasos. Antes
+  la contestaba otro atajo sobre otra cosa (la verificación del 2.3, o la carga
+  del acta en el 2.1).
+
+**Pendiente.** Saber qué documentos se cargan y quién los carga (pregunta 8), y
+si SICOT debe esperar la evidencia de la carga antes de cerrar el sub-paso
+(pregunta 9). Hoy el sub-paso se cierra al firmar.
+
 ## Lo que hay que preguntarle a Alex
 
 1. **Dos sistemas locales:** ¿la información del gestor tiene que llegarle al
@@ -296,7 +334,9 @@ acordada se recibió: esa etapa sigue el manual hasta que Alex la documente.
 3. **Los pasos siguientes** (entregas, pagos, informe final, liquidación): la
    lista llega hasta el contacto con el contratista.
 4. **Las pantallas del SECOP** por dentro, para saber qué se publica en cada
-   momento del contrato.
+   momento del contrato. *Respondida en parte el 01-12-2026:* cómo se carga un
+   documento en «Ejecución del contrato» ([CARGAR_EN_SECOP.md](CARGAR_EN_SECOP.md)).
+   Falta qué se carga en cada momento (pregunta 8).
 5. **La plantilla vigente del GCCON-F-018** solo hace falta si el sistema vuelve
    a generar el acta; con el proceso real, la recibe.
 6. **El estudio previo** de un contrato del Centro, para comprobar que la
@@ -304,6 +344,11 @@ acordada se recibió: esa etapa sigue el manual hasta que Alex la documente.
 7. **Los recordatorios de las entregas** (tres días antes y el mismo día): si le
    sirve otro momento, o si cada entrega debería ir por ítems de la solicitud de
    pedido y no con una descripción libre.
+8. **Qué documentos se cargan en el SECOP II y quién los carga.** SICOT asume
+   que el supervisor carga los cuatro que firma en SICOT. ¿Y el Acta de Inicio
+   firmada: la carga él o Contratación? ¿Y cuándo: al firmar o con el pago?
+9. **Si SICOT debe pedir la evidencia de la carga en el SECOP**, como el 2.1
+   pide la del envío del acta, y qué pide «Cargar nuevo» además del archivo.
 
 ## Notas para quien mantenga esto
 

@@ -99,6 +99,21 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Caché del propio Maven
+        # `cache: maven` de setup-java guarda ~/.m2/repository y NO ~/.m2/wrapper,
+        # que es donde `./mvnw` baja la distribución de Maven (unos 9 MB de Maven
+        # Central). Así que cada job se la bajaba otra vez, y cada descarga es
+        # otra oportunidad de que la red falle: el 25-11-2026 el job del backend
+        # murió con «wget: Failed to fetch apache-maven-3.9.15-bin.zip» antes de
+        # compilar una sola clase.
+        #
+        # La clave cuelga del archivo que fija la versión: cambiarla invalida el
+        # caché sola, que es justo lo que debe pasar.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Compilar y probar
         # `verify` cubre compilación + pruebas unitarias e de integración (H2)
         # + la verificación del esquema contra PostgreSQL.
@@ -152,24 +167,13 @@ jobs:
       - name: Chequeo de tipos
         run: npm run typecheck
 
-      - name: Linter (ESLint · reglas de hooks y accesibilidad)
-        # Desde el 20-11-2026. Antes del formato y después de los tipos, por el
-        # mismo criterio: de los tres, el que señala defectos reales va primero.
-        #
-        # QUÉ VE ESTO QUE NO VEÍA NADIE. `oxfmt` es un FORMATEADOR y `tsc`
-        # comprueba tipos; ninguno de los dos mira las dependencias de un
-        # `useEffect` (un cierre obsoleto no es un error de tipos: no revienta,
-        # simplemente la pantalla muestra el contrato anterior) ni la
-        # accesibilidad, que para una entidad del Estado colombiano es exigible
-        # por la Resolución 1519 de 2020 del MinTIC. Semgrep, que ya corre en
-        # `analisis-estatico`, mira seguridad: es otra cosa.
-        #
-        # SIN `--max-warnings` A PROPÓSITO. Las reglas que rompen algo de verdad
-        # están en `error` (ver frontend/eslint.config.js); las que señalan deuda
-        # que se paga pantalla por pantalla están en `warn` y quedan a la vista
-        # sin tumbar el build. Un linter que se añade a 29 000 líneas y falla con
-        # mil avisos el primer día no se arregla: se desactiva — la lección de
-        # MDL-145, aplicada por delante.
+      - name: Linter y accesibilidad
+        # La compuerta de MDL-151. `eslint-plugin-jsx-a11y` es lo que convierte
+        # la accesibilidad que exige la Resolución 1519 de 2020 en algo que una
+        # máquina comprueba en cada PR, en vez de depender de que alguien se
+        # acuerde de revisarla. Corre con `--max-warnings=0`: un aviso nuevo
+        # también para el job, porque un aviso que nadie atiende es ruido y
+        # acaba enseñando a ignorar el linter.
         run: npm run lint
 
       - name: Chequeo de formato
@@ -239,7 +243,7 @@ jobs:
     # Antes esto y OWASP Dependency-Check vivían en el mismo job, y eso ataba la
     # duración del conjunto a la del más lento: Dependency-Check descarga la base
     # de la NVD y tarda más de media hora. Un chequeo obligatorio de 35 minutos
-    # en un equipo de tres personas no se tolera dos semanas — se termina
+    # con una sola persona a cargo no se tolera dos semanas — se termina
     # quitando de la lista, y entonces no hay compuerta ninguna, que es
     # exactamente el estado del que venimos (ver ADR-011).
     #
@@ -266,7 +270,7 @@ jobs:
       - name: Auditar el árbol completo del frontend
         working-directory: frontend
         # `high` para el árbol de desarrollo: por debajo de eso el ruido supera
-        # a la señal, y el equipo aprendería a ignorar el job — que es peor que
+        # a la señal, y se aprendería a ignorar el job — que es peor que
         # no tenerlo.
         run: npm audit --audit-level=high
 
@@ -284,6 +288,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Caché del propio Maven
+        # El mismo paso que en el job `backend`, con el motivo explicado allí:
+        # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Poblar el caché de Maven antes de escanear
         working-directory: backend
@@ -340,6 +352,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Caché del propio Maven
+        # El mismo paso que en el job `backend`, con el motivo explicado allí:
+        # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
 
       # La base de la NVD se guarda entre ejecuciones. Sin esto, cada run bajaba
       # los ~400.000 registros enteros: el análisis tardaba 14 s y el job entre
@@ -461,10 +481,124 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Construir imagen del backend
-        run: docker build -t sicot-backend:ci ./backend
+        # REINTENTO CON ESPERA LARGA, y el motivo exacto importa.
+        #
+        # La primera versión de este paso esperaba 15 s entre intentos, porque
+        # el fallo del 25-11-2026 decía «Could not find artifact
+        # spring-boot-starter-parent:pom:4.1.2 in central (absent)» y eso se
+        # lee como un fallo pasajero. NO LO ERA. Con el reintento puesto, el
+        # 02-12-2026 el log mostró la causa de verdad:
+        #
+        #   status code: 429, reason phrase: Too Many Requests (429)
+        #
+        # Maven Central limita POR CUOTA la IP del runner, y Maven reporta ese
+        # 429 como «absent». Tres intentos en 45 s caen todos dentro de la misma
+        # ventana de la cuota, así que el reintento corto no servía de nada: lo
+        # único que hizo fue dejar el 429 visible en el log, que es como se
+        # encontró esto.
+        #
+        # Por qué este build provoca la cuota: NO TIENE NINGÚN CACHÉ. Baja el
+        # árbol de dependencias completo en cada corrida, que son cientos de
+        # peticiones a Maven Central por cada PR. El arreglo de raíz es que no
+        # las haga —caché de capas con buildx, o un `--mount=type=cache` en el
+        # Dockerfile— y eso se deja para su propio cambio a propósito: toca el
+        # Dockerfile con el que el servidor del Centro construye en cada
+        # despliegue, y romperlo ahí cuesta más que esperar dos minutos aquí.
+        #
+        # Reintentar sigue siendo seguro: este build NO EJECUTA PRUEBAS
+        # (-DskipTests en el Dockerfile), así que un fallo real vuelve a fallar
+        # las tres veces. Lo que NO se hace en ninguna parte de este archivo es
+        # reintentar un paso que corra pruebas: eso convierte una prueba
+        # inestable en una compuerta que miente.
+        run: |
+          esperas=(30 120)
+          for intento in 1 2 3; do
+            docker build -t sicot-backend:ci ./backend && exit 0
+            if [ "$intento" -lt 3 ]; then
+              espera=${esperas[$((intento - 1))]}
+              echo "::warning::La imagen del backend falló en el intento $intento de 3 (¿429 de Maven Central?); se reintenta en $espera s."
+              sleep "$espera"
+            fi
+          done
+          exit 1
 
       - name: Construir imagen del frontend
-        run: docker build -t sicot-frontend:ci ./frontend
+        # Mismo motivo y misma espera larga que la de arriba: dentro corre
+        # `npm ci` y `apk add` contra la red, los dos registros también limitan
+        # por cuota, y tampoco ejecuta pruebas.
+        run: |
+          esperas=(30 120)
+          for intento in 1 2 3; do
+            docker build -t sicot-frontend:ci ./frontend && exit 0
+            if [ "$intento" -lt 3 ]; then
+              espera=${esperas[$((intento - 1))]}
+              echo "::warning::La imagen del frontend falló en el intento $intento de 3; se reintenta en $espera s."
+              sleep "$espera"
+            fi
+          done
+          exit 1
+
+      - name: Comprobar la imagen del backend por dentro
+        # El frontend tiene su `nginx -t` desde la ADR-018. El backend NO tenía
+        # ninguna comprobación de su imagen: se construía, se escaneaba y se
+        # desplegaba sin que nadie la abriera nunca. Ese hueco es lo que hacía
+        # arriesgado quitar los anclajes a mano (ADR-020), porque `apk upgrade`
+        # mueve los 48 paquetes de Alpine de la base de Temurin, y entre ellos
+        # está la pila de fuentes que la JRE usa cuando PDFBox dibuja los
+        # documentos formales y cuando POI genera el XLSX del pedido.
+        #
+        # Esto NO arranca Spring Boot, a propósito: el arranque es fail closed
+        # (ADR-011) y exige PostgreSQL, que este job no levanta. Comprueba
+        # exactamente lo que `apk upgrade` puede romper, ni más ni menos; que
+        # PDFBox dibuje de verdad lo cubre la suite del backend, en su job.
+        run: |
+          echo "── la JVM arranca, y es la Temurin de la serie que fija la etiqueta ──"
+          # Se afirma algo de la JRE, no solo que el binario corra: es la prueba
+          # de que `apk upgrade` no la tocó, porque Temurin la instala como
+          # tarball en /opt/java/openjdk y no como paquete de apk.
+          #
+          # Se comprueba el fabricante y la versión MAYOR, y la mayor se lee del
+          # propio Dockerfile en vez de escribirla aquí.
+          #
+          # La primera versión de esta compuerta fijaba «25.0.4.1» a mano, y el
+          # 02-12-2026 —el mismo día que se añadió— rompió el PR de Dependabot
+          # que subía la base a 25.0.5_8. Con un mensaje que además era FALSO:
+          # decía «no es la que fija la etiqueta» cuando la etiqueta sí era esa y
+          # el `grep` era el viejo. Y no era solo incómodo: bloqueaba justo el
+          # camino que la ADR-020 señala como respuesta correcta a una CVE de la
+          # base, que es subir la etiqueta.
+          #
+          # Tampoco sirve derivar la versión exacta de la etiqueta: la base
+          # 25.0.5_8 trae la JRE 25.0.5.1. La serie mayor y el fabricante son lo
+          # que de verdad distingue «la JRE de Temurin que pedimos» de «otra
+          # cosa», que es lo único que esta comprobación tiene que detectar.
+          mayor="$(grep -oP '^FROM eclipse-temurin:\K[0-9]+' backend/Dockerfile)"
+          [ -n "$mayor" ] || { echo "::error::no pude leer la versión de la base en backend/Dockerfile"; exit 1; }
+          docker run --rm --entrypoint java sicot-backend:ci -version 2>&1 | tee /tmp/java.txt
+          grep -q "openjdk version \"$mayor\." /tmp/java.txt \
+            || { echo "::error::la JRE de la imagen no es de la serie $mayor, que es la que fija backend/Dockerfile"; exit 1; }
+          grep -qi temurin /tmp/java.txt \
+            || { echo "::error::la JRE de la imagen ya no es la de Temurin"; exit 1; }
+
+          echo "── fontconfig encuentra fuentes de verdad ──"
+          docker run --rm --entrypoint sh sicot-backend:ci -c '
+            set -e
+            cuantas=$(fc-list | wc -l)
+            echo "fc-list ve $cuantas fuentes"
+            [ "$cuantas" -ge 1 ] || { echo "la imagen se quedó sin fuentes"; exit 1; }
+            fc-match sans
+          '
+
+          echo "── lo que el ENTRYPOINT y el HEALTHCHECK necesitan ──"
+          docker run --rm --entrypoint sh sicot-backend:ci -c '
+            set -e
+            command -v wget >/dev/null || { echo "no hay wget y el HEALTHCHECK lo usa"; exit 1; }
+            echo "wget está en $(command -v wget)"
+            [ -f /app/app.jar ] || { echo "no está /app/app.jar"; exit 1; }
+            [ -O /app/app.jar ] || { echo "app.jar no pertenece al usuario del contenedor"; exit 1; }
+            [ -w /informes ] || { echo "/informes no es escribible por el usuario del contenedor"; exit 1; }
+            echo "app.jar y /informes correctos, y el usuario es $(id -un)"
+          '
 
       - name: Comprobar la configuración de nginx dentro de la imagen
         # Un error de sintaxis en nginx.conf.template no rompe el `docker build`
@@ -485,7 +619,14 @@ jobs:
         # cerrada y sin parches, sin que ninguna compuerta lo dijera. Mismos
         # criterios que allí (CRITICAL/HIGH con arreglo publicado) y misma
         # versión de Trivy; la caché evita bajar su base dos veces.
+        #
+        # Se escanean las DOS imágenes y se falla al final, no en la primera: el
+        # paso corre con `bash -e`, así que un hallazgo en el backend cortaba el
+        # bucle y el informe del frontend no se imprimía nunca. Pasó el
+        # 02-12-2026 con la CVE-2026-140044 de busybox, y para saber si el
+        # frontend estaba afectado hubo que razonarlo en vez de leerlo.
         run: |
+          fallaron=()
           for imagen in sicot-backend:ci sicot-frontend:ci; do
             echo "::group::$imagen"
             docker run --rm \
@@ -499,9 +640,13 @@ jobs:
                 --ignorefile /sicot/.trivyignore \
                 --exit-code 1 \
                 --no-progress \
-                "$imagen"
+                "$imagen" || fallaron+=("$imagen")
             echo "::endgroup::"
           done
+          if [ ${#fallaron[@]} -gt 0 ]; then
+            echo "::error::Vulnerabilidades CRITICAL/HIGH con arreglo publicado en: ${fallaron[*]}"
+            exit 1
+          fi
 
       - name: Validar los archivos de Compose
         # `config` resuelve variables, fusiona los dos archivos y falla si algo
@@ -699,6 +844,14 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Caché del propio Maven
+        # El mismo paso que en el job `backend`, con el motivo explicado allí:
+        # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Empaquetar el backend sin pruebas
         # Sin pruebas a propósito: el job `backend` ya las corrió. Repetirlas
         # aquí duplicaría varios minutos para comprobar lo mismo dos veces.
@@ -753,8 +906,21 @@ jobs:
         # y el de teléfono, que es el mismo motor con otro tamaño y emulación
         # táctil—. Descargar Firefox y WebKit sería pagar minutos por navegadores
         # que ninguna prueba abre.
+        #
+        # El reintento es por `--with-deps`, que por debajo hace `apt-get
+        # install` de las librerías del navegador: el 01-12-2026 ese paso murió
+        # con «Failed to fetch … fonts-freefont-ttf» desde security.ubuntu.com y
+        # la suite NO LLEGÓ A CORRER NI UNA PRUEBA. Instalar un navegador es
+        # idempotente y no ejecuta nada de SICOT, así que reintentar no puede
+        # tapar un fallo del producto.
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: |
+          for intento in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "::warning::La instalación del navegador falló en el intento $intento de 3; se reintenta en 20 s."
+            sleep 20
+          done
+          exit 1
 
       - name: Ejecutar la suite completa
         # Los dos proyectos: `chromium` (escritorio) y `movil` (Pixel 7). El

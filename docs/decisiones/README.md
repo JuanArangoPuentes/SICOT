@@ -44,6 +44,18 @@ Un ADR **no se edita para cambiar la decisión**: se escribe uno nuevo que lo
 reemplaza. Igual que una migración de base de datos aplicada, el historial es
 parte del valor.
 
+### Nota del 30-11-2026: «un equipo de tres personas»
+
+Varios ADR anteriores a noviembre (001, 002, 004, 005, 008, 010, 011 y 012)
+razonan sobre «un equipo de tres personas». Esa premisa ya no describe el
+proyecto: SICOT lo diseña, construye y mantiene **una sola persona**, Juan
+Santiago Arango Puentes, con Claude (Anthropic) como asistente de desarrollo
+(ver [`AUTORIA.md`](../../AUTORIA.md)). Los ADR no se reescriben —son el registro
+de por qué se decidió—, y ninguna de esas decisiones cambia con una persona en
+vez de tres: todas elegían lo que menos cuesta operar, y con una persona ese
+argumento pesa más, no menos. Donde un ADR dice «el equipo», léase «quien
+mantiene SICOT».
+
 ## Índice
 
 | ADR | Título | Estado |
@@ -56,7 +68,7 @@ parte del valor.
 | [006](./ADR-006-modelo-de-ia.md) | Qué modelo de IA local usa el Copiloto | Aceptada |
 | [007](./ADR-007-enrutado-y-enlaces-profundos.md) | Enrutado por URL y enlaces compartibles | Aceptada |
 | [008](./ADR-008-motor-de-automatizaciones.md) | Dónde viven las automatizaciones de SICOT | Aceptada |
-| [009](./ADR-009-terminacion-tls.md) | Dónde termina TLS y por qué hoy no hay HTTPS | Aceptada |
+| [009](./ADR-009-terminacion-tls.md) | Dónde termina TLS | Aceptada (ejecutada: Caddy, y desde el 05-11-2026 el túnel de Cloudflare con certificado público) |
 | [010](./ADR-010-versionado-de-la-api.md) | Versionado de la API y política de compatibilidad | Aceptada |
 | [011](./ADR-011-arranque-fail-closed-y-compuertas-de-seguridad.md) | Arranque fail closed y qué escáner es compuerta en el CI | Aceptada |
 | [012](./ADR-012-aplicacion-movil.md) | Qué es "la aplicación móvil" de SICOT | Aceptada |
@@ -67,3 +79,5 @@ parte del valor.
 | [017](./ADR-017-actualizacion-automatica.md) | Que el servidor y la aplicación se actualicen solos | Aceptada (ejecutada el 10-11-2026) |
 | [018](./ADR-018-imagen-del-frontend.md) | Cómo se construye la imagen que sirve la aplicación web | Aceptada (ejecutada el 01-12-2026) |
 | [019](./ADR-019-que-vigila-sicot-de-si-mismo.md) | Qué vigila SICOT de sí mismo, y qué queda fuera | Aceptada (ejecutada el 01-12-2026) |
+| [020](./ADR-020-imagen-del-backend.md) | Cómo se mantienen al día los paquetes de la imagen del backend | Aceptada (ejecutada el 02-12-2026) |
+| [021](./ADR-021-lo-que-se-pulsa-es-un-boton.md) | Lo que se pulsa es un `<button>` | Aceptada (ejecutada el 26-11-2026; era la 018 en su rama) |

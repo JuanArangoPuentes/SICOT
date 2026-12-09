@@ -43,8 +43,9 @@
 # Uso:
 #   ./scripts/respaldo-sicot.sh [directorio-destino]
 #
-# Programación diaria a las 2:00 (crontab -e):
-#   0 2 * * * /ruta/al/repo/scripts/respaldo-sicot.sh /var/backups/sicot >> /var/log/sicot-respaldo.log 2>&1
+# Programación diaria: la instala scripts/instalar-respaldo.sh como
+# sicot-respaldo.timer, con Persistent=true para que una cita perdida con el
+# equipo apagado corra al encender (cron la saltaba; ver INSTALACION.md, paso 4).
 #
 # La restauración sigue siendo deliberadamente manual: sobrescribe datos
 # oficiales y no debe poder ocurrir por accidente ni por un cron mal escrito.
@@ -67,6 +68,33 @@ DESTINO="${1:-./respaldos}"
 # detectar un problema que se descubre tarde sin que el disco crezca sin fin.
 CONSERVAR="${SICOT_BACKUPS_A_CONSERVAR:-14}"
 
+# ── De dónde salen el cifrado y la copia remota ────────────────────────────
+# La documentación dice que se configuran en el `.env` del servidor, y hasta el
+# 30-11-2026 nada las leía de ahí: este script solo miraba el entorno, la unidad
+# de systemd no se las pasaba y el auto-actualizador tampoco. Configurado tal
+# como dice el manual, el respaldo diario seguía saliendo en claro y en el mismo
+# disco, con un aviso en el log que nadie lee.
+#
+# Ahora, si una variable no viene en el entorno, se busca en el `.env` del clon
+# (o en el archivo que diga SICOT_ENV_ARCHIVO). Se leen SOLO las tres variables
+# SICOT_RESPALDO_*, línea a línea y sin `source`: el `.env` lleva la contraseña
+# de la base y el secreto de las sesiones, y ejecutarlo como shell expandiría
+# lo que haya dentro. El entorno manda sobre el archivo.
+ENV_ARCHIVO="${SICOT_ENV_ARCHIVO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env}"
+
+leer_del_env() {
+    local linea valor
+    [ -r "$ENV_ARCHIVO" ] || return 0
+    linea="$(grep -E "^[[:space:]]*$1=" "$ENV_ARCHIVO" | tail -n 1)" || return 0
+    valor="${linea#*=}"
+    valor="${valor%$'\r'}"
+    valor="$(printf '%s' "$valor" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    if [[ "$valor" =~ ^\"(.*)\"$ || "$valor" =~ ^\'(.*)\'$ ]]; then
+        valor="${BASH_REMATCH[1]}"
+    fi
+    printf '%s' "$valor"
+}
+
 # ── Cifrado (opcional) ─────────────────────────────────────────────────────
 # Dos formas, y se prefiere la primera:
 #
@@ -80,8 +108,8 @@ CONSERVAR="${SICOT_BACKUPS_A_CONSERVAR:-14}"
 #       se quiere proteger y el servidor ya es de confianza.
 #
 # Sin ninguna de las dos no se cifra y se avisa.
-GPG_DESTINATARIO="${SICOT_RESPALDO_GPG_DESTINATARIO:-}"
-GPG_CLAVE_ARCHIVO="${SICOT_RESPALDO_GPG_CLAVE_ARCHIVO:-}"
+GPG_DESTINATARIO="${SICOT_RESPALDO_GPG_DESTINATARIO:-$(leer_del_env SICOT_RESPALDO_GPG_DESTINATARIO)}"
+GPG_CLAVE_ARCHIVO="${SICOT_RESPALDO_GPG_CLAVE_ARCHIVO:-$(leer_del_env SICOT_RESPALDO_GPG_CLAVE_ARCHIVO)}"
 
 # ── Copia fuera del servidor (opcional) ────────────────────────────────────
 # Destino de `rsync`: una ruta local en OTRO disco montado
@@ -89,7 +117,14 @@ GPG_CLAVE_ARCHIVO="${SICOT_RESPALDO_GPG_CLAVE_ARCHIVO:-}"
 # (respaldos@otro-equipo:/srv/sicot/). Con SSH hace falta una clave sin frase
 # de paso para el usuario que corre el cron; el procedimiento está en
 # docs/operacion/BACKUP_Y_RESTAURACION.md.
-DESTINO_REMOTO="${SICOT_RESPALDO_DESTINO_REMOTO:-}"
+DESTINO_REMOTO="${SICOT_RESPALDO_DESTINO_REMOTO:-$(leer_del_env SICOT_RESPALDO_DESTINO_REMOTO)}"
+# El respaldo previo a cada despliegue (auto-actualizar-sicot.sh, como root) se
+# queda en el servidor: sirve para volver atrás si la versión nueva no arranca,
+# y si dependiera de la red o de una clave SSH que root no tiene, un fallo de la
+# copia bloquearía todos los despliegues. La copia remota es del diario.
+if [[ "${SICOT_RESPALDO_SOLO_LOCAL:-0}" == 1 ]]; then
+    DESTINO_REMOTO=""
+fi
 
 marca() { date '+%Y-%m-%d %H:%M:%S'; }
 log()   { echo "[$(marca)] $*"; }
@@ -184,7 +219,15 @@ log "Verificando la integridad del volcado…"
 #
 # Sin pg_restore local se usa el contenedor, pero por ENTRADA ESTÁNDAR en vez de
 # por volumen — `-i` sin `-t`, que no traduce el binario.
-if command -v pg_restore >/dev/null 2>&1; then
+#
+# En modo docker se usa SIEMPRE el del contenedor, aunque haya uno local (desde
+# el 30-11-2026). El formato del volcado es el del pg_dump del contenedor
+# (PostgreSQL 18), y un pg_restore más viejo no lo lee: el postgresql-client de
+# Ubuntu 24.04 es el 16, y responde «unsupported version in file header». Bastaba
+# con instalar el cliente en el servidor para diagnosticar otra cosa y todos los
+# respaldos pasaban a descartarse como ilegibles, y con ellos la actualización
+# automática, que no despliega sin respaldo previo.
+if [[ "$MODO" == "nativo" ]] && command -v pg_restore >/dev/null 2>&1; then
     verificar() { pg_restore -f - "$PARCIAL"; }
 elif [[ "$MODO" == "docker" ]]; then
     # Con el pg_restore del MISMO contenedor de la base, no con una imagen

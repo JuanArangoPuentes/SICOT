@@ -68,7 +68,7 @@ vi.mock('@/services/firmaService', () => ({
  * documentos y firma en sus efectos, y esas promesas simuladas se resuelven
  * DESPUÉS de que `render` haya vuelto. Sin esperar aquí, cada prueba dejaba
  * actualizaciones de estado cayendo fuera de act(...) y React lo avisaba por
- * consola en cada ejecución. Un aviso que sale siempre entrena al equipo a no
+ * consola en cada ejecución. Un aviso que sale siempre enseña a no
  * leer la salida de las pruebas, y entonces el aviso que sí importa tampoco se
  * lee. Además, esperar aquí es lo correcto: las aserciones miran el panel ya
  * asentado, no a medio cargar.
@@ -696,6 +696,9 @@ describe('SupervisorPanel', () => {
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
     expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'huella-del-borrador')
-    expect(screen.getByText(/firmé «Certificación de cumplimiento» tal como lo revisó/i)).toBeInTheDocument()
+    // Y le dice lo que sigue: cargarlo en el SECOP II, con los pasos en Documentos.
+    expect(screen.getByText(/firmé «Certificación de cumplimiento» tal como lo revisó/i)).toHaveTextContent(
+      'cárguelo en el SECOP II, en «Ejecución del contrato»',
+    )
   })
 })

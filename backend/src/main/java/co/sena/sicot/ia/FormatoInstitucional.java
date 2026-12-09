@@ -6,7 +6,7 @@ package co.sena.sicot.ia;
  * del mismo formato son los datos; esto no.
  *
  * <p>Cada número sale de medir el formato real que el Centro usa (carpeta
- * «Documentos/SICOT» del equipo del proyecto, y el .docx original cuando lo
+ * «Documentos/SICOT» del PC de desarrollo, y el .docx original cuando lo
  * hay): márgenes del {@code pgMar} de Word, posición del logo en el
  * encabezado, líneas base del pie. El pie con el código y la versión se copia
  * letra por letra, con la puntuación que trae cada formato («GCCON-F-018

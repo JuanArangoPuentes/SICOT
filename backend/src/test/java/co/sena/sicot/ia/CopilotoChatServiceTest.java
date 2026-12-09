@@ -58,7 +58,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * El chat del Copiloto: la clase más grande del paquete y la que recibe más
- * texto que nadie del equipo escribió — la pregunta del supervisor y un
+ * texto que no escribió SICOT — la pregunta del supervisor y un
  * historial de conversación que manda el cliente entero en cada llamada y que,
  * por tanto, puede venir forjado.
  *
@@ -249,7 +249,7 @@ class CopilotoChatServiceTest {
         servicio.responder(1L, "¿puedo cambiar el texto del acta?", null);
 
         assertThat(promptCapturado())
-                .contains("los arma SICOT con los datos del contrato; él no los redacta ni los sube")
+                .contains("los arma SICOT con los datos del contrato; él no los redacta ni los sube a SICOT")
                 .contains("el Copiloto solo las pasa a redacción formal")
                 .doesNotContain("que el Copiloto redacta automáticamente");
     }
@@ -293,6 +293,9 @@ class CopilotoChatServiceTest {
         assertThat(respuesta.accion().subpaso()).isEqualTo("4.2");
         assertThat(respuesta.respuesta()).isEqualTo("""
                 Está en el paso 4: Recepción (50% completado).
+
+                Para qué es este paso: recibe formalmente lo entregado: usted verifica los aportes a seguridad \
+                social y la factura electrónica, y firma el Acta de Recibo a Satisfacción (GIL-F-010).
 
                 Lo que le falta aquí:
 
@@ -684,6 +687,49 @@ class CopilotoChatServiceTest {
         verifyNoMoreInteractions(etapaService);
         verify(documentoService, atMost(1)).listarPorContrato(1L);
         verifyNoMoreInteractions(documentoService);
+    }
+
+    /**
+     * Cargar un documento en el SECOP II se hace fuera de SICOT, con los pasos
+     * que documentó Alex Zapata el 01-12-2026 (CargaEnSecop). Antes de eso cada
+     * una de estas preguntas caía en otro atajo y recibía, al instante y con
+     * aplomo, la respuesta a otra cosa: la ficha de qué es el Informe, la
+     * verificación de especificaciones del 2.3, la carga del acta firmada en el
+     * 2.1, o «en SICOT se cargan el Acta de Inicio firmada y las fotos».
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "¿Cómo subo el Informe de Supervisión al SECOP?",
+            "¿Cómo cargo un documento en el SECOP II?",
+            "sube el acta de recibo al SECOP",
+            "carga el documento en el secop",
+            "¿Dónde anexo el informe final en el SECOP II?"})
+    @DisplayName("«¿cómo subo … al SECOP?» contesta los pasos del SECOP II con el número del contrato")
+    void cargarEnElSecopContestaLosPasosDelSecop(String pregunta) {
+        given(etapaService.listarPorContrato(1L)).willReturn(contratoEnElPaso2());
+
+        ChatResponse r = servicio.responder(1L, pregunta, null);
+
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.SISTEMA);
+        assertThat(r.respuesta()).as(pregunta)
+                .startsWith("Así se carga un documento en el SECOP II")
+                .contains("CO1.PCCNTR.7986334")
+                .contains("«Ejecución del contrato»")
+                .contains("«Anexar»");
+        assertThat(r.accion().tipo()).isEqualTo(ChatResponse.TipoAccion.MOSTRAR_DOCUMENTOS);
+        verify(ollamaClient, never()).generar(anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("el prompt sabe cómo se carga un documento en el SECOP II, para las preguntas que van al modelo")
+    void elPromptSabeComoSeCargaEnElSecop() {
+        servicio.responder(1L, "¿qué hago si el SECOP no me deja anexar el informe?", null);
+
+        assertThat(promptCapturado())
+                .contains("él no los redacta ni los sube a SICOT")
+                .contains("entrar al SECOP II con su usuario y contraseña → «Contratos» → buscar el número del "
+                        + "contrato → «Detalle» → «Ejecución del contrato» → «Cargar nuevo» → «Buscar documento» → "
+                        + "«Anexar»");
     }
 
     /**
