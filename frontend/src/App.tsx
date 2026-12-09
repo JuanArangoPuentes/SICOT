@@ -10,6 +10,7 @@ import AvatarLayer, { type TourStep } from '@/components/AvatarLayer'
 import Settings from '@/components/Settings'
 import type { EstadoDeRegistros, Registro } from '@/components/Registros'
 import LoginScreen from '@/screens/LoginScreen'
+import { CambiarContrasenaModal } from '@/components/CambiarContrasenaModal'
 import CargandoPanel from '@/components/CargandoPanel'
 import LimiteDeErrores from '@/components/LimiteDeErrores'
 
@@ -215,7 +216,7 @@ function AppInner() {
 
   // Contrato asignado al supervisor (rol SUPERVISOR): el ACTIVO si existe.
   useEffect(() => {
-    if (!session || session.rol !== 'SUPERVISOR') {
+    if (!session || session.rol !== 'SUPERVISOR' || session.contrasenaTemporal) {
       setContrato(null)
       setCargandoContrato(false)
       return
@@ -429,6 +430,11 @@ function AppInner() {
   const conSesion = (rolesPermitidos: Rol[], contenido: (s: AuthResponse) => React.ReactNode) => {
     if (!session) return <Navigate to="/login" replace />
     if (!rolesPermitidos.includes(session.rol)) return <Navigate to={rutaDeRol(session)} replace />
+    // Con una contraseña temporal no hay panel que mostrar: el servidor responde
+    // 403 a todo menos al cambio. Al cambiarla llega una sesión nueva y se abre.
+    if (session.contrasenaTemporal) {
+      return <CambiarContrasenaModal correo={session.email} obligatorio onClose={logout} />
+    }
     return contenido(session)
   }
 

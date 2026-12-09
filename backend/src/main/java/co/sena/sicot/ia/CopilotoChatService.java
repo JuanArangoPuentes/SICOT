@@ -6,10 +6,8 @@ import co.sena.sicot.dto.ia.ChatRequest;
 import co.sena.sicot.dto.ia.ChatRequest.ChatTurno;
 import co.sena.sicot.dto.ia.ChatResponse;
 import co.sena.sicot.entity.Contrato;
-import co.sena.sicot.entity.Usuario;
 import co.sena.sicot.entity.enums.EstadoEtapa;
 import co.sena.sicot.exception.ResourceNotFoundException;
-import co.sena.sicot.security.SecurityUtils;
 import co.sena.sicot.service.ContratoService;
 import co.sena.sicot.service.Cronograma;
 import co.sena.sicot.service.CronogramaService;
@@ -249,37 +247,11 @@ public class CopilotoChatService {
     private final int esperaPrecalentadoSegundos;
 
     /**
-     * Preguntas en curso y respondidas hace poco, por (usuario, contrato,
-     * idSolicitud), para que el reintento de una misma pregunta no lance una
-     * segunda inferencia.
-     *
-     * <h2>El fallo que esto corrige</h2>
-     * En el teléfono, si el supervisor pasa a otra aplicación mientras espera,
-     * Android corta la conexión (a los 17 s, medido el 18-09-2026) y el cliente
-     * repite la pregunta al volver. La llamada bloqueante del primer intento no
-     * se cancela al cerrarse el socket: sigue hasta 240 s en Ollama ocupando la
-     * CPU y uno de los cupos de {@link LimitadorDeUsoIa}. El reintento
-     * competía con ella —el doble de lento, o un 429 si había otra inferencia— y
-     * la respuesta del primero se perdía. Ahora el reintento espera esa misma
-     * respuesta o la recibe ya guardada.
-     *
-     * <p>Acotado y en memoria a propósito: una respuesta solo sirve unos minutos
-     * y solo a quien la pidió; una tabla para esto sería almacenar
-     * conversaciones que nadie pidió guardar.
+     * Las preguntas en curso y respondidas hace poco, para que el reintento tras
+     * un corte no lance una segunda inferencia. Ver {@link SolicitudesRepetibles}.
+     * Guardarlas en una tabla sería almacenar conversaciones que nadie pidió guardar.
      */
-    private final ConcurrentHashMap<ClaveDeSolicitud, Solicitud> solicitudes = new ConcurrentHashMap<>();
-
-    private static final long VIGENCIA_DE_UNA_RESPUESTA_MS = TimeUnit.MINUTES.toMillis(10);
-    private static final int MAX_SOLICITUDES_RECORDADAS = 256;
-
-    private record ClaveDeSolicitud(Long usuarioId, Long contratoId, String idSolicitud) {
-    }
-
-    private static final class Solicitud {
-        private final CompletableFuture<ChatResponse> respuesta = new CompletableFuture<>();
-        /** Mientras está en curso no caduca: el reintento tiene que poder engancharse. */
-        private volatile long caducaEn = Long.MAX_VALUE;
-    }
+    private final SolicitudesRepetibles<ChatResponse> solicitudes;
 
     public CopilotoChatService(ContratoService contratoService, EtapaService etapaService,
                                OllamaClient ollamaClient, GuiaDelPasoActual guiaDelPasoActual,
@@ -298,6 +270,13 @@ public class CopilotoChatService {
         this.documentoService = documentoService;
         this.reloj = reloj;
         this.esperaPrecalentadoSegundos = esperaPrecalentadoSegundos;
+        // El primer intento puede esperar a un precalentado y luego a Ollama:
+        // dos tiempos límite, más un margen.
+        this.solicitudes = new SolicitudesRepetibles<>(reloj, 2L * esperaPrecalentadoSegundos + 30,
+                new SolicitudesRepetibles.Avisos("El Copiloto no pudo responder. Vuelva a preguntar.",
+                        "La respuesta del Copiloto está tardando más de lo normal. "
+                                + "Vuelva a preguntar en unos minutos.",
+                        "Se interrumpió la espera de la respuesta del Copiloto."));
     }
 
     /**
@@ -332,64 +311,7 @@ public class CopilotoChatService {
         Supplier<ChatResponse> trabajo = peticion.revisarPaso() != null
                 ? () -> revisarPaso(contratoId, peticion.revisarPaso(), peticion.pregunta(), alEscribir)
                 : () -> responder(contratoId, peticion.pregunta(), peticion.historial(), true, alEscribir);
-        String id = peticion.idSolicitud();
-        if (id == null || id.isBlank()) {
-            return trabajo.get();
-        }
-        Usuario usuario = SecurityUtils.currentUsuario();
-        ClaveDeSolicitud clave = new ClaveDeSolicitud(usuario == null ? null : usuario.getId(), contratoId, id);
-        olvidarLasCaducadas();
-        Solicitud nueva = new Solicitud();
-        Solicitud previa = solicitudes.putIfAbsent(clave, nueva);
-        if (previa != null) {
-            // La clave ya lleva al usuario, pero el acceso se vuelve a mirar:
-            // pudo perder el contrato entre el primer intento y este.
-            contratoService.buscar(contratoId);
-            log.info("Pregunta repetida del contrato {} (reintento tras un corte): se entrega la respuesta del "
-                    + "primer intento en vez de lanzar otra inferencia.", contratoId);
-            return esperarLaRespuesta(previa);
-        }
-        try {
-            ChatResponse respuesta = trabajo.get();
-            nueva.caducaEn = reloj.millis() + VIGENCIA_DE_UNA_RESPUESTA_MS;
-            nueva.respuesta.complete(respuesta);
-            return respuesta;
-        } catch (RuntimeException e) {
-            // Un fallo no se guarda: el reintento tiene que poder volver a
-            // intentarlo (Ollama puede haber vuelto).
-            solicitudes.remove(clave, nueva);
-            nueva.respuesta.completeExceptionally(e);
-            throw e;
-        }
-    }
-
-    private ChatResponse esperarLaRespuesta(Solicitud solicitud) {
-        // El primer intento puede esperar a un precalentado y luego a Ollama:
-        // dos tiempos límite, más un margen.
-        long limite = 2L * esperaPrecalentadoSegundos + 30;
-        try {
-            return solicitud.respuesta.get(limite, TimeUnit.SECONDS);
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof RuntimeException fallo) {
-                throw fallo;
-            }
-            throw new IaNoDisponibleException("El Copiloto no pudo responder. Vuelva a preguntar.", e.getCause());
-        } catch (TimeoutException e) {
-            throw new IaNoDisponibleException("La respuesta del Copiloto está tardando más de lo normal. "
-                    + "Vuelva a preguntar en unos minutos.");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IaNoDisponibleException("Se interrumpió la espera de la respuesta del Copiloto.", e);
-        }
-    }
-
-    private void olvidarLasCaducadas() {
-        long ahora = reloj.millis();
-        solicitudes.values().removeIf(s -> s.caducaEn <= ahora);
-        if (solicitudes.size() >= MAX_SOLICITUDES_RECORDADAS) {
-            // Las que siguen en curso se quedan: alguien puede estar esperándolas.
-            solicitudes.values().removeIf(s -> s.respuesta.isDone());
-        }
+        return solicitudes.atender(contratoId, peticion.idSolicitud(), () -> contratoService.buscar(contratoId), trabajo);
     }
 
     /**

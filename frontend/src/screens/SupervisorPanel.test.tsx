@@ -606,13 +606,54 @@ describe('SupervisorPanel', () => {
     documentos.generarDocumento.mockRejectedValue(new TypeError('Failed to fetch'))
     await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
 
-    await firmarActa()
+    // Sin servidor al alcance se reintenta dos veces (3 s y 10 s) y se dice.
+    vi.useFakeTimers()
+    try {
+      await firmarActa()
+      await act(async () => vi.advanceTimersByTimeAsync(13_000))
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(documentos.generarDocumento).toHaveBeenCalledTimes(3)
 
     const aviso = screen.getByText(/no pude generar «Certificación de cumplimiento»/i)
     expect(aviso).toHaveTextContent(/no hubo respuesta del servidor de SICOT/i)
     expect(aviso).toHaveTextContent(/no se firmó nada/i)
     expect(screen.queryByText(/copiloto ia/i)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Firmar documento' })).toBeEnabled()
+  })
+
+  // MDL-187: el servidor terminaba el borrador aunque el teléfono cortara la
+  // conexión, pero nadie lo recogía y había que redactarlo otra vez.
+  it('si el teléfono corta la conexión al generar, al volver recoge el mismo borrador y no firma nada', async () => {
+    const { documentos } = await prepararRedaccion()
+    const visibilidad = (estado: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => estado })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    let cortar!: (e: unknown) => void
+    documentos.generarDocumento
+      .mockReturnValueOnce(new Promise((_, rechazar) => (cortar = rechazar)))
+      .mockResolvedValueOnce(generado({ observaciones: 'Texto redactado.', observacionesRedactadasConIa: true }))
+    await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+
+    try {
+      await firmarActa()
+      await act(async () => visibilidad('hidden'))
+      await act(async () => cortar(new TypeError('Failed to fetch')))
+      // Fuera de SICOT no se repite nada: la conexión se volvería a cortar.
+      expect(documentos.generarDocumento).toHaveBeenCalledTimes(1)
+      await act(async () => visibilidad('visible'))
+    } finally {
+      visibilidad('visible')
+    }
+
+    expect(documentos.generarDocumento).toHaveBeenCalledTimes(2)
+    const [primera, repetida] = documentos.generarDocumento.mock.calls.map((c) => c[1].idSolicitud)
+    expect(primera).toBeTruthy()
+    expect(repetida).toBe(primera)
+    expect(screen.getByRole('dialog')).toHaveTextContent(/revisar antes de firmar/i)
+    expect(documentos.firmarDocumento).not.toHaveBeenCalled()
   })
 
   it('si el servidor rechaza un dato, dice cuál y no el «Error de validación» genérico', async () => {

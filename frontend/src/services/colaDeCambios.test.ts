@@ -53,7 +53,7 @@ function servidorFalso() {
     peticiones: [] as Peticion[],
     entregas: [] as Array<{ numero: number; fecha: string; descripcion: string }>,
     /** Respuesta forzada para una ruta: `{ status, message }`. */
-    forzar: new Map<string, { status: number; message: string }>(),
+    forzar: new Map<string, { status: number; message: string; codigo?: string }>(),
   }
   const json = (status: number, cuerpo?: unknown) =>
     new Response(cuerpo === undefined ? null : JSON.stringify(cuerpo), {
@@ -70,7 +70,7 @@ function servidorFalso() {
     estado.peticiones.push({ metodo, ruta, cuerpo, horaDeclarada })
 
     const forzada = estado.forzar.get(`${metodo} ${ruta}`)
-    if (forzada) return json(forzada.status, { status: forzada.status, message: forzada.message })
+    if (forzada) return json(forzada.status, forzada)
 
     if (metodo === 'GET' && ruta === '/api/contratos/1/etapas') return json(200, ETAPAS)
     if (metodo === 'GET' && ruta === '/api/contratos/1/entregas-acordadas')
@@ -220,6 +220,22 @@ describe('colaDeCambios', () => {
     expect(r.detenido).toBe('sin-sesion')
     expect(enviadas(servidor.estado)).toEqual([])
     expect(cambiosDeLaCola()).toHaveLength(1)
+  })
+
+  it('con la contraseña temporal sin cambiar, lo hecho sin red espera en vez de rechazarse', async () => {
+    servidor.estado.conectado = false
+    await cerrar(22, '2.2')
+    servidor.estado.conectado = true
+    servidor.estado.forzar.set('PATCH /api/subetapas/22/estado', {
+      status: 403,
+      message: 'Su contraseña es temporal.',
+      codigo: 'CONTRASENA_TEMPORAL',
+    })
+
+    const r = await reenviarLaCola()
+
+    expect(r.detenido).toBe('sin-sesion')
+    expect(cambiosDeLaCola()[0].estado).toBe('pendiente')
   })
 
   describe('las listas enteras no pisan lo que otro cambió', () => {
