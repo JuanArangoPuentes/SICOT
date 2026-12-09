@@ -56,3 +56,37 @@ describe('Registros · descargar en CSV', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
+
+// Con el servidor caído, o mientras la respuesta venía en camino, la bitácora
+// decía «Aún no hay acciones registradas»: falso sobre un contrato con historia.
+describe('Registros · cargando, error y vacío de verdad', () => {
+  it('mientras consulta no dice que no haya acciones', () => {
+    render(<Registros extra={[]} estado="cargando" />)
+
+    expect(screen.getByRole('status')).toHaveTextContent(/consultando la bitácora/i)
+    expect(screen.queryByText(/aún no hay acciones registradas/i)).not.toBeInTheDocument()
+  })
+
+  it('si la consulta falló lo dice y ofrece reintentar', () => {
+    const reintentar = vi.fn()
+    render(<Registros extra={[]} estado="error" onReintentar={reintentar} />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/no se pudo consultar la bitácora/i)
+    expect(screen.queryByText(/aún no hay acciones registradas/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(reintentar).toHaveBeenCalledOnce()
+  })
+
+  it('solo con la respuesta en la mano dice que está vacía', () => {
+    render(<Registros extra={[]} estado="listo" />)
+
+    expect(screen.getByText(/aún no hay acciones registradas/i)).toBeInTheDocument()
+  })
+
+  it('un refresco fallido no tapa la lista que ya se veía', () => {
+    render(<Registros extra={[registro]} estado="error" />)
+
+    expect(screen.getByText('Acta de Inicio firmada.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})

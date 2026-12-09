@@ -17,7 +17,7 @@ public interface RegistroRepository extends JpaRepository<Registro, Long> {
      *
      * <p>El listado global ya tenía tope; este no, y es el que más crece: cada
      * avance de subetapa, cada cambio de estado y cada firma dejan una entrada.
-     * Un contrato que recorre las 27 subetapas de GCCON-P-010 genera decenas de
+     * Un contrato que recorre las 21 subetapas de GCCON-P-010 genera decenas de
      * filas sin contar correcciones.
      */
     List<Registro> findByContratoIdOrderByFechaDesc(Long contratoId, Pageable limite);

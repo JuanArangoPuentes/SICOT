@@ -69,8 +69,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml   up -d --force-
 tiene que volver a iniciar sesión. No se pierde ningún dato — los tokens
 anteriores simplemente dejan de verificar.
 
-**Cuándo hacerlo:** ante cualquier sospecha de filtración, y obligatoriamente al
-salir alguien del equipo.
+**Cuándo hacerlo:** ante cualquier sospecha de filtración, y obligatoriamente cuando
+alguien deja de tener acceso al servidor.
 
 ### `DB_PASSWORD`
 
@@ -132,7 +132,7 @@ al entregar el servidor a otra persona.
 
 ## Cuándo hay que rotar, sin excepción
 
-1. **Cuando alguien deja el equipo** y tenía acceso al host. No importa en qué
+1. **Cuando alguien que tenía acceso al host deja de tenerlo.** No importa en qué
    términos se fue: el procedimiento no es sobre confianza, es sobre reducir el
    número de personas que conocen una llave activa.
 2. **Ante cualquier filtración, real o sospechada.** Rotar de más cuesta un

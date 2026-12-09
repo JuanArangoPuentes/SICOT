@@ -38,7 +38,7 @@ export default defineConfig({
   // con que alguien escriba la siguiente pantalla como se escribieron las
   // anteriores —con rejillas de columnas fijas— y nadie se enteraría hasta
   // abrirla en un teléfono. La auditoría del 16 de septiembre de 2026
-  // (docs/AUDITORIA_MOVIL_2026-09-16.md) midió 41 elementos recortados en una
+  // (docs/historico/AUDITORIA_MOVIL_2026-09-16.md) midió 41 elementos recortados en una
   // sola pantalla sin que ninguna compuerta dijera nada.
   //
   // No se borre por parecer un duplicado del de arriba: lo que cambia no es el

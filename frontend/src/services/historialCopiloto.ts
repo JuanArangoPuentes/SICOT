@@ -3,7 +3,7 @@
 // El panel mandaba el chat entero en cada pregunta. Eso tenía dos problemas.
 // El primero era un fallo seguro: ChatRequest rechaza con 400 un historial de
 // más de 80 turnos, y el tutorial solo ya deja 57 mensajes al recorrer los
-// seis pasos: la bienvenida, la guía de cada uno de los 27 sub-pasos, la
+// seis pasos: la bienvenida, la guía de cada uno de los 21 sub-pasos, la
 // revisión de cada paso (petición, descripción y respuesta), los cinco avisos
 // de documento firmado y los seis cierres. Con una docena de preguntas más se
 // pasa de 80, y desde ahí ninguna pregunta llegaba al modelo. El segundo era

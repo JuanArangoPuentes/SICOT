@@ -4,7 +4,7 @@
   // Existe para que el formateador se adapte al código que ya está escrito, y
   // no al revés. Con los valores por defecto de oxfmt, activar el formateador
   // reescribía los ~8.200 renglones de `src/` a un estilo distinto del que usa
-  // todo el equipo: eso no es formatear, es cambiar de convención a escondidas
+  // todo el código: eso no es formatear, es cambiar de convención a escondidas
   // dentro de un commit de mantenimiento.
 
   // El código del frontend no usa punto y coma ni comillas dobles. No es un
@@ -14,7 +14,7 @@
   "singleQuote": true,
 
   // Por defecto oxfmt corta en 100. Medido sobre `src/` antes de formatear, el
-  // percentil 95 de longitud de línea es 118: el equipo escribe cómodo por
+  // percentil 95 de longitud de línea es 118: el código se escribe cómodo por
   // encima de 100, y cortar ahí parte en dos un montón de líneas que hoy se
   // leen bien de un vistazo. 120 es el ancho que ya se estaba usando de hecho.
   "printWidth": 120,
