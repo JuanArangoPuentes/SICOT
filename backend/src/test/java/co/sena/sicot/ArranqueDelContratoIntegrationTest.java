@@ -466,6 +466,7 @@ class ArranqueDelContratoIntegrationTest extends PruebaDeIntegracion {
                         {"nombre":"Supervisor Ajeno Arranque","email":"ajeno.arranque@soy.sena.edu.co",
                          "password":"AjenoDelLote4*","telefono":"3000000000","rol":"SUPERVISOR"}
                         """));
+        darPorPropiasLasContrasenasAsignadas();
         return login("ajeno.arranque@soy.sena.edu.co", "AjenoDelLote4*");
     }
 

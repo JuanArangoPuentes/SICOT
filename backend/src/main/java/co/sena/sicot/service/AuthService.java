@@ -140,7 +140,7 @@ public class AuthService {
         // pulse «cerrar sesión», en vez de dejarla abierta hasta que caduque.
         rastro.abrir(usuario, jwtService.extraerJti(token), origen, dispositivo);
         return new AuthResponse(token, usuario.getId(), usuario.getNombre(),
-                usuario.getEmail(), usuario.getRol());
+                usuario.getEmail(), usuario.getRol(), usuario.isContrasenaTemporal());
     }
 
     /**
@@ -205,11 +205,12 @@ public class AuthService {
             throw new BusinessException("La contraseña nueva tiene que ser distinta de la actual.");
         }
         usuario.setPassword(passwordEncoder.encode(nueva));
+        usuario.setContrasenaTemporal(false);
         usuario.revocarSesiones();
         Usuario guardado = usuarioRepository.save(usuario);
         log.info("La cuenta {} cambió su contraseña; sus demás sesiones quedaron cerradas.", correo);
         return new AuthResponse(jwtService.generateToken(guardado), guardado.getId(), guardado.getNombre(),
-                guardado.getEmail(), guardado.getRol());
+                guardado.getEmail(), guardado.getRol(), guardado.isContrasenaTemporal());
     }
 
     private boolean coincide(String password, String hash) {
