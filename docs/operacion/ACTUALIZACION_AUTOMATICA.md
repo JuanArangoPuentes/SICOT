@@ -117,6 +117,31 @@ sudo rm /etc/systemd/system/sicot-auto-actualizar.{service,timer}
 sudo systemctl daemon-reload
 ```
 
+### Antes de fusionar una migración a `master`
+
+La vuelta atrás automática devuelve el **código**, no el esquema: si la versión
+nueva aplicó una migración de Flyway y después no quedó sana, el código
+anterior arranca sobre el esquema ya migrado. Con una migración que solo
+**añade** (una tabla, una columna que admite vacío, un índice, un valor
+permitido más) eso funciona: Flyway ignora por defecto las migraciones que el
+código no conoce, e Hibernate solo comprueba las columnas que usan sus
+entidades. Con una que **renombra o borra**, el código anterior no arranca, la
+vuelta atrás también falla y el servidor queda caído.
+
+De ahí la regla para todo cambio de esquema desde la 1.0.0: **migraciones
+compatibles hacia atrás**. Primero se añade lo nuevo y se despliega; lo viejo se
+quita en una versión posterior, cuando ningún código en servicio lo usa. Y antes
+de fusionar, la migración se ensaya contra una copia de los datos reales con
+[`docker-compose.ensayo.yml`](../../docker-compose.ensayo.yml) (el procedimiento
+está en su encabezado). Si el respaldo está cifrado, se descifra primero en el
+portátil (`gpg --decrypt sicot-….dump.gpg > sicot-….dump`) y se borra al
+terminar: son los datos reales del Centro. El ensayo es lo único que va antes,
+porque el servidor aplica la migración solo, a los diez minutos de la fusión.
+
+Si aun así la vuelta atrás falla, el registro lo dice («CRÍTICO») y el respaldo
+hecho justo antes de desplegar es el más reciente de la carpeta de respaldos; la
+restauración es manual: [`BACKUP_Y_RESTAURACION.md`](BACKUP_Y_RESTAURACION.md).
+
 ### Comprobar desde fuera qué versión está sirviendo
 
 Sin entrar al servidor, desde cualquier sitio:

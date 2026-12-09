@@ -30,7 +30,7 @@ import java.util.function.Supplier;
  * hoy ni el semáforo, así que «¿cuántos días me quedan?» o «¿voy atrasado?» se
  * contestaban con una cuenta inventada que podía contradecir la alerta roja
  * que la pantalla Alertas mostraba para ese mismo contrato — la doble verdad
- * que el equipo había eliminado al dejar el cálculo solo en
+ * que ya se había eliminado al dejar el cálculo solo en
  * {@code service/Cronograma.java}. Las de datos fijos tardaban entre 21 y 158 s
  * para que un modelo de 3B/7B copiara un «450000000.00» sin separadores, que
  * puede leer como 45 millones. Es la misma clase de dato que ADR-006 y ADR-008

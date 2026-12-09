@@ -167,24 +167,13 @@ jobs:
       - name: Chequeo de tipos
         run: npm run typecheck
 
-      - name: Linter (ESLint · reglas de hooks y accesibilidad)
-        # Desde el 20-11-2026. Antes del formato y después de los tipos, por el
-        # mismo criterio: de los tres, el que señala defectos reales va primero.
-        #
-        # QUÉ VE ESTO QUE NO VEÍA NADIE. `oxfmt` es un FORMATEADOR y `tsc`
-        # comprueba tipos; ninguno de los dos mira las dependencias de un
-        # `useEffect` (un cierre obsoleto no es un error de tipos: no revienta,
-        # simplemente la pantalla muestra el contrato anterior) ni la
-        # accesibilidad, que para una entidad del Estado colombiano es exigible
-        # por la Resolución 1519 de 2020 del MinTIC. Semgrep, que ya corre en
-        # `analisis-estatico`, mira seguridad: es otra cosa.
-        #
-        # SIN `--max-warnings` A PROPÓSITO. Las reglas que rompen algo de verdad
-        # están en `error` (ver frontend/eslint.config.js); las que señalan deuda
-        # que se paga pantalla por pantalla están en `warn` y quedan a la vista
-        # sin tumbar el build. Un linter que se añade a 29 000 líneas y falla con
-        # mil avisos el primer día no se arregla: se desactiva — la lección de
-        # MDL-145, aplicada por delante.
+      - name: Linter y accesibilidad
+        # La compuerta de MDL-151. `eslint-plugin-jsx-a11y` es lo que convierte
+        # la accesibilidad que exige la Resolución 1519 de 2020 en algo que una
+        # máquina comprueba en cada PR, en vez de depender de que alguien se
+        # acuerde de revisarla. Corre con `--max-warnings=0`: un aviso nuevo
+        # también para el job, porque un aviso que nadie atiende es ruido y
+        # acaba enseñando a ignorar el linter.
         run: npm run lint
 
       - name: Chequeo de formato
@@ -254,7 +243,7 @@ jobs:
     # Antes esto y OWASP Dependency-Check vivían en el mismo job, y eso ataba la
     # duración del conjunto a la del más lento: Dependency-Check descarga la base
     # de la NVD y tarda más de media hora. Un chequeo obligatorio de 35 minutos
-    # en un equipo de tres personas no se tolera dos semanas — se termina
+    # con una sola persona a cargo no se tolera dos semanas — se termina
     # quitando de la lista, y entonces no hay compuerta ninguna, que es
     # exactamente el estado del que venimos (ver ADR-011).
     #
@@ -281,7 +270,7 @@ jobs:
       - name: Auditar el árbol completo del frontend
         working-directory: frontend
         # `high` para el árbol de desarrollo: por debajo de eso el ruido supera
-        # a la señal, y el equipo aprendería a ignorar el job — que es peor que
+        # a la señal, y se aprendería a ignorar el job — que es peor que
         # no tenerlo.
         run: npm audit --audit-level=high
 

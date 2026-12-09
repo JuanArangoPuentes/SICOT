@@ -59,6 +59,24 @@ public class ExtraccionContratoService {
     @Value("${sicot.ia.presupuesto-extraccion-seconds:900}")
     private long presupuestoSegundos;
 
+    /**
+     * Lo más que puede ocupar el modelo en una extracción, sumando todas sus
+     * llamadas ({@code sicot.ia.extraccion.tope-segundos}).
+     *
+     * <p>El presupuesto de arriba protege los hilos de Tomcat; este, la
+     * respuesta. La extracción no manda nada hasta terminar y el túnel de
+     * Cloudflare corta a los 100 s una petición callada: con 240 s por llamada,
+     * Gestión recibía un 524 y perdía también lo que el código ya había leído
+     * del documento. 60 s y no más porque después todavía se consulta el SECOP
+     * (dos consultas de hasta 10 s). Lo que el modelo no alcance se queda sin
+     * proponer y la persona lo diligencia, como cuando el modelo no responde.
+     *
+     * <p>Con valor inicial, y no solo el de {@code @Value}, porque las pruebas
+     * construyen el servicio a mano.
+     */
+    @Value("${sicot.ia.extraccion.tope-segundos:60}")
+    private long topeDelModeloSegundos = 60;
+
     private final ExtraccionDeterminista extraccionDeterminista;
 
     private final DocxTextExtractor docxTextExtractor;
@@ -106,6 +124,7 @@ public class ExtraccionContratoService {
         }
 
         long limite = System.nanoTime() + Duration.ofSeconds(presupuestoSegundos).toNanos();
+        long finDelTopeDelModelo = System.nanoTime() + Duration.ofSeconds(topeDelModeloSegundos).toNanos();
         int procesados = 0;
         List<String> sinTexto = new java.util.ArrayList<>();
 
@@ -152,7 +171,7 @@ public class ExtraccionContratoService {
                 break;
             }
             if (faltaAlgo) {
-                resultado = combinar(resultado, conElModelo(leido));
+                resultado = combinar(resultado, conElModelo(leido, finDelTopeDelModelo));
             }
             procesados++;
         }
@@ -348,7 +367,7 @@ public class ExtraccionContratoService {
      * Lo que el modelo aporta de un archivo (el objeto y el tipo), combinado
      * con lo que ya se leyó de él sin modelo.
      */
-    private ExtraccionContratoResponse conElModelo(Leido leido) {
+    private ExtraccionContratoResponse conElModelo(Leido leido, long finDelTopeDelModelo) {
         String nombreOriginal = leido.nombre();
         String texto = leido.texto();
         ExtraccionContratoResponse deterministica = leido.deterministica();
@@ -399,10 +418,18 @@ public class ExtraccionContratoService {
 
         log.info("Extrayendo datos de '{}' ({} caracteres, {} enviados) con Ollama...",
                 nombreOriginal, texto.length(), textoRecortado.length());
+        Duration queda = Duration.ofNanos(finDelTopeDelModelo - System.nanoTime());
+        if (queda.isNegative() || queda.isZero()) {
+            // Ya se gastó el tope en otro archivo: lo leído sin modelo se
+            // devuelve igual, como cuando el modelo no responde.
+            log.warn("Sin tiempo para el modelo en '{}' (tope de {} s); se devuelve lo leído del documento.",
+                    nombreOriginal, topeDelModeloSegundos);
+            return deterministica;
+        }
         long inicio = System.currentTimeMillis();
         String respuestaCruda;
         try {
-            respuestaCruda = ollamaClient.generar(prompt, true);
+            respuestaCruda = ollamaClient.generarConTope(prompt, true, queda);
         } catch (IaNoDisponibleException | co.sena.sicot.exception.DemasiadasSolicitudesException e) {
             // Lo que el código ya leyó del documento no depende del modelo: si
             // el modelo no responde, se devuelve eso en vez de perderlo todo.

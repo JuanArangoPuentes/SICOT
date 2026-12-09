@@ -65,6 +65,9 @@ SICOT_FORZAR="${SICOT_FORZAR:-0}"
 # el commit en el que está el clon. Ver «QUÉ SE COMPARA» más abajo.
 SICOT_ESTADO="$SICOT_DIR/.ultimo-despliegue"
 SICOT_FALLIDO="$SICOT_DIR/.ultimo-fallo"
+# El commit por el que ya se avisó de que el respaldo previo falla. Ver el
+# paso 1: ese fallo se reintenta cada vuelta, pero se avisa una sola vez.
+SICOT_AVISO_RESPALDO="$SICOT_DIR/.ultimo-aviso-respaldo"
 
 # git se niega a trabajar sobre un repositorio que es de otro usuario: desde la
 # 2.35.2 responde «detected dubious ownership» y no hace nada. Y este script
@@ -136,16 +139,16 @@ avisar_fallo() {
   [ "$SICOT_AVISAR_GH" = "1" ] || return 0
   command -v gh > /dev/null 2>&1 || return 0
   gh auth status > /dev/null 2>&1 || return 0
+  # El repositorio es PÚBLICO: la incidencia dice qué pasó y dónde mirar, y
+  # nada más. Hasta el 30-11-2026 llevaba las últimas 40 líneas del registro
+  # (salida de docker build y del respaldo, nombre del equipo, rutas), que no
+  # tienen por qué estar a la vista de cualquiera; quien diagnostica las lee en
+  # el servidor.
   gh issue create \
     --title "El despliegue automático del servidor falló ($(date '+%Y-%m-%d %H:%M'))" \
-    --body "$(printf '%s\n\n%s\n\n%s\n' \
+    --body "$(printf '%s\n\n%s\n' \
       "$detalle" \
-      "Servidor: $(hostname). Clon: $SICOT_DIR. Rama: $SICOT_RAMA." \
-      "Últimas líneas del registro ($SICOT_LOG):
-
-\`\`\`
-$(tail -n 40 "$SICOT_LOG" 2>/dev/null)
-\`\`\`")" \
+      "Rama: $SICOT_RAMA. El detalle está en el registro del servidor: $SICOT_LOG")" \
     > /dev/null 2>&1 || true
 }
 
@@ -256,11 +259,21 @@ registrar "INICIO  $SICOT_RAMA: ${ANTES:0:8} → ${NUEVO:0:8} · $(git_del_clon 
 # arranque nuevo haya podido migrar. Flyway no deshace una migración.
 if [ -x scripts/respaldo-sicot.sh ]; then
   mkdir -p "$SICOT_RESPALDOS"
-  if scripts/respaldo-sicot.sh "$SICOT_RESPALDOS" >> "$SICOT_LOG" 2>&1; then
+  # SOLO_LOCAL: este respaldo es para poder volver atrás, y no debe depender de
+  # la red ni de una clave SSH que root no tiene (ver respaldo-sicot.sh). El
+  # cifrado sí aplica: lee las SICOT_RESPALDO_* del .env del clon.
+  if SICOT_RESPALDO_SOLO_LOCAL=1 scripts/respaldo-sicot.sh "$SICOT_RESPALDOS" >> "$SICOT_LOG" 2>&1; then
     registrar "RESPALDO  hecho en $SICOT_RESPALDOS"
   else
     registrar "ABORTADO  el respaldo falló. No se actualiza sin respaldo (ADR-002)."
-    avisar_fallo "El respaldo previo falló, así que el servidor NO se actualizó. Sigue corriendo ${ANTES:0:8}."
+    # Se reintenta en la vuelta siguiente —la causa suele ser pasajera: la base
+    # reiniciándose, el disco que se libera—, pero se avisa UNA vez por commit.
+    # Antes cada vuelta abría una incidencia nueva: 144 al día hasta que
+    # alguien lo arreglara.
+    if [ "$NUEVO" != "$(cat "$SICOT_AVISO_RESPALDO" 2>/dev/null)" ]; then
+      avisar_fallo "El respaldo previo falló, así que el servidor NO se actualizó. Sigue corriendo ${ANTES:0:8}. Se reintenta cada vuelta; este aviso no se repite para ${NUEVO:0:8}."
+      echo "$NUEVO" > "$SICOT_AVISO_RESPALDO"
+    fi
     exit 1
   fi
 else
