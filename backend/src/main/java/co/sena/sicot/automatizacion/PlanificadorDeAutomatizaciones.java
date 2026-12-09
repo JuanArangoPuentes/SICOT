@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 /**
  * El reloj del motor: lo único de este módulo que decide <b>cuándo</b>.
@@ -76,9 +77,13 @@ public class PlanificadorDeAutomatizaciones {
      * Evalúa las reglas de calendario, todos los días a las 06:00.
      *
      * <p>Antes de la jornada, para que los avisos del día estén puestos cuando
-     * el supervisor entra, y no a mediodía. Y después de las 03:00 en que corre
-     * {@code VigilanciaDeAlmacenamiento}, para no solapar las dos tareas
-     * pesadas de la noche.
+     * el supervisor entra, y no a mediodía. ({@code VigilanciaDeAlmacenamiento}
+     * ya no corre a una hora fija de la noche: corre cada seis horas contadas
+     * desde el arranque, y es una lectura liviana que no estorba a esta.)
+     *
+     * <p>Un cron no se recupera solo: si el backend estaba apagado o
+     * reiniciándose a las 06:00, ese día no había avisos. Por eso
+     * {@link #recuperarAlArrancar()} también lo evalúa (ver {@link #HORA_DEL_CALENDARIO}).
      */
     @Scheduled(cron = "0 0 6 * * *", zone = ZonaHoraria.PROPIEDAD)
     public void evaluarCalendario() {
@@ -93,10 +98,10 @@ public class PlanificadorDeAutomatizaciones {
     /**
      * Purga diaria de la cola, a las 05:00.
      *
-     * <p>Entre la comprobación del respaldo (04:00) y la evaluación del
-     * calendario (06:00): así la tabla llega encogida a la pasada que va a
-     * escribir en ella, y el respaldo de las 02:00 todavía conserva lo que se
-     * borra aquí durante los días de retención que fija ADR-002.
+     * <p>Antes de la evaluación del calendario (06:00): así la tabla llega
+     * encogida a la pasada que va a escribir en ella, y el respaldo de las
+     * 02:00 todavía conserva lo que se borra aquí durante los días de
+     * retención que fija ADR-002.
      */
     @Scheduled(cron = "0 0 5 * * *", zone = ZonaHoraria.PROPIEDAD)
     public void purgarLaCola() {
@@ -114,6 +119,13 @@ public class PlanificadorDeAutomatizaciones {
      * <p>El primer sondeo tardaría lo que diga {@code sicot.automatizacion.sondeo}
      * en llegar. No es mucho, pero un despliegue que interrumpió el envío de un
      * aviso debería retomarlo en cuanto pueda, no en cuanto toque.
+     *
+     * <p>Y si ya pasaron las 06:00 de hoy en la zona del Centro, se evalúa el
+     * calendario: el cron de las 06:00 no se recupera solo, y un backend que
+     * se reinició a esa hora (una actualización, un corte de luz) dejaba el
+     * día sin avisos. Evaluarlo otra vez el mismo día no duplica nada: la
+     * clave de idempotencia de cada regla de calendario no depende de la hora
+     * (contrato y umbral, tramo o semana) y la base rechaza la repetida.
      */
     @Scheduled(initialDelay = 15_000, fixedDelay = Long.MAX_VALUE)
     public void recuperarAlArrancar() {
@@ -125,5 +137,13 @@ public class PlanificadorDeAutomatizaciones {
         } catch (Exception e) {
             log.error("Fallo recuperando tareas pendientes al arrancar.", e);
         }
+        // Aparte del try de arriba: que la cola falle no es motivo para dejar
+        // el día sin avisos, ni al revés.
+        if (!LocalTime.now(reloj).isBefore(HORA_DEL_CALENDARIO)) {
+            evaluarCalendario();
+        }
     }
+
+    /** La hora del cron de {@link #evaluarCalendario()}, para saber al arrancar si ya pasó. */
+    static final LocalTime HORA_DEL_CALENDARIO = LocalTime.of(6, 0);
 }

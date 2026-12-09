@@ -58,7 +58,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * El chat del Copiloto: la clase más grande del paquete y la que recibe más
- * texto que nadie del equipo escribió — la pregunta del supervisor y un
+ * texto que no escribió SICOT — la pregunta del supervisor y un
  * historial de conversación que manda el cliente entero en cada llamada y que,
  * por tanto, puede venir forjado.
  *
@@ -293,6 +293,9 @@ class CopilotoChatServiceTest {
         assertThat(respuesta.accion().subpaso()).isEqualTo("4.2");
         assertThat(respuesta.respuesta()).isEqualTo("""
                 Está en el paso 4: Recepción (50% completado).
+
+                Para qué es este paso: recibe formalmente lo entregado: usted verifica los aportes a seguridad \
+                social y la factura electrónica, y firma el Acta de Recibo a Satisfacción (GIL-F-010).
 
                 Lo que le falta aquí:
 

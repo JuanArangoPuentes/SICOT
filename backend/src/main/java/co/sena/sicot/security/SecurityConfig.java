@@ -66,7 +66,15 @@ public class SecurityConfig {
                         auth.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll();
                     }
                     auth.requestMatchers("/actuator/health").permitAll();
+                    // El resto del actuator (metrics, prometheus, info) es del
+                    // ADMINISTRADOR. Hasta la salida a producción (01-12-2026)
+                    // bastaba cualquier sesión: un supervisor podía leer la
+                    // latencia por ruta, la memoria y el pool de la base, que
+                    // no le sirven de nada y le cuentan a quien no debe cómo
+                    // está hecho el servidor. Va después de /actuator/health,
+                    // que sigue libre para el healthcheck del contenedor.
                     auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
+                    auth.requestMatchers("/actuator/**").hasRole("ADMINISTRADOR");
 
                     // ── Pre-filtro de rol por ruta ──────────────────────────
                     // Spring MVC resuelve y valida los argumentos del método

@@ -65,30 +65,26 @@ server {
     # por defecto), pero eso no protege a la aplicación: quien las necesita es
     # la página.
     #
-    # Van dentro de un `include` reutilizable porque `add_header` NO se hereda
-    # cuando un bloque `location` declara sus propias cabeceras: el bloque de
-    # assets de más abajo añade Cache-Control, y sin repetir estas aquí, todos
-    # los .js y .css quedarían servidos sin ninguna protección. Es el error
-    # clásico al endurecer nginx y no da ningún síntoma visible.
+    # Se REPITEN en cada `location` que sirve archivos (`/`, `= /index.html` y
+    # el de assets) porque `add_header` NO se hereda: en cuanto un bloque
+    # declara una cabecera propia —el de assets y el de index.html añaden
+    # Cache-Control— deja de recibir todas las del nivel de arriba. Sin
+    # repetirlas, los .js, los .css o el propio index.html saldrían sin ninguna
+    # protección. Es el error clásico al endurecer nginx y no da ningún síntoma
+    # visible: quien toque un bloque, que revise los otros.
     #
     # Sobre la CSP: `script-src 'self'` basta porque Vite compila a archivos
     # externos, sin scripts en línea. `style-src` admite 'unsafe-inline'
-    # porque Tailwind y React inyectan estilos en línea en tiempo de
+    # porque React inyecta estilos en línea en tiempo de
     # ejecución; restringirlo rompería la interfaz.
-    # `style-src` ya NO admite dominios externos: las tipografías se sirven desde
-    # este mismo origen (ver frontend/src/fuentes.css), así que no hay ninguna
-    # excepción de terceros que mantener
-    # Space Grotesk e IBM Plex. La primera versión de esta CSP no los incluía y
-    # BLOQUEABA las tipografías: la interfaz caía a las fuentes del sistema, con
-    # un error en consola y sin ningún síntoma en el servidor. Es la clase de
-    # regresión que una CSP introduce muy fácil, porque solo se ve en el
-    # navegador del usuario.
-    #
-    # Nota para el futuro: alojar las tipografías en el propio servidor sería
-    # mejor que depender de un tercero — funcionaría sin conexión (que es
-    # justo lo que necesita la instalación de escritorio de ADR-001), evitaría
-    # que la IP de cada funcionario llegue a Google, y quitaría una petición
-    # externa que bloquea el pintado. Queda anotado en ADR-004.
+    # `style-src` y `font-src` NO admiten dominios externos: las tipografías
+    # (Space Grotesk e IBM Plex) se sirven desde este mismo origen, en
+    # public/fuentes (ver frontend/src/fuentes.css), así que no hay ninguna
+    # excepción de terceros que mantener. Así funcionan sin conexión y la IP de
+    # cada funcionario no sale hacia nadie. Si algún día se vuelve a cargar una
+    # fuente de fuera, la CSP la bloqueará en silencio: la interfaz caería a las
+    # fuentes del sistema con un error en la consola del navegador y ningún
+    # síntoma en el servidor.
     #
     # ── Por qué `connect-src` depende del entorno ────────────────────────────
     #
@@ -205,8 +201,10 @@ server {
         proxy_request_buffering off;
 
         # Una pregunta abierta al Copiloto sobre CPU tarda minutos
-        # (`OLLAMA_TIMEOUT_SECONDS`, 900 s por omisión). Con el minuto que trae
-        # nginx por defecto, el proxy cortaría la respuesta antes que el modelo.
+        # (`OLLAMA_TIMEOUT_SECONDS`, 240 s por omisión en
+        # application.properties, y cada despliegue puede subirlo). Con el
+        # minuto que trae nginx por defecto, el proxy cortaría la respuesta
+        # antes que el modelo; el margen holgado de aquí cubre un tope subido.
         proxy_read_timeout 960s;
         proxy_send_timeout 960s;
 
@@ -216,8 +214,16 @@ server {
         client_max_body_size 25m;
     }
 
-    location ^~ /actuator/ {
+    # Del actuator solo sale la salud, que es lo único que se consulta desde
+    # fuera (los chequeos van al 8080 directo). El resto de puntos —info,
+    # métricas, lo que un cambio de configuración exponga mañana— describen
+    # el servidor por dentro y no tienen por qué ser públicos por este puerto.
+    location = /actuator/health {
         proxy_pass $sicot_backend;
+    }
+
+    location ^~ /actuator/ {
+        return 404;
     }
 
     # La documentación de la API, para alcanzarla también por este puerto.
@@ -233,9 +239,29 @@ server {
         proxy_pass $sicot_backend;
     }
 
+    # index.html, sin caché a ciegas. Es lo único sin hash en el nombre y es el
+    # que dice qué trozos con hash pedir: si el navegador reutiliza uno viejo
+    # tras un redespliegue, pide trozos que ya no existen y el panel no carga.
+    # "no-cache" no impide guardarlo, obliga a revalidar (304 si no cambió).
+    #
+    # Toda respuesta que sea index.html pasa por aquí: `/` llega por la
+    # directiva `index` y cualquier ruta de la SPA por el `try_files` de
+    # `location /`, y las dos son redirecciones internas a /index.html que
+    # vuelven a buscar su `location`. Lleva las MISMAS cabeceras de seguridad
+    # que `location /` (ver la nota de herencia de add_header, arriba).
+    location = /index.html {
+        add_header Cache-Control "no-cache" always;
+        add_header Content-Security-Policy $csp always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    }
+
     location / {
-        # SICOT no usa router de navegador (la pantalla se controla por estado en
-        # App.tsx), pero esto evita 404 si alguien navega directo a una ruta.
+        # Las rutas de la SPA (/supervisor/bandeja…) no existen en disco: se
+        # sirve index.html y el router del navegador decide (ADR-007).
         try_files $uri $uri/ /index.html;
 
         add_header Content-Security-Policy $csp always;
