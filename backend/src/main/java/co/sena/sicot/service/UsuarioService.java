@@ -116,20 +116,37 @@ public class UsuarioService {
         usuario.setRol(Rol.SUPERVISOR);
         usuario.setActivo(true);
         Usuario creado = usuarioRepository.save(usuario);
+        // El correo con la clave NO sale aquí: sale con
+        // enviarCredencialesAlInvitado, una vez confirmada la transacción. Si
+        // saliera dentro y algo fallara después (la asignación, la auditoría),
+        // al supervisor le llegaría la clave de una cuenta que no existe.
+        return new SupervisorInvitado(creado, clave, false);
+    }
 
-        boolean enviadas = false;
+    /**
+     * Le manda al supervisor recién creado su usuario y su clave. Se llama
+     * <b>después</b> de confirmar la transacción que creó la cuenta, y por eso
+     * no lleva {@code @Transactional}: un correo no se puede deshacer, así que
+     * solo sale cuando ya no hay nada que deshacer.
+     *
+     * @return el mismo invitado, con {@code credencialesEnviadas} según si el correo salió
+     */
+    public SupervisorInvitado enviarCredencialesAlInvitado(SupervisorInvitado invitado) {
+        if (!invitado.cuentaCreada()) {
+            return invitado;
+        }
+        Usuario creado = invitado.usuario();
         try {
-            emailService.enviarCredenciales(creado.getEmail(), creado.getNombre(), clave);
-            enviadas = true;
+            emailService.enviarCredenciales(creado.getEmail(), creado.getNombre(), invitado.claveNueva());
+            return new SupervisorInvitado(creado, invitado.claveNueva(), true);
         } catch (Exception e) {
             // La cuenta queda creada igual, y quien invita se entera por la
-            // respuesta: sin correo configurado, la clave se la entrega él. Si
-            // esto tumbara la transacción, un servidor de correo mal puesto
-            // impediría asignar contratos, que es lo único que no puede pasar.
+            // respuesta: sin correo configurado, la clave se la entrega él. Un
+            // servidor de correo mal puesto no puede impedir asignar contratos.
             log.warn("Supervisor {} creado, pero no se le pudieron enviar las credenciales: {}",
                     creado.getEmail(), e.getMessage());
+            return invitado;
         }
-        return new SupervisorInvitado(creado, clave, enviadas);
     }
 
     @Transactional

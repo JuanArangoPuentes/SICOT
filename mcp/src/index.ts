@@ -9,7 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { sicotFetch } from "./sicotClient.js";
 
-const server = new McpServer({ name: "sicot", version: "0.1.0" });
+const server = new McpServer({ name: "sicot", version: "1.0.0" });
 
 const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
 

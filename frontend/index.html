@@ -20,6 +20,11 @@
     <!-- SICOT es un sistema institucional interno y no debe aparecer en
          buscadores; public/robots.txt dice lo mismo a los rastreadores. -->
     <meta name="robots" content="noindex, nofollow" />
+    <!-- El mismo icono del instalador y del APK (src-tauri/icons/icon.ico),
+         copiado a public/. Sin él, /favicon.ico devolvía el index.html y la
+         pestaña quedaba con el icono genérico. Lo cubre `img-src 'self'` de la
+         CSP de nginx: sale del mismo origen. -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <meta property="og:title" content="SICOT — Centro Tecnológico del Mobiliario (SENA)" />
     <meta
       property="og:description"

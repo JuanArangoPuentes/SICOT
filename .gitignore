@@ -17,22 +17,28 @@ target/
 direct-dependencies.txt
 dependency-tree.txt
 
-# --- Herramientas de agentes de IA (locales, no se comparten) -----------------
-# Se ignora TODO .claude/ salvo `launch.json`, que sí es configuración del
-# proyecto (define cómo se arranca el frontend).
-#
-# La regla se escribe en negativo a propósito: estas herramientas (GSD, Spec
-# Kit, worktrees de agentes...) instalan y renombran carpetas con frecuencia, y
-# una lista de exclusiones concretas se queda corta enseguida — así fue como
-# estuvieron a punto de commitearse 41 archivos de una de ellas.
-#
-# GSD en particular instala ~12 MB de maquinaria regenerable; no tiene sentido
-# versionarla, y no todo el equipo usa el mismo asistente. Para instalarla:
-#   npx @opengsd/gsd-core@latest --local --claude
-.claude/*
-!.claude/launch.json
+# --- Configuración local de editores y asistentes ----------------------------
+# Lo que cada máquina pone para sí (vista previa de Claude, ajustes de VS Code,
+# maquinaria de agentes) no es parte del producto: se ignora entero. Estuvo
+# versionado `.claude/launch.json` y llegó a llevar rutas a una carpeta temporal
+# de un solo PC; un `git add -A` deprisa lo habría publicado.
+.claude/
+.vscode/
 
 # --- Entornos de desarrollo ---------------------------------------------------
 .idea/
 *.iml
 *.swp
+
+# --- Lo que los scripts de operación escriben dentro del clon -----------------
+# El repositorio es público. `scripts/respaldo-sicot.sh` sin argumento vuelca
+# la base completa (datos personales, Ley 1581) en ./respaldos, y el
+# auto-actualizador deja sus marcas en la raíz del clon del servidor. Ninguna de
+# esas cosas puede acabar en un commit por un `git add -A` hecho deprisa.
+respaldos/
+*.dump
+*.dump.gpg
+*.parcial
+.ultimo-despliegue
+.ultimo-fallo
+.ultimo-aviso-respaldo

@@ -36,9 +36,12 @@ const LOGIN_STYLE = {
 export default function LoginScreen({
   onLogin,
   onOpenSettings,
+  aviso,
 }: {
   onLogin: (auth: AuthResponse) => void
   onOpenSettings?: () => void
+  /** Por qué se llegó aquí, si no fue por decisión propia (hoy, la sesión vencida). */
+  aviso?: string | null
 }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -269,7 +272,7 @@ export default function LoginScreen({
               fontStyle: 'italic',
             }}
           >
-            "Precisión en cada etapa del contrato"
+            «Precisión en cada etapa del contrato»
           </p>
 
           {/* Separador decorativo */}
@@ -481,6 +484,26 @@ export default function LoginScreen({
               </button>
             </div>
           </div>
+
+          {/* Arriba del error y no en su lugar: quien vuelve tras vencer la
+              sesión puede además escribir mal la contraseña, y las dos cosas
+              son verdad a la vez. */}
+          {aviso && (
+            <p
+              role="status"
+              style={{
+                fontSize: 12,
+                color: 'var(--text-secondary)',
+                margin: '8px 0 0',
+                padding: '8px 12px',
+                border: '1px solid var(--alert-leve)',
+                borderRadius: 6,
+                lineHeight: 1.5,
+              }}
+            >
+              {aviso}
+            </p>
+          )}
 
           {error && (
             <div

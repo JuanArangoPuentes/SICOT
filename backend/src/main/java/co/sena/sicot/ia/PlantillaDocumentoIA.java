@@ -25,7 +25,7 @@ import java.util.Map;
  * ({@link FormatoInstitucional}) y qué datos del documento no están en el
  * contrato ({@link #campos}): SICOT no registra facturas, pólizas ni cédulas,
  * y el formato los pide. Las medidas salen de los formatos de la carpeta
- * «Documentos/SICOT» del equipo, medidas el 28-09-2026.
+ * «Documentos/SICOT» del PC de desarrollo, medidas el 28-09-2026.
  *
  * @param campos             datos que el documento pide y el contrato no tiene.
  *                           El supervisor puede darlos al generar; los que falten

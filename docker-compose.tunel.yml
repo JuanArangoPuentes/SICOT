@@ -28,6 +28,19 @@
 # a todos a la vez.
 # ═══════════════════════════════════════════════════════════════════════════
 
+# Rotación de los registros de cada contenedor. Sin esto Docker usa json-file
+# SIN tope, y el registro de cada contenedor crece hasta llenar el disco: el
+# proxy escribe una línea por petición pública y el backend sus informes. En el
+# servidor del Centro, que aloja además otros proyectos, un disco lleno tumba
+# primero a PostgreSQL. 5 archivos de 10 MB por contenedor bastan para
+# diagnosticar los últimos días. Cada archivo de Compose declara su propia
+# ancla porque las anclas de YAML no cruzan de un archivo a otro.
+x-registro: &registro
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   proxy:
     environment:
@@ -49,6 +62,7 @@ services:
     # conector en cualquier `pull` sin que nadie lo revise.
     image: cloudflare/cloudflared:2026.10.7
     container_name: sicot-tunel
+    logging: *registro
     restart: unless-stopped
     # `--no-autoupdate`: en un contenedor la versión la decide la imagen, no el
     # propio conector. La clave la lee de TUNNEL_TOKEN (abajo) y no de la línea

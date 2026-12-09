@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AVATARS, FONT_OPTIONS, PRESETS, usePrefs, type PresetId, type Prefs } from '@/prefs'
 import { Field, Modal } from './ui'
 import { CLAVE_SERVIDOR, ORIGEN_COMPILADO, apiBase } from '@/services/api/client'
-import { avisoTraficoSinCifrar, queUsaLaDireccionVacia } from '@/services/entorno'
+import { avisoTraficoSinCifrar, enAplicacionEmpaquetada, queUsaLaDireccionVacia } from '@/services/entorno'
 import { AvatarIcon } from './icons'
 
 type Section = 'presets' | 'manual' | 'copiloto' | 'servidor'
@@ -11,19 +11,31 @@ export default function Settings({
   open,
   onClose,
   initialSection = 'presets',
+  haySesion = false,
+  onCambioDeServidor,
 }: {
   open: boolean
   onClose: () => void
   initialSection?: Section
+  /** Si hay una sesión abierta que cerrar al cambiar de servidor. */
+  haySesion?: boolean
+  /** Cierra la sesión en este equipo, sin llamar a ningún servidor. */
+  onCambioDeServidor?: () => void
 }) {
   const { prefs, patch, reset } = usePrefs()
-  const [section, setSection] = useState<Section>(initialSection)
+  // «Servidor» solo existe en la aplicación empaquetada (instalador y APK).
+  // En la web la API es el mismo origen (ADR-009) y la CSP de nginx no deja
+  // hablar con otro: la sección solo servía para dejar la aplicación sin
+  // servidor, o para mandarle la sesión a uno ajeno.
+  const conServidor = enAplicacionEmpaquetada()
+  const seccionInicial: Section = initialSection === 'servidor' && !conServidor ? 'presets' : initialSection
+  const [section, setSection] = useState<Section>(seccionInicial)
   // El componente queda montado: sin esto abría en la última pestaña usada, y
   // «Servidor:» en la pantalla de acceso llevaba a la galería de temas en vez
   // de al campo de la dirección (auditoría del 17-10-2026).
   useEffect(() => {
-    if (open) setSection(initialSection)
-  }, [open, initialSection])
+    if (open) setSection(seccionInicial)
+  }, [open, seccionInicial])
 
   if (!open) return null
 
@@ -72,16 +84,18 @@ export default function Settings({
             ['copiloto', 'Mi Copiloto IA'],
             ['servidor', 'Servidor'],
           ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setSection(id)}
-            className={section === id ? 'btn-green' : 'btn-ghost'}
-            style={{ padding: '6px 12px', fontSize: 12 }}
-          >
-            {label}
-          </button>
-        ))}
+        )
+          .filter(([id]) => id !== 'servidor' || conServidor)
+          .map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setSection(id)}
+              className={section === id ? 'btn-green' : 'btn-ghost'}
+              style={{ padding: '6px 12px', fontSize: 12 }}
+            >
+              {label}
+            </button>
+          ))}
       </div>
 
       {section === 'presets' && (
@@ -212,7 +226,9 @@ export default function Settings({
         </div>
       )}
 
-      {section === 'servidor' && <SeccionServidor sectionTitle={sectionTitle} />}
+      {section === 'servidor' && conServidor && (
+        <SeccionServidor sectionTitle={sectionTitle} haySesion={haySesion} onCambioDeServidor={onCambioDeServidor} />
+      )}
 
       {section === 'copiloto' && (
         <div>
@@ -322,7 +338,15 @@ export default function Settings({
  * proxy es el mismo origen, pero en el APK y el instalador no (ver
  * queUsaLaDireccionVacia).
  */
-function SeccionServidor({ sectionTitle }: { sectionTitle: (t: string) => React.ReactNode }) {
+function SeccionServidor({
+  sectionTitle,
+  haySesion,
+  onCambioDeServidor,
+}: {
+  sectionTitle: (t: string) => React.ReactNode
+  haySesion: boolean
+  onCambioDeServidor?: () => void
+}) {
   const [valor, setValor] = useState(() => {
     try {
       return localStorage.getItem(CLAVE_SERVIDOR) ?? ''
@@ -331,6 +355,7 @@ function SeccionServidor({ sectionTitle }: { sectionTitle: (t: string) => React.
     }
   })
   const [guardado, setGuardado] = useState(false)
+  const [sesionCerrada, setSesionCerrada] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const avisoSinCifrar = avisoTraficoSinCifrar(valor)
 
@@ -343,11 +368,26 @@ function SeccionServidor({ sectionTitle }: { sectionTitle: (t: string) => React.
       setGuardado(false)
       return
     }
+    // La dirección efectiva de antes, para saber si de verdad cambió (escribir
+    // la misma, o vaciar el campo cuando ya se usaba la compilada, no cambia
+    // nada y no tiene por qué cerrar la sesión).
+    const antes = apiBase()
     try {
       if (limpio === '') localStorage.removeItem(CLAVE_SERVIDOR)
       else localStorage.setItem(CLAVE_SERVIDOR, limpio)
       setError(null)
       setGuardado(true)
+      // Con la sesión abierta, la siguiente petición llevaría el token de un
+      // servidor —y la cola de cambios sin enviar— al otro. Se cierra solo en
+      // este equipo y sin llamar a nadie: avisar del cierre también saldría
+      // hacia la dirección nueva.
+      const cambio = apiBase() !== antes
+      if (cambio && haySesion && onCambioDeServidor) {
+        onCambioDeServidor()
+        setSesionCerrada(true)
+      } else {
+        setSesionCerrada(false)
+      }
     } catch {
       setError('No se pudo guardar en este equipo. Revise los permisos del navegador.')
     }
@@ -423,7 +463,9 @@ function SeccionServidor({ sectionTitle }: { sectionTitle: (t: string) => React.
         </button>
         {guardado && (
           <span style={{ fontSize: 12.5, color: 'var(--accent)' }}>
-            Guardada. Se usará en la próxima consulta al servidor.
+            {sesionCerrada
+              ? 'Guardada. Se cerró la sesión en este equipo porque cambió el servidor: vuelva a entrar en el nuevo.'
+              : 'Guardada. Se usará en la próxima consulta al servidor.'}
           </span>
         )}
         {error && <span style={{ fontSize: 12.5, color: 'var(--alert-critica)' }}>{error}</span>}
