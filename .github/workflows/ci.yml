@@ -803,6 +803,19 @@ jobs:
         # probar.
         run: shellcheck --severity=warning scripts/*.sh frontend/docker-entrypoint.sh
 
+      - name: La rotación de los registros del servidor rota de verdad
+        # La plantilla la instalan instalar-respaldo.sh e
+        # instalar-auto-actualizacion.sh. Un error de sintaxis ahí no lo vería
+        # nadie: logrotate lo escribe en su propio registro y sigue con los demás.
+        run: |
+          d="$(mktemp -d)"
+          echo "una línea vieja" > "$d/sicot-prueba.log"
+          sed "s|__SICOT_LOG__|$d/sicot-prueba.log|g" scripts/logrotate/sicot-registro > "$d/conf"
+          chmod 644 "$d/conf"
+          logrotate --force --state "$d/estado" "$d/conf"
+          test ! -s "$d/sicot-prueba.log"
+          grep -q "una línea vieja" "$d/sicot-prueba.log.1"
+
       - name: Un respaldo fallido no deja nada en la carpeta vigilada
         run: bash scripts/prueba-respaldo-sicot.sh
 

@@ -217,6 +217,29 @@ services:
       # el útil en operación no son el mismo: PT1M es holgado para producción y
       # eterno cuando se está comprobando a mano si una tarea se ejecuta.
       AUTOMATIZACION_SONDEO: ${AUTOMATIZACION_SONDEO:-PT1M}
+      # Lo demás que application.properties deja ajustar. Sin valor a propósito,
+      # como los ajustes de la IA de arriba: Compose los pasa solo si el .env los
+      # define, y si no, manda el valor de application.properties, que así queda
+      # escrito en un solo sitio. Sin estas líneas, ponerlos en el .env no hacía
+      # nada y nadie lo avisaba (auditoría de la 1.0.0, D14). Que no vuelva a
+      # faltar ninguno lo vigila ComposePasaLaConfiguracionTest.
+      AUTOMATIZACION_LOTE:
+      AUTOMATIZACION_TRABAJADORES:
+      AUTOMATIZACION_MAX_INTENTOS:
+      AUTOMATIZACION_ESPERA_BASE:
+      AUTOMATIZACION_ABANDONO:
+      AUTOMATIZACION_RETENCION:
+      AUTOMATIZACION_DIAS_AVISO:
+      AUTOMATIZACION_RESUMEN_DIAS:
+      ALMACENAMIENTO_UMBRAL_GB:
+      JWT_EXPIRATION_MS:
+      SICOT_ARCHIVOS_MAX_CONCURRENTES:
+      SICOT_IA_EXTRACCION_TOPE_SEGUNDOS:
+      SICOT_IA_GENERACION_TOPE_SEGUNDOS:
+      SICOT_SECOP_DATOS_ABIERTOS_URL:
+      SICOT_SECOP_TIMEOUT_SECONDS:
+      SICOT_TOMCAT_THREADS_MAX:
+      SICOT_VIGILANCIA_HABILITADA:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

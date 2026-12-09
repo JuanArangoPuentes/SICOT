@@ -85,6 +85,10 @@ usuario, que es quien diagnostica cuando no hay nadie en el Centro. Sigue en
 motivo para abrirlo al resto del servidor. Si da «Permiso denegado», el
 instalador se corrió antes de este cambio: vuelva a correrlo, es idempotente.
 
+El registro rota solo, cada mes o al pasar de 20 MB, y se guardan doce. Lo deja
+puesto el instalador en `/etc/logrotate.d/`: en un servidor instalado antes de
+este cambio, vuelva a correrlo (y `instalar-respaldo.sh` para el del respaldo).
+
 ```bash
 systemctl list-timers sicot-auto-actualizar.timer
 ```
