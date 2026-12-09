@@ -6,7 +6,7 @@ existe y ya está probado. La fuente de verdad sigue siendo el backend — este 
 plomería para que un asistente de IA (Claude Desktop, Claude Code, etc.) pueda leer y operar
 SICOT con permiso.
 
-## Por qué está curado y no es 1:1 con las ~25 rutas del backend
+## Por qué está curado y no es 1:1 con las 63 rutas del backend
 
 Exponer cada endpoint mecánicamente como herramienta funciona mal para un LLM: demasiadas
 opciones parecidas, sin contexto de cuáles tienen sentido combinar. Este servidor expone 14
@@ -22,10 +22,34 @@ estados con reglas de negocio», pero esas reglas ya viven en `TransicionesDeEst
 rechaza lo que no vale) y sin esta herramienta un contrato creado desde aquí se quedaba en
 BORRADOR para siempre, fuera de las reglas de calendario del motor.
 
+## Lo que hace queda marcado como obra de un agente
+
+Cada petición de este servidor a SICOT —el inicio de sesión incluido, y las lecturas tanto como
+las escrituras— lleva la cabecera `X-SICOT-Agente: servidor MCP de SICOT`. La pone `sicotFetch`
+en [`src/sicotClient.ts`](./src/sicotClient.ts), no cada herramienta, para que una herramienta
+nueva no pueda olvidarla.
+
+En el backend la lee `AgenteQueActuaInterceptor`
+([`backend/.../config/AgenteQueActuaInterceptor.java`](../backend/src/main/java/co/sena/sicot/config/AgenteQueActuaInterceptor.java)),
+y lo que esa petición registre en la auditoría queda con `origen = AGENTE` y el nombre declarado
+en la columna `agente` (migración
+[`V26__quien_actuo_fue_un_agente.sql`](../backend/src/main/resources/db/migration/V26__quien_actuo_fue_un_agente.sql)),
+en vez de `origen = USUARIO`. El `usuario_id` sigue siendo el de la cuenta con la que entró el
+servidor: la cuenta responsable no cambia, pero el expediente distingue lo que hizo la persona
+en la pantalla de lo que hizo un agente con sus credenciales. Las rutas de registros
+(`/api/registros` y `/api/contratos/{contratoId}/registros`) devuelven los dos campos.
+
+El valor se recorta a 60 caracteres y se le quitan los caracteres de control. **No es un control
+de acceso**: un cliente que no manda la cabecera queda registrado como `USUARIO`, igual que
+antes. Sirve para que el agente propio del proyecto declare lo que es.
+
 ## Configuración
 
 El servidor actúa **como una cuenta real de SICOT** — sus permisos (rol ADMINISTRADOR, GESTION o
-SUPERVISOR) determinan qué herramientas funcionan. Variables de entorno:
+SUPERVISOR) determinan qué herramientas funcionan. Conviene darle **una cuenta propia de
+GESTION** y no la de una persona: crear y asignar contratos es de GESTION, el ADMINISTRADOR
+solo supervisa desde el 06-11-2026, y con una cuenta dedicada la bitácora distingue sin
+ambigüedad lo que hizo el agente. Variables de entorno:
 
 | Variable | Descripción |
 |---|---|
@@ -41,7 +65,7 @@ npm run build
 ## Probarlo manualmente
 
 ```bash
-SICOT_EMAIL=administrador@soy.sena.edu.co SICOT_PASSWORD=... node dist/smoke-test.js
+SICOT_EMAIL=gestion@soy.sena.edu.co SICOT_PASSWORD=... node dist/smoke-test.js
 ```
 
 Arranca el servidor como subproceso, lista las 14 herramientas y llama tres de ellas (usuarios,
@@ -60,7 +84,7 @@ Agregar en la configuración de servidores MCP (`claude_desktop_config.json` o e
       "args": ["<RUTA-AL-REPO>/mcp/dist/index.js"],
       "env": {
         "SICOT_API_URL": "http://localhost:8080",
-        "SICOT_EMAIL": "administrador@soy.sena.edu.co",
+        "SICOT_EMAIL": "agente.sicot@ejemplo.co",
         "SICOT_PASSWORD": "reemplazar"
       }
     }

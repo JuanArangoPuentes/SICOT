@@ -11,6 +11,19 @@
 # ═══════════════════════════════════════════════════════════════════════════
 name: sicot
 
+# Rotación de los registros de cada contenedor. Sin esto Docker usa json-file
+# SIN tope, y el registro de cada contenedor crece hasta llenar el disco: el
+# proxy escribe una línea por petición pública y el backend sus informes. En el
+# servidor del Centro, que aloja además otros proyectos, un disco lleno tumba
+# primero a PostgreSQL. 5 archivos de 10 MB por contenedor bastan para
+# diagnosticar los últimos días. Cada archivo de Compose declara su propia
+# ancla porque las anclas de YAML no cruzan de un archivo a otro.
+x-registro: &registro
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     # Versiones exactas en todas las imágenes: una nueva llega como PR de
@@ -19,6 +32,7 @@ services:
     # migrar los datos (pg_upgrade); por eso Dependabot no las propone.
     image: postgres:18.6-alpine
     container_name: sicot-db
+    logging: *registro
     labels:
       org.opencontainers.image.title: "SICOT · PostgreSQL"
       org.opencontainers.image.description: "Base de datos 'sicot' (esquema gestionado por Flyway desde el backend)"
@@ -56,6 +70,7 @@ services:
   adminer:
     image: adminer:4.17.1
     container_name: sicot-adminer
+    logging: *registro
     labels:
       org.opencontainers.image.title: "SICOT · Panel PostgreSQL"
       org.opencontainers.image.description: "Adminer — explorar tablas/datos de la BD 'sicot' desde el navegador"
@@ -80,6 +95,7 @@ services:
   backend:
     build: ./backend
     container_name: sicot-backend
+    logging: *registro
     labels:
       org.opencontainers.image.title: "SICOT · Backend"
       org.opencontainers.image.description: "API Spring Boot (JWT) — Swagger en /swagger-ui.html"
@@ -134,6 +150,27 @@ services:
       SICOT_ADMIN_EMAIL: ${SICOT_ADMIN_EMAIL:-}
       SICOT_ADMIN_PASSWORD: ${SICOT_ADMIN_PASSWORD:-}
       SICOT_ADMIN_NOMBRE: ${SICOT_ADMIN_NOMBRE:-Administrador SICOT}
+      # Vigilancia del respaldo (ADR-002): en desarrollo NO se vigila, a
+      # propósito. Aquí no hay ni RESPALDO_DIRECTORIO ni montaje de respaldos,
+      # y por eso el backend escribe al arrancar el aviso «No hay vigilancia
+      # del respaldo: falta RESPALDO_DIRECTORIO». En este archivo ese aviso es
+      # correcto y esperado — no es un despliegue mal configurado.
+      #
+      # El motivo: el RPO de 24 h de ADR-002 es un compromiso sobre los datos
+      # del Centro, no sobre la base de un equipo de desarrollo, que se tira y
+      # se vuelve a sembrar con `docker compose down -v`. La vigilancia vive
+      # donde vive el dato que hay que no perder: docker-compose.prod.yml, que
+      # pasa RESPALDO_DIRECTORIO=/respaldos, monta la carpeta del servidor en
+      # solo lectura y se NIEGA a arrancar sin ella.
+      #
+      # Tampoco se encienden a medias: pasar la variable sin el montaje haría
+      # que el backend buscara una ruta del servidor dentro del contenedor y
+      # avisara de que no hay NINGÚN respaldo —un error, no un aviso, que
+      # además se le cuenta al técnico (AvisoDeSalud)—. Sería cambiar una falsa
+      # alarma por otra peor.
+      #
+      # Para probar la vigilancia misma se usa el despliegue de producción, que
+      # es donde está cableada. MDL-195.
       # Correo real (entrega de credenciales) — sin esto configurado en el .env
       # de la raíz, el envío falla honestamente en vez de fingir éxito.
       MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
@@ -216,6 +253,7 @@ services:
         # backend que no es el de esta pila.
         VITE_API_URL: ${VITE_API_URL:-}
     container_name: sicot-frontend
+    logging: *registro
     labels:
       org.opencontainers.image.title: "SICOT · Frontend"
       org.opencontainers.image.description: "UI React servida por nginx — http://localhost:8443"

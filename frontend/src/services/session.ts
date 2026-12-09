@@ -117,6 +117,30 @@ export function leerSesionGuardada(): Sesion | null {
   }
 }
 
+/**
+ * La sesión venció (el servidor respondió 401): se suelta el token y la sesión
+ * guardada, y NADA más.
+ *
+ * <h2>Por qué no es {@link clearSession}</h2>
+ * Hasta el 01-12-2026 el primer 401 llamaba al mismo cierre que el botón
+ * «Cerrar sesión», y ese cierre borra la copia local y olvida el acceso sin
+ * red. Pero vencer no es «terminé en este equipo»: el token de 8 horas vence
+ * a media jornada en campo, sin que nadie cierre nada, y ese es justo el caso
+ * para el que existen la copia y el acceso sin red (ver el comentario de
+ * clearSession). Borrarlos ahí dejaba al supervisor sin red y sin nada.
+ *
+ * <p>La copia es de esta cuenta y de ninguna otra: si quien entra después es
+ * otra persona, `copiaLocalDe` la vacía al adoptar su sesión, igual que hoy.
+ * La cola tampoco se borra —es trabajo que todavía no llegó al servidor— y se
+ * envía cuando la misma cuenta vuelva a entrar.
+ */
+export function olvidarSesionVencida() {
+  localStorage.removeItem(SESSION_KEY)
+  setAuthToken(null)
+  alResponderConSesion(null)
+  void colaDe(null)
+}
+
 export function clearSession() {
   localStorage.removeItem(SESSION_KEY)
   setAuthToken(null)

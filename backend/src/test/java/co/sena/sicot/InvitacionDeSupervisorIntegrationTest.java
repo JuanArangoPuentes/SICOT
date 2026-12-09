@@ -77,6 +77,37 @@ class InvitacionDeSupervisorIntegrationTest extends PruebaDeIntegracion {
                 anyString(), anyString());
     }
 
+    /**
+     * Salida a producción (01-12-2026): el correo con la clave sale DESPUÉS de
+     * confirmar la transacción. Antes salía dentro, y si algo fallaba después
+     * de crear la cuenta llegaba la clave de una cuenta que no existía. Aquí se
+     * mira, en el momento de mandarlo, que no haya transacción abierta y que la
+     * cuenta ya se vea desde otro hilo (es decir, que esté confirmada).
+     */
+    @Test
+    void laClaveSaleSoloCuandoLaCuentaYaEstaConfirmada() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean conTransaccionAbierta = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicBoolean cuentaConfirmada = new java.util.concurrent.atomic.AtomicBoolean(false);
+        org.mockito.Mockito.doAnswer(invocacion -> {
+            conTransaccionAbierta.set(org.springframework.transaction.support.TransactionSynchronizationManager
+                    .isActualTransactionActive());
+            cuentaConfirmada.set(java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> usuarioRepository.findByEmail("confirmada@sena.edu.co").isPresent())
+                    .join());
+            return null;
+        }).when(emailService).enviarCredenciales(anyString(), anyString(), anyString());
+        String gestion = login("gestion@soy.sena.edu.co", "Gestion123*");
+        long contratoId = crearContrato(gestion, "CO1.PCCNTR.INVITA-8");
+
+        JsonNode respuesta = invitar(gestion, contratoId, """
+                {"nombre":"Cuenta Confirmada","email":"confirmada@sena.edu.co","telefono":"3005556677"}
+                """, status().isOk());
+
+        assertThat(respuesta.get("credencialesEnviadas").asBoolean()).isTrue();
+        assertThat(conTransaccionAbierta).isFalse();
+        assertThat(cuentaConfirmada).isTrue();
+    }
+
     /** La clave sirve de verdad: con ella el supervisor entra. */
     @Test
     void conLaClaveQueSeLeEntregaElSupervisorEntra() throws Exception {

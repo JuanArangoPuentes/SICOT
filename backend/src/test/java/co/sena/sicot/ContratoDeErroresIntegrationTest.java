@@ -21,6 +21,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.multipart.MultipartException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -126,7 +127,7 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
      */
     @Test
     void ollamaCaidoNoTumbaLaExtraccionDeLoQueElDocumentoTraeEscrito() throws Exception {
-        given(ollamaClient.generar(anyString(), anyBoolean()))
+        given(ollamaClient.generarConTope(anyString(), anyBoolean(), any()))
                 .willThrow(new IaNoDisponibleException("La IA tardó más de 240 segundos."));
 
         MockMultipartFile pdf = new MockMultipartFile(
@@ -180,6 +181,52 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
 
         assertThat(respuesta.getStatusCode().value()).isEqualTo(400);
         assertThat(respuesta.getBody().message()).contains("incompleta o mal formada");
+    }
+
+    /**
+     * Un archivo que pasa del tope del multipart es un 413 con la cifra, no un
+     * 400 que dice «el tamaño máximo» sin decir cuánto. Tampoco MockMvc
+     * reproduce este límite (lo aplica el contenedor al leer la petición).
+     */
+    @Test
+    void unaSubidaQuePasaDelTopeEs413ConLaCifra() {
+        var respuesta = new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO).archivoDemasiadoGrande(
+                new org.springframework.web.multipart.MaxUploadSizeExceededException(21L * 1024 * 1024),
+                new ServletWebRequest(new MockHttpServletRequest("POST", "/api/contratos/1/documentos")));
+
+        assertThat(respuesta.getStatusCode().value()).isEqualTo(413);
+        assertThat(respuesta.getBody().message()).isEqualTo("El archivo supera los 20 MB permitidos.");
+    }
+
+    /**
+     * El cliente que se va a mitad de una respuesta asíncrona (cerró el panel
+     * del Copiloto, se cortaron los datos) no es un error interno: no se le
+     * escribe cuerpo a una respuesta que ya no se puede usar.
+     */
+    @Test
+    void unClienteQueSeDesconectaNoEsUnErrorInternoNiSeLeEscribeCuerpo() {
+        var respuesta = new org.springframework.mock.web.MockHttpServletResponse();
+
+        new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO).respuestaAsincronaPerdida(
+                new org.springframework.web.context.request.async.AsyncRequestNotUsableException("Broken pipe"),
+                new ServletWebRequest(new MockHttpServletRequest("POST", "/api/contratos/1/copiloto/chat/en-vivo")),
+                respuesta);
+
+        assertThat(respuesta.getStatus()).isEqualTo(200);
+        assertThat(respuesta.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void unaRespuestaAsincronaQueSeQuedaSinTiempoEs503SinCuerpo() {
+        var respuesta = new org.springframework.mock.web.MockHttpServletResponse();
+
+        new GlobalExceptionHandler(co.sena.sicot.vigilancia.AvisoDeSeguridad.NINGUNO).respuestaAsincronaPerdida(
+                new org.springframework.web.context.request.async.AsyncRequestTimeoutException(),
+                new ServletWebRequest(new MockHttpServletRequest("POST", "/api/contratos/1/copiloto/chat/en-vivo")),
+                respuesta);
+
+        assertThat(respuesta.getStatus()).isEqualTo(503);
+        assertThat(respuesta.getContentAsByteArray()).isEmpty();
     }
 
     @Test
