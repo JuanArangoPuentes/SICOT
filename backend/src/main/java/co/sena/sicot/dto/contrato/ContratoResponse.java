@@ -25,6 +25,8 @@ public record ContratoResponse(
         String numeroRegistroPresupuestal,
         LocalDate fechaRegistroPresupuestal,
         String centroCosto,
+        String plazo,
+        LocalDate fechaAprobacionGarantias,
         String enlaceSecop,
         String apoyoSupervision,
         LocalDate fechaDesignacion,

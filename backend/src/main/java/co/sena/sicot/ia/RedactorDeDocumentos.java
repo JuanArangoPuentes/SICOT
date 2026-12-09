@@ -30,6 +30,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -102,6 +103,37 @@ public final class RedactorDeDocumentos {
     }
 
     /**
+     * Los datos que dio el supervisor, completados con lo que el contrato ya
+     * guarda.
+     *
+     * <h3>Por qué aquí y no en cada formato</h3>
+     * El plazo pactado y la fecha de aprobación de las garantías son datos del
+     * CONTRATO, no de cada documento, y los piden cuatro formatos
+     * (GCCON-F-018, GCCON-F-031, GIL-F-010 y la certificación). Desde el
+     * 09-12-2026 el contrato los guarda —los lee la extracción del acta de
+     * inicio—, así que se completan una sola vez, aquí: lo que escriba el
+     * supervisor sigue ganando, y donde no escriba nada ya no sale
+     * «[dato pendiente]» en un dato que SICOT conocía.
+     */
+    private static Map<String, String> conLoQueSabeElContrato(Contrato c, Map<String, String> datos) {
+        Map<String, String> completo = new LinkedHashMap<>(datos);
+        siFalta(completo, "plazo", c.getPlazo());
+        siFalta(completo, "fechaAprobacionGarantias",
+                c.getFechaAprobacionGarantias() == null ? null : c.getFechaAprobacionGarantias().toString());
+        return completo;
+    }
+
+    private static void siFalta(Map<String, String> datos, String clave, String delContrato) {
+        if (delContrato == null || delContrato.isBlank()) {
+            return;
+        }
+        String dado = datos.get(clave);
+        if (dado == null || dado.isBlank()) {
+            datos.put(clave, delContrato);
+        }
+    }
+
+    /**
      * @param observaciones texto del apartado de observaciones ya redactado, o
      *                      {@code null} si el supervisor no aportó notas.
      * @param datos         datos complementarios que dio el supervisor, por
@@ -120,7 +152,8 @@ public final class RedactorDeDocumentos {
     public static List<BloqueDocumento> componer(PlantillaDocumentoIA plantilla, Contrato c, LocalDate hoy,
                                                  String observaciones, Map<String, String> datos,
                                                  Map<String, List<List<String>>> tablas) {
-        Datos d = new Datos(plantilla, datos == null ? Map.of() : datos, tablas == null ? Map.of() : tablas);
+        Datos d = new Datos(plantilla, conLoQueSabeElContrato(c, datos == null ? Map.of() : datos),
+                tablas == null ? Map.of() : tablas);
         String obs = observaciones == null || observaciones.isBlank() ? null : observaciones.strip();
         return switch (plantilla.clave()) {
             case "ACTA_INICIO" -> actaDeInicio(c, hoy, d);

@@ -57,6 +57,8 @@ export function contrato(parcial: Partial<ContratoResponse> = {}): ContratoRespo
     numeroRegistroPresupuestal: 'RP-2026-118',
     fechaRegistroPresupuestal: '2026-02-20',
     centroCosto: 'CTMA-01',
+    plazo: 'Siete (07) meses',
+    fechaAprobacionGarantias: '2026-02-25',
     enlaceSecop: null,
     apoyoSupervision: null,
     fechaDesignacion: null,

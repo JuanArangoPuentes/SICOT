@@ -338,6 +338,72 @@ public class ExtraccionDeterminista {
             "^[^\\n]*?Fecha\\s+de\\s+(?:terminaci[oó]n|finalizaci[oó]n)[ \\t]*:?[ \\t]*(.{5,60}?)[ \\t]*$",
             Pattern.MULTILINE | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    /**
+     * Fila «Plazo de ejecución   Tres (03) meses» del acta (GCCON-F-018) y
+     * «• Plazo: 4 meses» de la notificación.
+     *
+     * <h3>Por qué no se deduce de las fechas</h3>
+     * El plazo PACTADO es un dato del contrato, no la diferencia entre la fecha
+     * de inicio y la de terminación: un plazo «hasta el 31 de diciembre de
+     * 2026 o hasta agotar recursos» no es ningún número de meses, y una
+     * suspensión mueve la fecha final sin cambiar el plazo. Se lee tal como lo
+     * escribe el documento.
+     *
+     * <h3>El prefijo corto y el adelanto de la unidad</h3>
+     * A diferencia de las otras etiquetas, aquí el valor es texto libre, así
+     * que no hay un {@code aIso} que descarte lo que no sea una fecha. Sin
+     * guardas, la constancia del acta —«y que el plazo de ejecución vencerá en
+     * la fecha de terminación señalada»— se leía como el plazo. Van dos:
+     * <ul>
+     *   <li>el prefijo admite hasta seis caracteres sin dos puntos, lo justo
+     *       para una viñeta o un guion, no para una frase entera;</li>
+     *   <li>el adelanto exige que en el valor aparezca una unidad de tiempo
+     *       (día, mes, año, semana, semestre, trimestre).</li>
+     * </ul>
+     *
+     * <p>El precio de la segunda guarda es que un plazo escrito solo como
+     * fecha límite («hasta el 31 de diciembre de 2026») no se lee. Queda vacío
+     * en el formulario, que es editable, en vez de llenarse con una frase de
+     * la constancia que nadie pidió.
+     */
+    private static final Pattern PLAZO_ETIQUETA = Pattern.compile(
+            "^[^\\n:]{0,6}?Plazo(?:\\s+de\\s+ejecuci[oó]n)?(?:\\s+del\\s+contrato)?[ \\t]*:?[ \\t]*"
+                    + "((?=[^\\n]{0,90}?\\b(?:d[ií]as?|mes(?:es)?|a[nñ]os?|semanas?|semestre|trimestre)\\b)"
+                    + "\\S[^\\n]{2,90})$",
+            Pattern.MULTILINE | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * Corta la coleta del plazo: «Tres (03) meses contados a partir de la
+     * suscripción del acta de inicio» → «Tres (03) meses». Lo que sigue a la
+     * unidad es el hito desde el que corre, que los formatos no piden en la
+     * casilla del plazo.
+     */
+    private static final Pattern COLETA_DEL_PLAZO = Pattern.compile(
+            "\\s*(?:,|;|\\bcontad[ao]s?\\b|\\ba\\s+partir\\b|\\bdesde\\s+la\\b).*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL);
+
+    /**
+     * Fila «Fecha de aprobación de las garantías   12/01/2027». La pide el
+     * Informe de Supervisión (GCCON-F-031) en cada informe, y hasta ahora se
+     * escribía a mano aunque viniera en el acta que SICOT ya lee.
+     */
+    private static final Pattern FECHA_GARANTIAS_ETIQUETA = Pattern.compile(
+            "^[^\\n]*?Fecha\\s+de\\s+(?:la\\s+)?aprobaci[oó]n\\s+(?:de\\s+(?:las?\\s+)?)?"
+                    + "garant[ií]as?[ \\t]*:?[ \\t]*(.{5,60}?)[ \\t]*$",
+            Pattern.MULTILINE | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * «…las garantías fueron aprobadas el 12 de enero de 2027». Respaldo en
+     * prosa de {@link #FECHA_GARANTIAS_ETIQUETA}, para el acta que lo cuenta
+     * en la constancia en vez de ponerlo en el cuadro. Cuando lo que sigue no
+     * es una fecha —«aprobadas en la fecha señalada en el cuadro anterior»—,
+     * {@link #aIso} lo descarta y el campo queda vacío.
+     */
+    private static final Pattern GARANTIAS_APROBADAS = Pattern.compile(
+            "garant[ií]as?\\b[^.\\n]{0,60}?aprobad[ao]s?\\s+(?:por\\s+la\\s+entidad\\s+)?"
+                    + "(?:el|en)\\s+(?:el\\s+)?(?:d[ií]a\\s+)?(.{5,45}?)[,.]",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
 
     // ── Tercera familia: «Etiqueta: valor» en línea, y la prosa más común ───
     //
@@ -584,8 +650,30 @@ public class ExtraccionDeterminista {
                 esDesignacion ? aIso(primerGrupo(CIUDAD_Y_FECHA, texto, 1)) : null,
                 correoDelContratista(texto),
                 null,
+                plazo(texto),
+                fechaAprobacionGarantias(texto),
                 List.of()
         );
+    }
+
+    /**
+     * El plazo pactado, sin la coleta del hito desde el que corre.
+     * Ver {@link #PLAZO_ETIQUETA} para las guardas.
+     */
+    static String plazo(String texto) {
+        String bruto = normalizarEspacios(primerGrupo(PLAZO_ETIQUETA, texto, 1));
+        if (bruto == null) {
+            return null;
+        }
+        String limpio = recortarPuntuacionFinal(COLETA_DEL_PLAZO.matcher(bruto).replaceFirst("").strip());
+        limpio = normalizarEspacios(limpio);
+        return limpio == null ? null : recortar(limpio, 100);
+    }
+
+    /** La fecha en que la entidad aprobó las garantías, de la fila o de la prosa. */
+    static String fechaAprobacionGarantias(String texto) {
+        String fecha = aIso(primerGrupo(FECHA_GARANTIAS_ETIQUETA, texto, 1));
+        return fecha != null ? fecha : aIso(primerGrupo(GARANTIAS_APROBADAS, texto, 1));
     }
 
     /**
