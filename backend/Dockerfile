@@ -2,7 +2,7 @@
 # Imágenes base fijadas por versión exacta, no por rama: una actualización llega
 # como PR de Dependabot (ecosistema docker), se revisa y el CI escanea la imagen
 # resultante con Trivy. Con "25-jre-alpine" cambiaban por debajo sin revisión.
-FROM maven:3.9.16-eclipse-temurin-25 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /build
 
 # Cache dependencies separately from source so code edits don't re-download.
@@ -13,7 +13,7 @@ COPY src/ src/
 RUN mvn -B clean package -DskipTests
 
 # ── Runtime stage ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:25.0.5_8-jre-alpine
+FROM eclipse-temurin:25.0.5.1_2-jre-alpine
 WORKDIR /app
 
 # `apk upgrade` antes de todo, por la ADR-020.
