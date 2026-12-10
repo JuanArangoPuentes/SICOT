@@ -12,6 +12,7 @@ la primera versión que se declara en producción.
 
 | Versión | Fecha | Qué trae |
 | --- | --- | --- |
+| [1.1.0](./docs/versiones/v1.1.0.md) | 10-12-2026 | La contraseña temporal se exige al primer ingreso, un despliegue con el proxy o el túnel caídos vuelve atrás, y un documento que la IA redacta se recoge al volver en vez de redactarse dos veces |
 | [1.0.0](./docs/versiones/v1.0.0.md) | 01-12-2026 | Salida oficial a producción: todo el trabajo pendiente integrado, auditoría de punta a punta corregida, versión única en todas las piezas y documentación completa (manual de usuario, glosario, guía de salida a producción) |
 | [0.10.0](./docs/versiones/v0.10.0.md) | 10-11-2026 | El servidor y la aplicación de escritorio se actualizan solos; última versión que hubo que instalar a mano |
 | [0.9.0](https://github.com/JuanArangoPuentes/SICOT/releases/tag/v0.9.0) | 07-11-2026 | La versión del lanzamiento: el Administrador solo supervisa y cada cuenta cambia su contraseña |
