@@ -751,6 +751,13 @@ class GeneracionDocumentoServiceTest {
 
     private static final PlantillaDocumentoIA F031 = PlantillaDocumentoIA.CATALOGO.get("INFORME_SUPERVISION");
 
+    /** Una plantilla de prueba con un campo de párrafo (largo=true), para probar esa mecánica sin atarla a un formato. */
+    private static final PlantillaDocumentoIA CON_CAMPO_LARGO = new PlantillaDocumentoIA(
+            "CON_CAMPO_LARGO", "X", "x", F031.formato(),
+            java.util.List.of(new PlantillaDocumentoIA.CampoDelDocumento("parrafo", "Un párrafo", "ejemplo", false,
+                    true)),
+            false);
+
     @Test
     void lasFilasDeLasTablasLleganAlDocumentoYAlRegistroYLasAjenasNo() {
         servicio.generar(1L, null, "INFORME_FINAL", null, java.util.Map.of("valorTotalPagado", "$16.798.000,00"),
@@ -806,10 +813,10 @@ class GeneracionDocumentoServiceTest {
     void unCampoDeParrafoAdmiteMasTextoYConservaSusSaltosDeLinea() {
         String largo = "Se entregó la planilla de seguridad social.\r\nNo se generaron residuos. " + "x".repeat(900);
 
-        assertThat(GeneracionDocumentoService.datosDeLaPlantilla(F031, java.util.Map.of("siga", largo)).get("siga"))
-                .startsWith("Se entregó la planilla de seguridad social.\nNo se generaron residuos.");
-        assertThatThrownBy(() -> GeneracionDocumentoService.datosDeLaPlantilla(F031,
-                java.util.Map.of("siga", "x".repeat(PlantillaDocumentoIA.MAX_LARGO + 1))))
+        assertThat(GeneracionDocumentoService.datosDeLaPlantilla(CON_CAMPO_LARGO, java.util.Map.of("parrafo", largo))
+                .get("parrafo")).startsWith("Se entregó la planilla de seguridad social.\nNo se generaron residuos.");
+        assertThatThrownBy(() -> GeneracionDocumentoService.datosDeLaPlantilla(CON_CAMPO_LARGO,
+                java.util.Map.of("parrafo", "x".repeat(PlantillaDocumentoIA.MAX_LARGO + 1))))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("2000");
         // Un dato de una línea sigue limitado a 600 y sin saltos.
         assertThat(GeneracionDocumentoService.datosDeLaPlantilla(F031, java.util.Map.of("formaDePago",

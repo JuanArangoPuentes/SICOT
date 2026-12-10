@@ -86,7 +86,7 @@ class PdfInstitucionalTest {
         String t = texto(generar(List.of(new Parrafo("Cuerpo."))));
 
         assertThat(t).contains("CLASIFICACIÓN DE LA INFORMACIÓN").contains("Pública Clasificada")
-                .contains("GCCON-F-031 V04");
+                .contains("GCCON-F-031 V05");
     }
 
     @Test
