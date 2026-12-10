@@ -24,7 +24,7 @@ del PC de desarrollo (y los `.docx` originales cuando existían):
 | Documento en SICOT | Formato | Versión | Archivo de referencia |
 |---|---|---|---|
 | Acta de Inicio | GCCON-F-018 | V.04 | `2Acta de inicio.docx` / `.pdf` (CO1.PCCNTR.7986334, diligenciado) |
-| Informe de Supervisión | GCCON-F-031 | V04 | `GCCON-F-031_Informe_de_supervision_(Unificado_ByS_y_PDS).docx` (plantilla en blanco) |
+| Informe de Supervisión | GCCON-F-031 | V05 | `GCCON-F-031_Informe_de_supervision_(Unificado_ByS_y_PDS).docx` (plantilla en blanco) |
 | Acta de Recibo a Satisfacción | GIL-F-010 | 08 | `GIL-F-010FormatoActaReciboaSatisfacciondeBienes(2).xlsx` (diligenciado) |
 | Certificación de cumplimiento | «ESUCON» (sin código) | — | `2. Certificado Formato Supervisor - ESUCON.pdf` y `(1).pdf` (dos contratos) |
 | Informe Final de Supervisión | GCCON-F-030 | V05 | `GCCON-F-030 Informe Final CO1.PCCNTR.8426076 del 2025.pdf` (diligenciado) |
@@ -48,7 +48,7 @@ contenido.
   columna en gris #D9D9D9 y negrita.
 - **Pie:** solo el número de página a la derecha (sin «Página X de N») y debajo
   el código con su versión, copiado con la puntuación de cada formato:
-  «GCCON-F-018 V.04», «GCCON-F-031 V04», «GCCON-F-030 V05».
+  «GCCON-F-018 V.04», «GCCON-F-031 V05», «GCCON-F-030 V05».
 
 ## Decisiones propias de cada formato
 
@@ -60,14 +60,19 @@ tilde del formato. Firman dos: supervisor a la izquierda y representante legal
 a la derecha. El hueco de firma tiene tres renglones en vez de los dos del
 original, para que la firma electrónica estampada se lea.
 
-**GCCON-F-031 Informe de Supervisión.** El formato unifica bienes y servicios
-con prestación de servicios personales, y su Generalidad 6 ordena eliminar lo
-que no corresponda. SICOT supervisa suministros y compras, así que genera solo
-el bloque de **bienes y servicios**: sin portada, sin «Generalidades» y sin la
+**GCCON-F-031 Informe de Supervisión.** Desde el 10-12-2026 sigue la versión
+**V05** del formato (antes generaba la V04, que el supervisor del Centro
+reportó como desactualizada contra un informe real diligenciado,
+CO1.PCCNTR.10057820). El formato unifica bienes y servicios con prestación de
+servicios personales, y su Generalidad 6 ordena eliminar lo que no
+corresponda. SICOT supervisa suministros y compras, así que genera solo el
+bloque de **bienes y servicios**: sin portada, sin «Generalidades» y sin la
 parte de servicios personales. Las orientaciones en rojo se reemplazan por el
 dato o por «[dato pendiente…]». Sin interventoría, que es lo normal en mínima
 cuantía, el párrafo de multas omite la referencia a su informe. El numeral 6
-dice «No aplica», como indica su nota interna para informes de pago.
+es la «CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA» (fiscales, penales,
+disciplinarios y de medidas correctivas), como en la V05 real; la V04 traía
+ahí una «JUSTIFICACIÓN PARA LA MODIFICACIÓN» que la V05 ya no tiene.
 
 **GIL-F-010 Acta de Recibo.** Es una hoja de Excel, no un documento de Word:
 se dibuja casilla por casilla (`HojaActaDeRecibo`) con la geometría medida en
@@ -104,11 +109,11 @@ cada una tenía una sola fila «[dato pendiente]» y el documento no se podía
 presentar tal como salía. Qué tablas pide cada formato está en
 `PlantillaDocumentoIA` (`tablas`) y lo publica `GET /api/ia/plantillas`.
 
-- **GCCON-F-031:** amparos de la garantía única y obligaciones específicas
-  (obligación, actividades realizadas, producto o evidencia). El SIGA es un
-  párrafo, como deja el formato; si el supervisor responde solo «No» o «No
-  aplica», se escribe «No aplica.», que es lo que pide su orientación. Un
-  párrafo que empieza por «No se presentaron…» y sigue se escribe tal cual.
+- **GCCON-F-031:** obligaciones generales y específicas (obligación,
+  actividades realizadas, producto o evidencia; a diferencia del F-030 aquí no
+  hay «¿CUMPLIÓ?», porque el informe periódico relata lo hecho, no certifica
+  el cierre), SIGA de SST y ambiental con el mismo formato de fila, y amparos
+  de la garantía única.
 - **GCCON-F-030:** obligaciones generales (con «¿CUMPLIÓ?» en mayúsculas, como
   el real), obligaciones específicas a continuación con su propio encabezado,
   SIGA de SST y ambiental, amparos y órdenes de pago. En «¿CUMPLIÓ?» la

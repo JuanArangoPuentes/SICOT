@@ -50,9 +50,9 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
      * Un dato del documento que no sale del contrato.
      *
      * @param ejemplo cómo lo escribe el formato real, para quien lo diligencia.
-     * @param largo   si es un párrafo y no un dato de una línea (el cumplimiento
-     *                del SIGA): el formulario le da un área de texto y admite
-     *                hasta {@link #MAX_LARGO} caracteres en vez de 600.
+     * @param largo   si es un párrafo y no un dato de una línea: el formulario
+     *                le da un área de texto y admite hasta {@link #MAX_LARGO}
+     *                caracteres en vez de 600.
      */
     public record CampoDelDocumento(String clave, String etiqueta, String ejemplo, boolean opcional, boolean largo) {
         public CampoDelDocumento(String clave, String etiqueta, String ejemplo) {
@@ -117,7 +117,7 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
             "multas", "actaNumero", "cantidadDevolutivos", "cantidadConsumo", "saldoPorEjecutar", "valorAObligar",
             "valorTotalPagado", "valorTotalEjecutado", "cumplimientoObjeto", "mantenimiento",
             "fechaCertificadoPagos", "terminacionAnticipada", "valorFinal", "fechaTerminacionFinal", "valorActual",
-            "fechaTerminacionActual", "prorroga", "adicion", "siga", "pagosSeguridadSocial");
+            "fechaTerminacionActual", "prorroga", "adicion", "pagosSeguridadSocial");
 
     /**
      * Un dato opcional que pasa a ser necesario según otro: el valor actual
@@ -193,6 +193,24 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
     private static final ColumnaDeTabla EVIDENCIA = new ColumnaDeTabla("Producto o evidencia",
             "Acta de recibo del 15/09/2026 publicada en SECOP II", false);
 
+    /**
+     * Obligaciones generales del contratista (las mismas de todo contrato de
+     * bienes y servicios) en el Informe de Supervisión periódico: a
+     * diferencia del Informe Final, aquí se relata lo hecho en el periodo, no
+     * si se cumplió o no.
+     */
+    private static final TablaDelDocumento OBLIGACIONES_GENERALES = new TablaDelDocumento("obligacionesGenerales",
+            "Obligaciones generales del contratista",
+            "Una fila por obligación general del contrato (las mismas de todos los contratos de bienes y"
+                    + " servicios), copiada del contrato, con lo hecho en el periodo y su evidencia.",
+            List.of(new ColumnaDeTabla("Obligación",
+                            "Ejecutar el objeto del contrato bajo las condiciones de calidad, oportunidad y"
+                                    + " obligaciones definidas en el proceso de contratación.", true),
+                    new ColumnaDeTabla("Actividades realizadas",
+                            "El proveedor cumplió con la entrega del material solicitado, se revisó cada uno de los"
+                                    + " ítems y se almacenó debidamente en su lugar respectivo.", false),
+                    EVIDENCIA));
+
     /** Obligaciones específicas del contrato: las del Informe de Supervisión y las del Informe Final. */
     private static final TablaDelDocumento OBLIGACIONES_ESPECIFICAS = new TablaDelDocumento("obligacionesEspecificas",
             "Obligaciones específicas del contratista",
@@ -244,7 +262,7 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                     false),
             "INFORME_SUPERVISION", new PlantillaDocumentoIA(
                     "INFORME_SUPERVISION", "GCCON-F-031", "Informe de Supervisión",
-                    new FormatoInstitucional("GCCON-F-031", "V04", "GCCON-F-031 V04",
+                    new FormatoInstitucional("GCCON-F-031", "V05", "GCCON-F-031 V05",
                             Encabezado.CLASIFICACION_EN_CELDAS, GESTION_CONTRACTUAL, "INFORME DE SUPERVISIÓN",
                             Familia.CALIBRI, 11f, LOGO_GCCON, paginaGccon(706.95f),
                             new EstiloPie(Familia.CALIBRI, 11f, 55.5f, Familia.CALIBRI, 11f, 40.1f)),
@@ -268,16 +286,17 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                             new CampoDelDocumento("numeroPlanilla", "Número de la planilla de seguridad social",
                                     "9471802315"),
                             new CampoDelDocumento("fechaPlanilla", "Fecha de pago de la planilla", "10/09/2026"),
-                            MULTAS,
-                            // El formato deja un espacio libre para relacionarlo y
-                            // pide «No aplica» si el contrato no tiene esas obligaciones.
-                            new CampoDelDocumento("siga",
-                                    "Cumplimiento de las obligaciones SIGA en el periodo (ambientales, de seguridad y"
-                                            + " salud en el trabajo, energéticas), o «No aplica»",
-                                    "El contratista entregó la planilla de seguridad social del personal que ingresó"
-                                            + " al Centro.", false, true)),
+                            MULTAS),
                     true,
-                    List.of(AMPAROS, OBLIGACIONES_ESPECIFICAS)),
+                    List.of(OBLIGACIONES_GENERALES, OBLIGACIONES_ESPECIFICAS,
+                            obligacionesSiga("sigaSst", "Obligaciones de seguridad y salud en el trabajo (SIGA)",
+                                    "Relación del personal que ingresa a las instalaciones con su pago de seguridad"
+                                            + " social.", "El contratista suministró el pago de la seguridad social."),
+                            obligacionesSiga("sigaAmbiental", "Obligaciones ambientales (SIGA)",
+                                    "Acreditar un programa de recolección y gestión de residuos de los productos"
+                                            + " suministrados.", "El contratista acreditó el programa en la etapa"
+                                            + " precontractual."),
+                            AMPAROS)),
             "ACTA_RECIBO", new PlantillaDocumentoIA(
                     "ACTA_RECIBO", "GIL-F-010", "Acta de Recibo a Satisfacción de Bienes",
                     new FormatoInstitucional("GIL-F-010", "08", null,

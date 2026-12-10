@@ -267,34 +267,28 @@ public final class RedactorDeDocumentos {
         b.add(new LineasEnBlanco(2));
         seccion(b, "2.", "EJECUCIÓN CONTRACTUAL");
         b.add(new Letra(10f));
-        // Una fila por obligación específica, como pide el formato
-        // («Relacionar cada una de las obligaciones específicas»).
+        // Una fila por obligación general y por obligación específica, como
+        // pide el formato («Relacionar cada una de las obligaciones»).
         List<Fila> ejecucion = new ArrayList<>();
-        ejecucion.add(Fila.de(Celda.encabezado("OBLIGACIONES"), Celda.encabezado("ACTIVIDADES REALIZADAS"),
-                Celda.encabezado("PRODUCTO O EVIDENCIA")));
-        List<List<String>> especificas = d.filas("obligacionesEspecificas");
-        if (especificas.isEmpty()) {
-            ejecucion.add(Fila.de(new Celda(List.of(Tramo.negrita("1. "),
-                            Tramo.normal("[dato pendiente: obligaciones específicas del contrato]")),
-                            1, 1, Alineacion.JUSTIFICADO, false, false),
-                    Celda.de("[dato pendiente: actividades realizadas en el periodo]"),
-                    Celda.de("[dato pendiente: producto o evidencia]")));
-        }
-        for (int i = 0; i < especificas.size(); i++) {
-            List<String> fila = especificas.get(i);
-            ejecucion.add(Fila.de(new Celda(List.of(Tramo.negrita((i + 1) + ". "), Tramo.normal(obligacion(fila))),
-                            1, 1, Alineacion.JUSTIFICADO, false, false),
-                    Celda.de(celda(fila, 1)), Celda.de(celda(fila, 2))));
-        }
+        ejecucion.add(Fila.de(Celda.encabezado("OBLIGACIONES GENERALES DEL CONTRATISTA"),
+                Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
+        ejecucion.addAll(filasDeObligaciones(d.filas("obligacionesGenerales"),
+                "[dato pendiente: obligaciones generales del contrato]"));
+        ejecucion.add(Fila.de(Celda.encabezado("OBLIGACIONES ESPECIFICAS DEL CONTRATISTA"),
+                Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
+        ejecucion.addAll(filasDeObligaciones(d.filas("obligacionesEspecificas"),
+                "[dato pendiente: obligaciones específicas del contrato]"));
         b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), ejecucion, 1, false, 5.4f));
         b.add(new Letra(11f));
         b.add(new LineasEnBlanco(1));
         seccion(b, "2.1.", "Cumplimiento de obligaciones referentes al Sistema Integrado de Gestión y Autocontrol – SIGA");
-        // El formato pide digitar «No aplica» si el contrato no tiene estas obligaciones.
-        b.add(new Parrafo(!d.tiene("siga")
-                ? "[dato pendiente: cumplimiento de las obligaciones ambientales, de seguridad y salud en el trabajo y"
-                        + " de gestión energética, o «No aplica.»]"
-                : esSoloNo(d.valor("siga")) ? "No aplica." : d.valor("siga")));
+        List<Fila> siga = new ArrayList<>();
+        siga.add(Fila.de(Celda.de("Obligaciones Seguridad y Salud en el Trabajo del Contratista.").enNegrita()
+                .abarcando(3, 1)));
+        siga.addAll(filasSiga(d.filas("sigaSst")));
+        siga.add(Fila.de(Celda.de("Obligaciones ambientales del contratista.").enNegrita().abarcando(3, 1)));
+        siga.addAll(filasSiga(d.filas("sigaAmbiental")));
+        b.add(new Tabla(List.of(162.9f, 85.0f, 221.9f), siga, 0, false, 5.4f));
         b.add(new LineasEnBlanco(2));
         seccion(b, "3.", "AVANCE FINANCIERO DEL CONTRATO");
         b.add(new Letra(10f));
@@ -348,8 +342,11 @@ public final class RedactorDeDocumentos {
                     + " no las hubo]"));
         }
         b.add(new LineasEnBlanco(2));
-        seccion(b, "6.", "JUSTIFICACIÓN PARA LA MODIFICACIÓN");
-        b.add(new Parrafo("No aplica"));
+        seccion(b, "6.", "CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA");
+        b.add(new Parrafo("A la fecha de presentación del presente informe, realicé la validación de los siguientes"
+                + " antecedentes del contratista:\n– Certificación de antecedentes fiscales.\n– Certificación de"
+                + " antecedentes penales.\n– Certificación de antecedentes disciplinarios.\n– Certificación de"
+                + " registro nacional de medidas correctivas."));
         b.add(new LineasEnBlanco(2));
         seccion(b, "7.", "CERTIFICACIÓN");
         b.add(new Parrafo("Con la firma del presente informe, en mi calidad de supervisor, previa revisión de los"
@@ -1001,23 +998,6 @@ public final class RedactorDeDocumentos {
         return VEREDICTOS.stream().filter(v -> empiezaPorPalabra(comparable, v)).findFirst().orElse(null);
     }
 
-    /**
-     * Solo una respuesta negativa y nada más: «No», «N/A», «No aplica.». Un
-     * párrafo que empieza así y sigue («No se presentaron incidentes; el
-     * contratista entregó la planilla…») no lo es: con {@link #esNo}, el
-     * cumplimiento del SIGA que escribió el supervisor se cambiaba por «No
-     * aplica.», que en el formato quiere decir que el contrato no tiene esas
-     * obligaciones (revisión del 01-10-2026).
-     */
-    static boolean esSoloNo(String valor) {
-        if (valor == null) {
-            return false;
-        }
-        String v = java.text.Normalizer.normalize(valor.strip(), java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "").toUpperCase(ES).replaceAll("[.\\s]+$", "").replace(".", "");
-        return v.equals("NO") || v.equals("N/A") || v.equals("NA") || v.equals("NO APLICA");
-    }
-
     /** La celda de una fila dada, o «[dato pendiente]» si quedó vacía. */
     private static String celda(List<String> fila, int columna) {
         String v = columna < fila.size() ? fila.get(columna) : null;
@@ -1047,6 +1027,29 @@ public final class RedactorDeDocumentos {
             List<String> fila = dadas.get(i);
             filas.add(Fila.de(Celda.de((i + 1) + ". " + obligacion(fila)), Celda.de(celda(fila, 1)),
                     Celda.de(celda(fila, 2))));
+        }
+        return filas;
+    }
+
+    /**
+     * Filas «1. obligación | actividades realizadas | evidencia» del Informe
+     * de Supervisión: a diferencia del Informe Final, aquí se relata lo hecho
+     * en el periodo, no si se cumplió o no.
+     */
+    private static List<Fila> filasDeObligaciones(List<List<String>> dadas, String pendiente) {
+        List<Fila> filas = new ArrayList<>();
+        if (dadas.isEmpty()) {
+            filas.add(Fila.de(new Celda(List.of(Tramo.negrita("1. "), Tramo.normal(pendiente)),
+                            1, 1, Alineacion.JUSTIFICADO, false, false),
+                    Celda.de("[dato pendiente: actividades realizadas en el periodo]"),
+                    Celda.de("[dato pendiente: producto o evidencia]")));
+            return filas;
+        }
+        for (int i = 0; i < dadas.size(); i++) {
+            List<String> fila = dadas.get(i);
+            filas.add(Fila.de(new Celda(List.of(Tramo.negrita((i + 1) + ". "), Tramo.normal(obligacion(fila))),
+                            1, 1, Alineacion.JUSTIFICADO, false, false),
+                    Celda.de(celda(fila, 1)), Celda.de(celda(fila, 2))));
         }
         return filas;
     }
