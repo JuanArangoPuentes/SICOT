@@ -683,6 +683,10 @@ class ExtraccionDeterministaTest {
         assertThat(r.vigenciaFin()).isEqualTo("2026-12-15");
         assertThat(r.registroPresupuestal()).isEqualTo("123726");
         assertThat(r.lugarEjecucion()).isEqualTo("Centro Tecnológico del Mobiliario");
+        // Los dos que el Informe de Supervisión (GCCON-F-031) pedía a mano en
+        // cada informe, aunque el acta los traía desde el primer día.
+        assertThat(r.plazo()).isEqualTo("67 días");
+        assertThat(r.fechaAprobacionGarantias()).isEqualTo("2026-10-14");
         assertThat(extractor.estaCompleta(r)).isTrue();
     }
 
@@ -700,5 +704,99 @@ class ExtraccionDeterministaTest {
                 2
                 GCCON-F-018 V.06
                 """).idContrato()).isEqualTo("CO1.PCCNTR.10057820");
+    }
+
+    // ── Plazo y fecha de aprobación de las garantías ────────────────────────
+    //
+    // Los dos son datos del CONTRATO, no de cada informe, y vienen en el acta
+    // de inicio que SICOT ya lee. Hasta el 09-12-2026 el formulario del
+    // Informe de Supervisión los pedía escritos a mano en cada uno de los
+    // informes mensuales del contrato.
+
+    @Test
+    @DisplayName("del acta de inicio salen el plazo y la fecha de las garantías")
+    void elActaTraeElPlazoYLaFechaDeLasGarantias() {
+        ExtraccionContratoResponse r = extractor.extraer(ACTA_DE_INICIO);
+
+        assertThat(r.plazo()).isEqualTo("6 Meses");
+        assertThat(r.fechaAprobacionGarantias()).isEqualTo("2025-06-17");
+    }
+
+    @Test
+    @DisplayName("el plazo se lee de la fila del formato GCCON-F-018, con o sin dos puntos")
+    void elPlazoSaleDeLaFilaDelFormato() {
+        assertThat(extractor.extraer("Plazo de ejecución Tres (03) meses").plazo())
+                .isEqualTo("Tres (03) meses");
+        assertThat(extractor.extraer("Plazo de ejecución: Tres (03) meses").plazo())
+                .isEqualTo("Tres (03) meses");
+        assertThat(extractor.extraer("• Plazo: 4 meses").plazo()).isEqualTo("4 meses");
+        assertThat(extractor.extraer("PLAZO DEL CONTRATO  6 Meses").plazo()).isEqualTo("6 Meses");
+    }
+
+    @Test
+    @DisplayName("al plazo no se le pega el hito desde el que corre")
+    void elPlazoNoArrastraElHitoDesdeElQueCorre() {
+        assertThat(extractor.extraer(
+                "Plazo de ejecución Tres (03) meses contados a partir de la suscripción del acta de inicio.")
+                .plazo()).isEqualTo("Tres (03) meses");
+        assertThat(extractor.extraer("Plazo: 67 días, prorrogables por acuerdo de las partes").plazo())
+                .isEqualTo("67 días");
+    }
+
+    @Test
+    @DisplayName("la constancia del acta no se lee como el plazo")
+    void laProsaDeLaConstanciaNoEsElPlazo() {
+        // Es la línea 4 de la constancia de un acta real. Antes de la guarda
+        // del prefijo, el plazo del contrato salía como «vencerá en la fecha
+        // de terminación señalada».
+        assertThat(extractor.extraer("""
+                4. Que en consecuencia se da inicio a la ejecución del contrato a partir de la fecha de
+                inicio indicada, y que el plazo de ejecución vencerá en la fecha de terminación señalada.
+                """).plazo()).isNull();
+    }
+
+    @Test
+    @DisplayName("un formato en blanco no deja el rótulo del plazo como plazo")
+    void elRotuloDelPlazoVacioNoEsUnPlazo() {
+        assertThat(extractor.extraer("PLAZO DEL CONTRATO\nLUGAR DE EJECUCIÓN").plazo()).isNull();
+        assertThat(extractor.extraer("Plazo de ejecución:").plazo()).isNull();
+    }
+
+    @Test
+    @DisplayName("la cláusula del plazo escrita como vigencia no se toma por el plazo")
+    void laClausulaDelContratoNoEsElPlazo() {
+        // El contrato redacta el plazo como dos fechas. Esas ya salen en
+        // vigenciaInicio y vigenciaFin; copiar la frase entera en la casilla
+        // del plazo sería basura que alguien tendría que borrar.
+        assertThat(extractor.extraer(CONTRATO).plazo()).isNull();
+    }
+
+    @Test
+    @DisplayName("la fecha de las garantías se lee en números y en letras")
+    void laFechaDeLasGarantiasEnNumerosYEnLetras() {
+        assertThat(extractor.extraer("Fecha de aprobación de las garantías 12/01/2027")
+                .fechaAprobacionGarantias()).isEqualTo("2027-01-12");
+        assertThat(extractor.extraer("Fecha de aprobacion de garantias: 12 de enero de 2027")
+                .fechaAprobacionGarantias()).isEqualTo("2027-01-12");
+        assertThat(extractor.extraer("Fecha de la aprobación de la garantía 12/01/2027")
+                .fechaAprobacionGarantias()).isEqualTo("2027-01-12");
+    }
+
+    @Test
+    @DisplayName("la fecha de las garantías también se lee de la prosa de la constancia")
+    void laFechaDeLasGarantiasSaleDeLaProsa() {
+        assertThat(extractor.extraer(
+                "El contratista constituyó las garantías exigidas y estas fueron aprobadas por la entidad"
+                        + " el 12 de enero de 2027, según consta en el expediente.")
+                .fechaAprobacionGarantias()).isEqualTo("2027-01-12");
+    }
+
+    @Test
+    @DisplayName("una constancia que remite al cuadro no deja una fecha inventada")
+    void unaRemisionAlCuadroNoEsUnaFecha() {
+        assertThat(extractor.extraer("""
+                2. Que el contratista constituyó las garantías exigidas y que estas fueron aprobadas
+                por la entidad en la fecha señalada en el cuadro anterior.
+                """).fechaAprobacionGarantias()).isNull();
     }
 }

@@ -52,8 +52,11 @@ on:
   # el más lento, en cada cambio de pantalla.
   workflow_dispatch:
 
+# Mismo arreglo que en ci.yml, por el mismo motivo: `github.ref` difiere
+# entre el `push` y el `pull_request` de un mismo commit, así que la rama de
+# origen es lo único que los agrupa igual. El porqué completo está allí.
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:

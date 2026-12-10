@@ -51,9 +51,37 @@ on:
   push:
     branches: [develop, master]
 
-# Si se empuja dos veces seguidas a la misma rama, cancela la corrida anterior.
+# Dos corridas del mismo commit no se cancelaban entre sí, y por eso la suite
+# entera corría DOS VECES a la vez.
+#
+# EL FALLO. Este bloque agrupaba por `github.ref`, y ese valor NO es el mismo
+# para los dos eventos que disparan el flujo sobre un mismo commit: en un `push`
+# a develop vale `refs/heads/develop`, y en el `pull_request` de un PR cuya rama
+# de origen ES develop vale `refs/pull/<n>/merge`. Grupos distintos, así que
+# ninguna cancelaba a la otra.
+#
+# Y eso no era un caso raro: el flujo de este proyecto entrega con PR de
+# `develop` a `master`, así que CADA empuje a develop disparaba las dos.
+#
+# LO QUE COSTABA. Cuatro jobs de Maven pidiéndole artefactos a Maven Central al
+# mismo tiempo, desde el mismo runner. El 09-12-2026, sobre `01d48c9`, eso dio
+# `HTTP 429` resolviendo spring-boot-maven-plugin —con la caché CALIENTE y sin
+# una sola descarga del árbol en el log—, mientras la corrida gemela del MISMO
+# commit salía verde. Un commit que da rojo y verde a la vez es una compuerta
+# que no dice nada, y durante días esa duplicación fue la única forma de
+# demostrar que un fallo no era del cambio: era un síntoma, no una suerte.
+#
+# POR QUÉ `head_ref || ref_name` Y NO EL IDIOM HABITUAL. Lo que suele escribirse
+# —`github.event.pull_request.number || github.ref`— agrupa el PR por su número,
+# que sigue siendo un grupo distinto del empuje de su propia rama: NO arregla
+# este caso. `github.head_ref` es el nombre de la rama DE ORIGEN y solo existe en
+# `pull_request`; en un `push` está vacío y `github.ref_name` da ese mismo
+# nombre. Misma rama, mismo grupo, sea el evento que sea.
+#
+# Lo que se conserva: dos empujes seguidos a la misma rama siguen cancelando la
+# corrida anterior, que es para lo que estaba este bloque.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:

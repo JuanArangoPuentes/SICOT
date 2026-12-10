@@ -135,6 +135,58 @@ class RedactorDeDocumentosTest {
                 .doesNotContain("dato pendiente");
     }
 
+    /**
+     * El plazo pactado y la fecha de aprobación de las garantías son del
+     * CONTRATO, y desde el 09-12-2026 el contrato los guarda: los lee la
+     * extracción del acta de inicio que carga Gestión. Antes se pedían a mano
+     * en cada documento —el Informe de Supervisión es mensual— aunque SICOT ya
+     * los tenía escritos.
+     */
+    @Test
+    void elPlazoYLaFechaDeLasGarantiasDelContratoLlenanElActaSinPedirlos() {
+        Contrato c = contrato();
+        c.setPlazo("Seis (06) meses");
+        c.setFechaAprobacionGarantias(LocalDate.of(2025, 6, 17));
+
+        String t = pdf("ACTA_INICIO", c, null);
+
+        assertThat(t)
+                // Lo que dice el acta, no lo que se deduciría de las fechas.
+                .contains("PLAZO DEL CONTRATO Seis (06) meses")
+                .contains("Fecha de aprobación de las garantías 17 de junio de 2025")
+                .doesNotContain("[dato pendiente: fecha de aprobación de las garantías]");
+    }
+
+    @Test
+    void loQueEscribeElSupervisorGanaSobreLoGuardadoEnElContrato() {
+        Contrato c = contrato();
+        c.setPlazo("Seis (06) meses");
+        c.setFechaAprobacionGarantias(LocalDate.of(2025, 6, 17));
+
+        // Una prórroga o una corrección: el contrato se quedó atrás y el
+        // supervisor escribe lo que vale para ESTE documento.
+        String t = pdf("ACTA_INICIO", c, null, Map.of(
+                "plazo", "Ocho (08) meses", "fechaAprobacionGarantias", "20/06/2025"));
+
+        assertThat(t)
+                .contains("PLAZO DEL CONTRATO Ocho (08) meses")
+                .contains("Fecha de aprobación de las garantías 20 de junio de 2025")
+                .doesNotContain("Seis (06) meses");
+    }
+
+    @Test
+    void elInformeDeSupervisionTambienLosTomaDelContrato() {
+        Contrato c = contrato();
+        c.setPlazo("Seis (06) meses");
+        c.setFechaAprobacionGarantias(LocalDate.of(2025, 6, 17));
+
+        String t = pdf("INFORME_SUPERVISION", c, null);
+
+        assertThat(t)
+                .contains("PLAZO INICIAL DEL CONTRATO Seis (06) meses")
+                .contains("17/06/2025");
+    }
+
     // ── GCCON-F-031 ─────────────────────────────────────────────────────────
 
     @Test

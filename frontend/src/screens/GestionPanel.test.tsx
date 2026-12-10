@@ -126,6 +126,41 @@ describe('GestionPanel', () => {
   })
 
   /**
+   * El plazo pactado y la fecha de aprobación de las garantías vienen en el
+   * acta de inicio. Hasta el 09-12-2026 no se guardaban en el contrato, y el
+   * Informe de Supervisión —que es mensual— los pedía escritos a mano en cada
+   * uno aunque SICOT ya los había leído.
+   */
+  it('aplica al formulario el plazo y la fecha de las garantías leídos del acta', async () => {
+    const { extraerDatosContrato } = await import('@/services/documentoService')
+    vi.mocked(extraerDatosContrato).mockResolvedValue({
+      idContrato: 'CO1.PCCNTR.9100457',
+      objeto: 'Suministro de mobiliario escolar',
+      proveedor: 'MOBILIARIO ANDINO S.A.S.',
+      nit: '901.456.789-3',
+      representanteLegal: 'CLAUDIA MARCELA RESTREPO AGUDELO',
+      valor: '68450000',
+      vigenciaInicio: '2027-01-15',
+      vigenciaFin: '2027-04-14',
+      lugarEjecucion: 'Itagüí',
+      registroPresupuestal: '12027-0458',
+      tipoContrato: 'Suministro de Bienes',
+      plazo: 'Tres (03) meses',
+      fechaAprobacionGarantias: '2027-01-12',
+    })
+
+    const { container } = montar()
+    fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+    const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' })] } })
+    fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+
+    await waitFor(() => expect(screen.getByDisplayValue('Tres (03) meses')).toBeInTheDocument())
+    // La fecha se muestra como la escribe el Centro, no en ISO.
+    expect(screen.getByDisplayValue('12/01/2027')).toBeInTheDocument()
+  })
+
+  /**
    * La subida y la extracción van en la misma petición y nada mide cuánto lleva
    * subido. Hubo un «Subiendo… 100 %» que React nunca pintaba y que, de
    * reactivarse, habría mostrado un porcentaje inventado.
@@ -220,6 +255,10 @@ describe('GestionPanel', () => {
           numeroRegistroPresupuestal: 'RP-2026-118',
           fechaRegistroPresupuestal: '2026-02-20',
           centroCosto: 'CTMA-01',
+          // El plazo y la fecha de las garantías viajan por lo mismo que los de
+          // la designación: el PUT reemplaza el contrato entero.
+          plazo: 'Siete (07) meses',
+          fechaAprobacionGarantias: '2026-02-25',
           // Los de la designación también viajan: el PUT reemplaza el contrato
           // entero, y hasta el 18-10-2026 la corrección los borraba.
           enlaceSecop: null,
