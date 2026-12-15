@@ -608,8 +608,11 @@ export default function LoginScreen({
             </p>
           )}
 
-          {/* Si la dirección ya guardada va a quedar bloqueada, se dice ANTES de
-              que alguien intente entrar. Sin esto, el síntoma que ve el usuario
+          {/* Si la dirección ya guardada va a quedar bloqueada (Android) o va a
+              llevar la contraseña sin cifrar (http:// a un servidor que no es
+              este equipo ni una red privada, en cualquier plataforma: hallazgo
+              M11), se dice ANTES de que alguien intente entrar, justo debajo
+              de la dirección del servidor. Sin esto, el síntoma que ve el usuario
               es un inicio de sesión que no responde, y el diagnóstico natural
               —«el servidor está caído»— es falso. Es la mitad del problema de
               ADR-012 que se puede resolver sin saber todavía el nombre del
