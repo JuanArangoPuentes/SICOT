@@ -1348,7 +1348,10 @@ export default function SupervisorPanel({
           avanceGlobal={avanceGlobal}
           items={itemsBandeja}
           errorAlertas={errorAlertas}
+          cronograma={cronograma}
+          registros={registros}
           onIrAContrato={() => setTab('contrato')}
+          onIrARegistros={() => setTab('registros')}
           onContinuarPaso={handleIniciarPaso}
         />
       )}
