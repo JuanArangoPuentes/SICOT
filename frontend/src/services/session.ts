@@ -3,7 +3,7 @@
 
 import { alResponderConSesion, setAuthToken } from './api/client'
 import { anotarContactoConElServidor, olvidarAccesoSinRed, sesionSinRedVigente } from './accesoSinRed'
-import { colaDe, reenviarLaCola } from './colaDeCambios'
+import { colaDe } from './colaDeCambios'
 import { copiaLocalDe } from './copiaLocal'
 import type { AuthResponse } from './api/types'
 
@@ -38,17 +38,34 @@ function tokenExpirado(token: string): boolean {
  * Lo que va con cualquier sesión que se abre o se retoma: de quién son la
  * copia local y la cola, y a quién se le apunta el contacto con el servidor.
  */
+/**
+ * Lo que sale de aquí sin esperarse (`void promesa`) no puede quedar sin
+ * `catch`: un rechazo sin atender no avisa a nadie en la pantalla, y en algunos
+ * entornos ensucia la consola como error sin contexto o tumba la prueba. Se
+ * deja constancia en la consola, con qué se estaba haciendo, y se sigue: ni la
+ * copia local ni la cola son motivo para no dejar entrar (hallazgo B19).
+ */
+function anotarFallo(queSeHacia: string) {
+  return (e: unknown) => {
+    console.error(`[sesión] Falló ${queSeHacia}:`, e)
+  }
+}
+
 function adoptar(auth: Sesion) {
   setAuthToken(auth.sinConexion ? null : auth.token)
   // La copia local es de esta cuenta y de ninguna otra: dos supervisores
   // pueden compartir el portátil del Centro. Al cambiar de usuario,
   // `copiaLocalDe` vacía lo guardado antes de que nadie lo vea.
-  void copiaLocalDe(String(auth.usuarioId))
-  const cola = colaDe(String(auth.usuarioId))
+  void copiaLocalDe(String(auth.usuarioId)).catch(anotarFallo('preparar la copia local de la cuenta'))
+  // La cola de esta cuenta se carga para verse, pero NO se envía al entrar.
+  // Hasta el 15-12-2026 aquí salía sola todo lo guardado sin red, y eso
+  // mandaba a nombre de quien entra ahora cambios que pudo hacer otra sesión
+  // (otra persona con la contraseña recordada en el portátil compartido), sin
+  // que lo viera (hallazgo M9). Ahora la franja «Cambios sin enviar» dice
+  // cuántos hay y pide pulsar «Enviar N cambios»; ver `confirmados` en
+  // colaDeCambios.ts.
+  void colaDe(String(auth.usuarioId)).catch(anotarFallo('cargar la cola de cambios sin enviar'))
   alResponderConSesion(() => anotarContactoConElServidor(auth.usuarioId))
-  // Con token, lo que quedó guardado sin red sale ya: es justo el momento en
-  // que el supervisor vuelve a tener con qué presentarse al servidor.
-  if (!auth.sinConexion) void cola.then(() => reenviarLaCola())
 }
 
 export function getSession(): Sesion | null {
@@ -132,13 +149,13 @@ export function leerSesionGuardada(): Sesion | null {
  * <p>La copia es de esta cuenta y de ninguna otra: si quien entra después es
  * otra persona, `copiaLocalDe` la vacía al adoptar su sesión, igual que hoy.
  * La cola tampoco se borra —es trabajo que todavía no llegó al servidor— y se
- * envía cuando la misma cuenta vuelva a entrar.
+ * ofrece para enviar cuando la misma cuenta vuelva a entrar.
  */
 export function olvidarSesionVencida() {
   localStorage.removeItem(SESSION_KEY)
   setAuthToken(null)
   alResponderConSesion(null)
-  void colaDe(null)
+  void colaDe(null).catch(anotarFallo('soltar la cola de cambios'))
 }
 
 export function clearSession() {
@@ -148,13 +165,14 @@ export function clearSession() {
   // Cerrar sesión borra la copia: lo que el supervisor veía sin red era el
   // expediente de un contrato, y no puede quedar en el equipo para el
   // siguiente que entre.
-  void copiaLocalDe(null)
+  void copiaLocalDe(null).catch(anotarFallo('borrar la copia local'))
   // Y con ella el acceso sin red, que sin copia abriría una sesión vacía.
   // Cerrar sesión es decir «terminé en este equipo»; el caso que el acceso
   // sin red cubre es otro —el token de 8 horas vence en campo sin que nadie
   // cierre nada— y ahí la copia sigue intacta.
   olvidarAccesoSinRed()
   // La cola, en cambio, no se borra: es trabajo suyo que todavía no llegó al
-  // servidor. Deja de verse y se envía la próxima vez que entre esta cuenta.
-  void colaDe(null)
+  // servidor. Deja de verse y se le ofrece enviarlo la próxima vez que entre
+  // esta cuenta.
+  void colaDe(null).catch(anotarFallo('soltar la cola de cambios'))
 }

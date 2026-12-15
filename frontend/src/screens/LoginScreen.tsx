@@ -537,8 +537,8 @@ export default function LoginScreen({
               }}
             >
               {guardados === 1
-                ? 'Hay 1 cambio hecho sin conexión en este equipo. Se envía al servidor cuando entre con conexión la cuenta que lo hizo.'
-                : `Hay ${guardados} cambios hechos sin conexión en este equipo. Se envían al servidor cuando entre con conexión la cuenta que los hizo.`}
+                ? 'Hay 1 cambio hecho sin conexión en este equipo. Cuando entre con conexión la cuenta que lo hizo, podrá revisarlo y enviarlo al servidor.'
+                : `Hay ${guardados} cambios hechos sin conexión en este equipo. Cuando entre con conexión la cuenta que los hizo, podrá revisarlos y enviarlos al servidor.`}
             </p>
           )}
 
