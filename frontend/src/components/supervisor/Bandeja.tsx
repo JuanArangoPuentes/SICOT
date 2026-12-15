@@ -11,14 +11,7 @@
 // bitácora de auditoría); no hay elementos de ejemplo. Donde el backend no
 // tiene un dato todavía, la pantalla lo dice en vez de inventarlo.
 
-import {
-  IconArrowRight,
-  IconBell,
-  IconCheck,
-  IconClock,
-  IconContract,
-  IconInbox,
-} from '@/components/icons'
+import { IconArrowRight, IconBell, IconCheck, IconClock, IconContract, IconInbox } from '@/components/icons'
 import type { Step } from '@/types/domain'
 import type { ContratoResponse, CronogramaResponse } from '@/services/api/types'
 import type { Registro } from '@/components/Registros'
@@ -336,7 +329,14 @@ export default function Bandeja({
                       </div>
                       <h3 style={{ fontSize: 19, letterSpacing: '-0.01em', marginBottom: 6 }}>{pasoActivo.title}</h3>
                       {subPasoActual && (
-                        <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                        <p
+                          style={{
+                            margin: '0 0 14px',
+                            fontSize: 13.5,
+                            color: 'var(--text-secondary)',
+                            lineHeight: 1.5,
+                          }}
+                        >
                           Siguiente:{' '}
                           <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent)' }}>
                             {subPasoActual.id}
@@ -393,7 +393,9 @@ export default function Bandeja({
                       marginBottom: 6,
                     }}
                   >
-                    <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.09em', color: 'var(--text-muted)' }}>
+                    <span
+                      style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.09em', color: 'var(--text-muted)' }}
+                    >
                       AVANCE DEL CONTRATO
                     </span>
                     <span
@@ -437,7 +439,15 @@ export default function Bandeja({
 
           {/* ── Cronograma ── */}
           <div className="card" style={{ flex: '1 1 300px', maxWidth: 400, padding: '20px 22px', minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                marginBottom: 10,
+              }}
+            >
               <h3 style={{ fontSize: 15 }}>Cronograma</h3>
               {hayCronograma && cronograma && (
                 <span
@@ -467,7 +477,9 @@ export default function Bandeja({
                 {cronograma.fraccionDePlazo !== null && cronograma.fraccionDeAvance !== null && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                      <div
+                        style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}
+                      >
                         <span style={{ color: 'var(--text-secondary)' }}>Plazo transcurrido</span>
                         <span style={{ fontFamily: 'var(--font-mono)' }}>
                           {Math.round(cronograma.fraccionDePlazo * 100)}%
@@ -476,7 +488,9 @@ export default function Bandeja({
                       <BarraSimple pct={cronograma.fraccionDePlazo * 100} color="var(--info)" />
                     </div>
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                      <div
+                        style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}
+                      >
                         <span style={{ color: 'var(--text-secondary)' }}>Avance real</span>
                         <span style={{ fontFamily: 'var(--font-mono)' }}>
                           {Math.round(cronograma.fraccionDeAvance * 100)}%
@@ -493,7 +507,15 @@ export default function Bandeja({
               </p>
             )}
 
-            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: 14,
+                flexWrap: 'wrap',
+                paddingTop: 12,
+                borderTop: '1px solid var(--border)',
+              }}
+            >
               <div style={{ flex: '1 1 90px', minWidth: 0 }}>
                 <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text-muted)' }}>
                   VIGENCIA
@@ -553,7 +575,10 @@ export default function Bandeja({
                   alignItems: 'flex-start',
                 }}
               >
-                <span className="inbox-icon" style={{ background: 'var(--chip-red-bg)', color: 'var(--alert-critica)' }}>
+                <span
+                  className="inbox-icon"
+                  style={{ background: 'var(--chip-red-bg)', color: 'var(--alert-critica)' }}
+                >
                   !
                 </span>
                 <div>
@@ -693,7 +718,9 @@ export default function Bandeja({
           </div>
 
           {/* ── Columna derecha: copiloto + actividad reciente ── */}
-          <div style={{ flex: '1 1 300px', maxWidth: 380, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div
+            style={{ flex: '1 1 300px', maxWidth: 380, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
             <div className="card" style={{ padding: '18px 20px', borderColor: 'var(--accent-line)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
                 <span
@@ -734,7 +761,15 @@ export default function Bandeja({
             </div>
 
             <div className="card" style={{ padding: '18px 20px', flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  marginBottom: 12,
+                }}
+              >
                 <h3 style={{ fontSize: 14 }}>Actividad reciente</h3>
                 {onIrARegistros && (
                   <button
