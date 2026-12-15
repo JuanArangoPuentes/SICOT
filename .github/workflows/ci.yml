@@ -261,6 +261,12 @@ jobs:
       - name: Compilar
         run: npm run build
 
+      - name: Pruebas
+        # Las herramientas que cambian datos no se registran en solo lectura,
+        # los errores del backend se recortan y http:// solo vale en localhost:
+        # es lo que protege al servidor MCP de un texto ajeno que pida cambios.
+        run: npm test
+
   dependencias:
     name: Vulnerabilidades en dependencias
     runs-on: ubuntu-latest
