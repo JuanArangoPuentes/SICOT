@@ -72,6 +72,7 @@ public class AcuerdoDeEntregasService {
     @Transactional
     public AcuerdoDeEntregasResponse guardar(Long contratoId, GuardarAcuerdoDeEntregasRequest request) {
         Contrato contrato = contratoService.buscar(contratoId);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
         List<GuardarAcuerdoDeEntregasRequest.Entrega> entrada =
                 request.entregas() == null ? List.of() : request.entregas();
         for (GuardarAcuerdoDeEntregasRequest.Entrega e : entrada) {

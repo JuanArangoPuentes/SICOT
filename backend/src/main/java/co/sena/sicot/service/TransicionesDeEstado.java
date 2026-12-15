@@ -1,5 +1,6 @@
 package co.sena.sicot.service;
 
+import co.sena.sicot.entity.Contrato;
 import co.sena.sicot.entity.enums.EstadoContrato;
 import co.sena.sicot.entity.enums.EstadoEtapa;
 import co.sena.sicot.entity.enums.EstadoSubetapa;
@@ -54,7 +55,23 @@ import co.sena.sicot.exception.BusinessException;
  *   {@code FINALIZADO → BORRADOR} entra aquí.</li>
  *   <li><b>{@code X → X}</b>: no es una transición; se trata como no-op.</li>
  * </ul>
- * Todo lo demás queda {@code PENDIENTE_DE_DEFINIR} y <b>permitido</b>, incluidas
+ * Además, desde la revisión del 13-12-2026 (hallazgo M2):
+ * <ul>
+ *   <li><b>Un contrato {@code FINALIZADO} o {@code CANCELADO} no admite cambios</b>
+ *   en su expediente: ni cargas, ni firmas, ni subetapas, ni documentos
+ *   generados, ni edición de sus datos (ver {@link #exigirQueAdmitaCambios}).
+ *   Antes el cierre era una etiqueta y el expediente seguía abierto. Para
+ *   corregir algo, Gestión lo reabre (lo pasa a {@code ACTIVO}): esa puerta se
+ *   deja a propósito, y la reapertura queda en la bitácora.</li>
+ *   <li><b>{@code * → FINALIZADO}</b> exige las etapas completas
+ *   ({@code ContratoService.cambiarEstado}): finalizar con pasos sin hacer
+ *   dejaba un expediente cerrado e incompleto. Un contrato que termina antes
+ *   de tiempo se cancela.</li>
+ * </ul>
+ * Las dos son la opción más conservadora a falta de la regla institucional, y
+ * se pueden aflojar cuando el supervisor la confirme.
+ *
+ * <p>Todo lo demás queda {@code PENDIENTE_DE_DEFINIR} y <b>permitido</b>, incluidas
  * las que a ojo parecen inválidas (reabrir un contrato {@code FINALIZADO} o
  * {@code CANCELADO}): la documentación del SENA no confirma la máquina de estados
  * del contrato y no se adivina. Se registran igual, con {@code ANTERIOR →
@@ -146,5 +163,31 @@ public final class TransicionesDeEstado {
                     + "con el que se crea. Estado actual: " + actual.name() + ".");
         }
         return destino.ordinal() > actual.ordinal() ? Sentido.AVANCE : Sentido.RETROCESO;
+    }
+
+    /** {@code true} si el contrato está cerrado: {@code FINALIZADO} o {@code CANCELADO}. */
+    public static boolean estaCerrado(EstadoContrato estado) {
+        return estado == EstadoContrato.FINALIZADO || estado == EstadoContrato.CANCELADO;
+    }
+
+    /**
+     * Rechaza cualquier escritura en el expediente de un contrato cerrado.
+     *
+     * <p>La llaman todos los servicios que cambian algo de un contrato concreto
+     * —cargar, firmar o generar un documento, mover una subetapa, editar sus
+     * datos, sus entregas, sus contactos o su solicitud de pedido—, siempre
+     * <b>después</b> de comprobar el acceso, para que a quien no ve el contrato
+     * no se le confirme en qué estado está.
+     *
+     * @throws BusinessException si el contrato está {@code FINALIZADO} o {@code CANCELADO}.
+     */
+    public static void exigirQueAdmitaCambios(Contrato contrato) {
+        EstadoContrato estado = contrato.getEstado();
+        if (estaCerrado(estado)) {
+            throw new BusinessException("El contrato está " + (estado == EstadoContrato.FINALIZADO
+                    ? "finalizado" : "cancelado") + ": su expediente quedó cerrado y ya no admite cambios. "
+                    + "Si hay algo que corregir, Gestión puede reabrirlo pasándolo a ACTIVO; la reapertura "
+                    + "queda en la bitácora.");
+        }
     }
 }
