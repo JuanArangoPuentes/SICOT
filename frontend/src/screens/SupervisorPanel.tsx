@@ -1373,14 +1373,21 @@ export default function SupervisorPanel({
 
             {/* Indicadores del contrato.
 
-                Eran cuatro y la primera era «Avance global», el mismo número que
-                la barra de arriba ya muestra en grande. Verlo dos veces seguidas
-                no lo refuerza: hace dudar de si son dos cifras distintas. Las
-                tres que quedan dicen cada una algo que la barra no dice. */}
+                Llegaron a ser cuatro y la primera era «Avance global», el
+                mismo número que la barra de arriba ya muestra en grande. Verlo
+                dos veces seguidas no lo refuerza: hace dudar de si son dos
+                cifras distintas, así que esa se quitó. Las cuatro que quedan
+                —incluido el Cronograma, que antes solo coloreaba un segmento
+                de la barra sin tener cifra propia aquí— dicen cada una algo
+                que la barra no dice. */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                // 170 y no 190: con el cuarto indicador (Cronograma) de vuelta,
+                // 190 dejaba tres por fila y el cuarto solo en la siguiente,
+                // ocupando el ancho de una sola columna con hueco vacío al
+                // lado. A 170 las cuatro caben en una fila en escritorio.
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
                 gap: 12,
                 marginBottom: 16,
               }}
@@ -1409,6 +1416,24 @@ export default function SupervisorPanel({
                       : `Termina el ${formatFecha(contrato.fechaFin)}`
                 }
                 tone={diasDeVigencia !== null && diasDeVigencia < 0 ? 'danger' : 'info'}
+                icon={<IconClock size={15} />}
+              />
+              {/* El cronograma lo calcula el backend (FR-002): hasta ahora solo
+                  coloreaba un segmento de la barra de arriba y alimentaba la
+                  bandeja — en esta vista no tenía una cifra propia. */}
+              <StatCard
+                label="Cronograma"
+                value={
+                  !cronograma || cronograma.semaforo === 'SIN_DATOS'
+                    ? '—'
+                    : cronograma.diasDeAtraso !== null && cronograma.diasDeAtraso > 0
+                      ? `${cronograma.diasDeAtraso} días`
+                      : 'Al día'
+                }
+                hint={cronograma?.mensaje ?? 'El contrato no tiene fechas suficientes para calcular el cronograma.'}
+                tone={
+                  cronograma?.semaforo === 'ROJO' ? 'danger' : cronograma?.semaforo === 'AMARILLO' ? 'warn' : 'info'
+                }
                 icon={<IconClock size={15} />}
               />
             </div>
