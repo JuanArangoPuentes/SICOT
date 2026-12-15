@@ -35,10 +35,6 @@ function tokenExpirado(token: string): boolean {
 }
 
 /**
- * Lo que va con cualquier sesión que se abre o se retoma: de quién son la
- * copia local y la cola, y a quién se le apunta el contacto con el servidor.
- */
-/**
  * Lo que sale de aquí sin esperarse (`void promesa`) no puede quedar sin
  * `catch`: un rechazo sin atender no avisa a nadie en la pantalla, y en algunos
  * entornos ensucia la consola como error sin contexto o tumba la prueba. Se
@@ -51,6 +47,10 @@ function anotarFallo(queSeHacia: string) {
   }
 }
 
+/**
+ * Lo que va con cualquier sesión que se abre o se retoma: de quién son la
+ * copia local y la cola, y a quién se le apunta el contacto con el servidor.
+ */
 function adoptar(auth: Sesion) {
   setAuthToken(auth.sinConexion ? null : auth.token)
   // La copia local es de esta cuenta y de ninguna otra: dos supervisores
