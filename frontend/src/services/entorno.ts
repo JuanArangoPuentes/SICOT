@@ -165,7 +165,9 @@ export function mensajeSinConexion(direccion: string): string {
     return (
       `${base} Revise que la dirección sea la correcta. Si el servidor del Centro usa un certificado propio, ` +
       'tiene que estar instalado en este teléfono: Ajustes → Seguridad → Cifrado y credenciales → Instalar un ' +
-      'certificado → Certificado de CA. El área de sistemas del Centro le dará el archivo.'
+      'certificado → Certificado de CA. El área de sistemas del Centro le dará el archivo. Con un certificado ' +
+      'propio, la aplicación solo se conecta si el nombre del servidor termina en .internal, .local, .home.arpa ' +
+      'o .test.'
     )
   }
   return `${base} Revise que la dirección del servidor sea la correcta.`
