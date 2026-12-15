@@ -181,7 +181,13 @@ public class ExtraccionContratoService {
         if (resultado.tipoContrato() == null && resultado.objeto() != null) {
             resultado = conTipo(resultado, ExtraccionDeterminista.tipoPorObjeto(resultado.objeto()));
         }
-        if (!sinTexto.isEmpty() && sinTexto.size() == procesados) {
+        // Comparado contra TODOS los archivos recibidos, no contra «procesados»:
+        // ese contador es del presupuesto de tiempo (puede quedarse corto si el
+        // presupuesto ya estaba agotado al llegar aquí) y no de cuántos
+        // archivos dieron texto. Compararlo con él descartaba datos ya
+        // extraídos y fusionados en la fase determinista cuando el presupuesto
+        // se agotaba temprano con algún archivo ilegible en el lote.
+        if (!sinTexto.isEmpty() && sinTexto.size() == validos.size()) {
             throw new BusinessException("No se pudo leer texto en " + String.join(", ", sinTexto)
                     + ". SICOT lee PDF con texto y documentos de Word (.docx); un PDF escaneado es una imagen"
                     + " y todavía no se reconoce su texto. Diligencie los datos a mano o cargue el documento"

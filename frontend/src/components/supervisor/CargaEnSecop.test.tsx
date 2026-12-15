@@ -65,4 +65,30 @@ describe('CargaEnSecop', () => {
     expect(screen.getByText('Escriba en la caja de búsqueda el número del contrato.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copiar el número' })).not.toBeInTheDocument()
   })
+
+  it('cada paso trae su captura de pantalla', () => {
+    render(<CargaEnSecop numeroContrato="CO1.PCCNTR.10057820" />)
+    fireEvent.click(screen.getByRole('button', { name: /cómo cargar un documento firmado en el secop ii/i }))
+
+    const pasos = within(screen.getByRole('list')).getAllByRole('listitem')
+    expect(pasos).toHaveLength(8)
+    for (const p of pasos) {
+      expect(within(p).getByRole('img')).toBeInTheDocument()
+    }
+  })
+
+  it('al tocar una captura se abre de tamaño completo, y se puede cerrar', () => {
+    render(<CargaEnSecop numeroContrato="CO1.PCCNTR.10057820" />)
+    fireEvent.click(screen.getByRole('button', { name: /cómo cargar un documento firmado en el secop ii/i }))
+    const pasos = within(screen.getByRole('list')).getAllByRole('listitem')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(within(pasos[3]).getByRole('img')) // «Haga clic en «Detalle».»
+
+    const dialogo = screen.getByRole('dialog')
+    expect(within(dialogo).getByRole('img')).toHaveAttribute('alt', expect.stringContaining('«Detalle»'))
+
+    fireEvent.keyDown(dialogo, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 })

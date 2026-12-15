@@ -204,13 +204,14 @@ class RedactorDeDocumentosTest {
                 .contains("3. AVANCE FINANCIERO DEL CONTRATO")
                 .contains("4. RELACIÓN DE PAGOS DE SEGURIDAD SOCIAL")
                 .contains("5. MULTAS Y SANCIONES")
-                .contains("6. JUSTIFICACIÓN PARA LA MODIFICACIÓN No aplica")
+                .contains("6. CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA")
+                .contains("Certificación de antecedentes fiscales.")
                 .contains("7. CERTIFICACIÓN")
                 .contains("autorizo el pago conforme lo pactado contractualmente")
                 .contains("8. OBSERVACIONES Se recibieron dos entregas parciales sin novedades.")
                 .contains("Para constancia se firma 28/09/2026.")
                 .contains("Supervisor del contrato")
-                .contains("GCCON-F-031 V04")
+                .contains("GCCON-F-031 V05")
                 // La parte de servicios personales y la portada no van.
                 .doesNotContain("PRESTACIÓN DE SERVICIOS PERSONALES")
                 .doesNotContain("Generalidades");
@@ -690,21 +691,40 @@ class RedactorDeDocumentosTest {
     }
 
     @Test
-    void elInformeDeSupervisionRelacionaCadaObligacionEspecificaYElSiga() {
-        Map<String, List<List<String>>> tablas = Map.of("obligacionesEspecificas", List.of(PROVEER,
+    void elInformeDeSupervisionRelacionaCadaObligacionGeneralEspecificaYDelSiga() {
+        Map<String, List<List<String>>> tablas = Map.of(
+                "obligacionesGenerales", List.of(EJECUTAR),
+                "obligacionesEspecificas", List.of(PROVEER,
                         List.of("Entregar las fichas técnicas de los productos.", "Se revisaron en SECOP II.",
                                 "Fichas técnicas aprobadas")),
+                "sigaSst", List.of(List.of("Relación del personal que ingresa a las instalaciones con su respectivo"
+                        + " pago de seguridad social.", "El contratista suministra el pago de la seguridad social.",
+                        "Planillas en SECOP II")),
                 "amparos", List.of(List.of("Cumplimiento", "14/10/2025", "16/06/2026", "$4.000.000,00")));
 
         assertThat(celdas("INFORME_SUPERVISION", Map.of(), tablas))
+                .containsSequence("1. " + EJECUTAR.get(0), EJECUTAR.get(1), EJECUTAR.get(2))
                 .containsSequence("1. " + PROVEER.get(0), PROVEER.get(1), PROVEER.get(2))
                 .containsSequence("2. Entregar las fichas técnicas de los productos.", "Se revisaron en SECOP II.",
                         "Fichas técnicas aprobadas")
+                .containsSequence("1. Relación del personal que ingresa a las instalaciones con su respectivo pago"
+                        + " de seguridad social.", "El contratista suministra el pago de la seguridad social.")
                 .containsSequence("Cumplimiento", "14/10/2025", "16/06/2026", "$ 4.000.000,00")
-                .noneMatch(t -> t.contains("[dato pendiente: obligaciones específicas"));
-        assertThat(pdf("INFORME_SUPERVISION", contrato(), null, Map.of("siga", "No aplica"), tablas))
-                .contains("SIGA No aplica.")
-                .doesNotContain("[dato pendiente: cumplimiento de las obligaciones ambientales");
+                .noneMatch(t -> t.contains("[dato pendiente: obligaciones específicas"))
+                .noneMatch(t -> t.contains("[dato pendiente: obligaciones generales"));
+        assertThat(pdf("INFORME_SUPERVISION", contrato(), null, Map.of(), tablas))
+                .contains("OBLIGACIONES GENERALES DEL CONTRATISTA")
+                .contains("OBLIGACIONES ESPECIFICAS DEL CONTRATISTA")
+                .contains("Obligaciones Seguridad y Salud en el Trabajo del Contratista.")
+                .contains("Obligaciones ambientales del contratista.");
+    }
+
+    /** Sin las obligaciones generales ni las del SIGA del periodo, las dos tablas quedan pendientes. */
+    @Test
+    void sinObligacionesGeneralesNiSigaElInformeDeSupervisionLosDejaPendientes() {
+        assertThat(celdas("INFORME_SUPERVISION", Map.of(), Map.of()))
+                .contains("1. [dato pendiente: obligaciones generales del contrato]")
+                .contains("[dato pendiente: obligación]");
     }
 
     @Test
@@ -822,14 +842,4 @@ class RedactorDeDocumentosTest {
                 "3. 1.5 toneladas de arena");
     }
 
-    @Test
-    void unParrafoDelSigaQueEmpiezaPorNoSeEscribeEnteroYSoloElNoSoloDiceNoAplica() {
-        String parrafo = "No se presentaron incidentes de SST. El contratista entregó la planilla del personal.";
-        assertThat(pdf("INFORME_SUPERVISION", contrato(), null, Map.of("siga", parrafo))).contains(parrafo)
-                .doesNotContain("SIGA No aplica.");
-        assertThat(pdf("INFORME_SUPERVISION", contrato(), null, Map.of("siga", "no aplica.")))
-                .contains("SIGA No aplica.");
-        assertThat(RedactorDeDocumentos.esSoloNo("N/A")).isTrue();
-        assertThat(RedactorDeDocumentos.esSoloNo("Ninguna novedad ambiental")).isFalse();
-    }
 }
