@@ -181,7 +181,13 @@ public class ExtraccionContratoService {
         if (resultado.tipoContrato() == null && resultado.objeto() != null) {
             resultado = conTipo(resultado, ExtraccionDeterminista.tipoPorObjeto(resultado.objeto()));
         }
-        if (!sinTexto.isEmpty() && sinTexto.size() == procesados) {
+        // Comparado contra TODOS los archivos recibidos, no contra «procesados»:
+        // ese contador es del presupuesto de tiempo (puede quedarse corto si el
+        // presupuesto ya estaba agotado al llegar aquí) y no de cuántos
+        // archivos dieron texto. Compararlo con él descartaba datos ya
+        // extraídos y fusionados en la fase determinista cuando el presupuesto
+        // se agotaba temprano con algún archivo ilegible en el lote.
+        if (!sinTexto.isEmpty() && sinTexto.size() == validos.size()) {
             throw new BusinessException("No se pudo leer texto en " + String.join(", ", sinTexto)
                     + ". SICOT lee PDF con texto y documentos de Word (.docx); un PDF escaneado es una imagen"
                     + " y todavía no se reconoce su texto. Diligencie los datos a mano o cargue el documento"
@@ -258,6 +264,8 @@ public class ExtraccionContratoService {
                         completados),
                 hueco(r.telefonoContratista(), contacto == null ? null : contacto.telefono(),
                         "telefonoContratista", completados),
+                r.plazo(),
+                r.fechaAprobacionGarantias(),
                 completados);
         if (!completados.isEmpty()) {
             log.info("'{}': completados desde los datos abiertos del SECOP: {}", r.idContrato(), completados);
@@ -497,7 +505,8 @@ public class ExtraccionContratoService {
         return new ExtraccionContratoResponse(r.idContrato(), r.objeto(), r.proveedor(), r.nit(),
                 r.representanteLegal(), r.valor(), r.vigenciaInicio(), r.vigenciaFin(), r.lugarEjecucion(),
                 r.registroPresupuestal(), tipo, r.enlaceSecop(), r.supervisorDesignado(), r.apoyoSupervision(),
-                r.fechaDesignacion(), r.correoContratista(), r.telefonoContratista(), r.completadoDesdeSecop());
+                r.fechaDesignacion(), r.correoContratista(), r.telefonoContratista(), r.plazo(),
+                r.fechaAprobacionGarantias(), r.completadoDesdeSecop());
     }
 
     private ExtraccionContratoResponse combinar(ExtraccionContratoResponse base, ExtraccionContratoResponse nuevo) {
@@ -519,6 +528,8 @@ public class ExtraccionContratoService {
                 primero(base.fechaDesignacion(), nuevo.fechaDesignacion()),
                 primero(base.correoContratista(), nuevo.correoContratista()),
                 primero(base.telefonoContratista(), nuevo.telefonoContratista()),
+                primero(base.plazo(), nuevo.plazo()),
+                primero(base.fechaAprobacionGarantias(), nuevo.fechaAprobacionGarantias()),
                 base.completadoDesdeSecop());
     }
 

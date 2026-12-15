@@ -125,6 +125,8 @@ public class ContratoService {
         contrato.setNumeroRegistroPresupuestal(request.numeroRegistroPresupuestal());
         contrato.setFechaRegistroPresupuestal(request.fechaRegistroPresupuestal());
         contrato.setCentroCosto(request.centroCosto());
+        contrato.setPlazo(enBlancoComoNulo(request.plazo()));
+        contrato.setFechaAprobacionGarantias(request.fechaAprobacionGarantias());
         contrato.setEnlaceSecop(enBlancoComoNulo(request.enlaceSecop()));
         contrato.setApoyoSupervision(enBlancoComoNulo(request.apoyoSupervision()));
         contrato.setFechaDesignacion(request.fechaDesignacion());
@@ -175,6 +177,8 @@ public class ContratoService {
         contrato.setNumeroRegistroPresupuestal(request.numeroRegistroPresupuestal());
         contrato.setFechaRegistroPresupuestal(request.fechaRegistroPresupuestal());
         contrato.setCentroCosto(request.centroCosto());
+        contrato.setPlazo(enBlancoComoNulo(request.plazo()));
+        contrato.setFechaAprobacionGarantias(request.fechaAprobacionGarantias());
         contrato.setEnlaceSecop(enBlancoComoNulo(request.enlaceSecop()));
         contrato.setApoyoSupervision(enBlancoComoNulo(request.apoyoSupervision()));
         contrato.setFechaDesignacion(request.fechaDesignacion());

@@ -41,6 +41,7 @@ import ContratoInfo from '@/components/supervisor/ContratoInfo'
 import VistaDocumentos from '@/components/supervisor/VistaDocumentos'
 import VistaAlertas from '@/components/supervisor/VistaAlertas'
 import { destinoDeAlerta, type DestinoDeAlerta } from '@/components/supervisor/destinoDeAlerta'
+import { datosQueYaSabeElContrato } from '@/components/supervisor/datosQueYaSabeElContrato'
 import PanelCopiloto, { type RevisionPaso } from '@/components/supervisor/PanelCopiloto'
 import {
   CargandoContratoState,
@@ -1862,7 +1863,13 @@ export default function SupervisorPanel({
       {datosDocumento && (
         <DatosDelDocumento
           plantilla={datosDocumento.plantilla}
-          iniciales={{ ...datosRecordados, ...borradores[datosDocumento.subStepId] }}
+          // El contrato primero, lo escrito antes después: una corrección hecha
+          // a mano gana sobre lo que guarda el contrato, que puede ir retrasado.
+          iniciales={{
+            ...datosQueYaSabeElContrato(contrato),
+            ...datosRecordados,
+            ...borradores[datosDocumento.subStepId],
+          }}
           tablasIniciales={{ ...tablasRecordadas, ...borradoresTablas[datosDocumento.subStepId] }}
           onCancelar={(valores, tablas) => {
             const d = datosDocumento

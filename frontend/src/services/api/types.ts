@@ -124,6 +124,14 @@ export interface CrearContratoRequest {
   numeroRegistroPresupuestal?: string | null
   fechaRegistroPresupuestal?: string | null
   centroCosto?: string | null
+  /**
+   * El plazo PACTADO, tal como lo escribe el acta («Tres (03) meses»): no es la
+   * diferencia entre las fechas. Y la fecha en que la entidad aprobó las
+   * garantías. Los dos los piden el Informe GCCON-F-031, el Acta GIL-F-010 y la
+   * certificación, que antes los pedían a mano en cada documento.
+   */
+  plazo?: string | null
+  fechaAprobacionGarantias?: string | null
   // Del acto de designación (GCCON-F-032) y del acta de inicio — opcionales
   enlaceSecop?: string | null
   apoyoSupervision?: string | null
@@ -158,6 +166,14 @@ export interface ActualizarContratoRequest {
   numeroRegistroPresupuestal?: string | null
   fechaRegistroPresupuestal?: string | null
   centroCosto?: string | null
+  /**
+   * El plazo PACTADO, tal como lo escribe el acta («Tres (03) meses»): no es la
+   * diferencia entre las fechas. Y la fecha en que la entidad aprobó las
+   * garantías. Los dos los piden el Informe GCCON-F-031, el Acta GIL-F-010 y la
+   * certificación, que antes los pedían a mano en cada documento.
+   */
+  plazo?: string | null
+  fechaAprobacionGarantias?: string | null
   // De la designación (GCCON-F-032) y del acta. El PUT reemplaza el contrato
   // entero: si no viajan, se guardan vacíos.
   enlaceSecop?: string | null
@@ -195,6 +211,8 @@ export interface ContratoResponse {
   numeroRegistroPresupuestal: string | null
   fechaRegistroPresupuestal: string | null
   centroCosto: string | null
+  plazo: string | null
+  fechaAprobacionGarantias: string | null
   enlaceSecop: string | null
   apoyoSupervision: string | null
   fechaDesignacion: string | null
@@ -331,6 +349,10 @@ export interface ExtraccionContratoResponse {
   correoContratista?: string | null
   /** Ningún documento del contrato lo trae: sale del registro de proveedores del SECOP II. */
   telefonoContratista?: string | null
+  /** El plazo PACTADO, como lo escribe el acta: «Tres (03) meses». */
+  plazo?: string | null
+  /** AAAA-MM-DD: cuándo aprobó la entidad las garantías (fila del acta de inicio). */
+  fechaAprobacionGarantias?: string | null
   /** Campos que el documento no traía y se tomaron de los datos abiertos del SECOP II. */
   completadoDesdeSecop?: string[]
 }

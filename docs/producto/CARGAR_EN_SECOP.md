@@ -39,6 +39,22 @@ Dos notas de lectura:
 - **La numeración del original salta** (1, 1, 1, 1, 2, 6, 7, 8) por cómo Google
   Docs reinicia las listas entre las capturas. El orden es el de arriba.
 
+## Las capturas de pantalla ya están en SICOT (15-12-2026)
+
+El conector de Google Drive solo trae el texto del documento, pero las
+capturas sí se pudieron sacar exportando el documento a `.docx` y leyendo las
+imágenes de dentro (`word/media/`). Son las ocho, con las flechas y los
+recuadros rojos que puso Alex, cada una junto al paso que ilustra; viven en
+`frontend/src/assets/secop/` y las usa
+[`CargaEnSecop.tsx`](../../frontend/src/components/supervisor/CargaEnSecop.tsx).
+Un toque sobre la miniatura la abre de tamaño completo.
+
+Las capturas traen datos reales de un contrato (número, proveedor, valor) y
+una de ellas, la del ingreso, parece traer también el usuario de Alex ya
+escrito en el campo (la contraseña sale oculta). SECOP II publica los datos
+de contratación pública, así que no son secretos; se dejaron tal cual se
+decidió.
+
 ## Qué hizo SICOT con él (02-12-2026)
 
 SICOT no carga nada en el SECOP II. La carga va con el usuario y la contraseña
@@ -50,9 +66,10 @@ poner los pasos donde el supervisor los necesita:
 
 - **En Documentos**, junto al botón «Descargar» de lo firmado: «Cómo cargar un
   documento firmado en el SECOP II», plegado hasta que se abre. Trae los ocho
-  pasos, el **número del contrato** con un botón para copiarlo en la búsqueda
-  del paso 3, y el enlace de ingreso al SECOP II, que es el que publica
-  Colombia Compra en «Ingrese al SECOP II»
+  pasos, cada uno con su captura de pantalla (toque para verla más grande), el
+  **número del contrato** con un botón para copiarlo en la búsqueda del paso
+  3, y el enlace de ingreso al SECOP II, que es el que publica Colombia Compra
+  en «Ingrese al SECOP II»
   (`https://community.secop.gov.co/STS/Users/Login/Index?SkinName=CCE`). En la
   aplicación de escritorio y en Android el enlace solo se copia, porque ahí
   SICOT no abre páginas externas (`enlacesExternos.tsx`).

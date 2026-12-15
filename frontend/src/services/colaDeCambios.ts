@@ -354,6 +354,36 @@ async function encolar(intencion: Intencion): Promise<Cambio> {
     throw new Error('No hay una sesión con la que guardar el cambio en este equipo.')
   }
   const lectura = lecturaQueReemplaza(intencion)
+  // Dos ediciones seguidas sin red a LA MISMA lista (p. ej. agregar una fecha
+  // de entrega y, un minuto después, otra) no son dos cambios independientes:
+  // son la misma lista reemplazada dos veces. Guardarlas como dos cambios
+  // encolaba ambas con la base de antes de desconectarse; al reenviar, la
+  // primera se aplicaba y la segunda dejaba de coincidir con esa base — no
+  // porque alguien más la hubiera tocado, sino porque la primera ya se había
+  // aplicado — y se rechazaba como si fuera un conflicto con un tercero,
+  // perdiendo de la pantalla la edición más reciente del propio supervisor
+  // (revisión del 15-12-2026). Se actualiza el pendiente existente de esa
+  // misma lista en vez de apilar uno nuevo; la lectura y la pantalla ya
+  // trataban solo al último pendiente como el vigente (`ultimoPendiente`),
+  // así que la cola pasa a coincidir con lo que ya se mostraba.
+  if (lectura) {
+    const existente = cambios.find((c) => c.estado === 'pendiente' && lecturaQueReemplaza(c.intencion) === lectura)
+    if (existente) {
+      const actualizado: Cambio = {
+        ...existente,
+        intencion,
+        hechoEn: new Date().toISOString(),
+        estado: 'pendiente',
+        motivo: undefined,
+        enElServidor: undefined,
+        intentosFallidos: 0,
+      }
+      await elAlmacen().actualizar(actualizado)
+      cambios = cambios.map((c) => (c.id === actualizado.id ? actualizado : c))
+      anunciar()
+      return actualizado
+    }
+  }
   const nuevo: CambioNuevo = {
     usuario: usuarioActual,
     intencion,

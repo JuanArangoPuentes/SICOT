@@ -1,7 +1,7 @@
 // Sesión del usuario autenticado — persistida en localStorage para sobrevivir
 // a recargas de página. El token viaja en el cliente HTTP (api/client.ts).
 
-import { alResponderConSesion, setAuthToken } from './api/client'
+import { alResponderConSesion, apiBase, setAuthToken } from './api/client'
 import { anotarContactoConElServidor, olvidarAccesoSinRed, sesionSinRedVigente } from './accesoSinRed'
 import { colaDe, reenviarLaCola } from './colaDeCambios'
 import { copiaLocalDe } from './copiaLocal'
@@ -35,6 +35,27 @@ function tokenExpirado(token: string): boolean {
 }
 
 /**
+ * De quién es la cola de cambios sin enviar: de esta cuenta Y de este
+ * servidor, no solo de la cuenta.
+ *
+ * SICOT permite apuntar la misma instalación a otro Centro (ADR-016) sin
+ * cerrar sesión primero: `Settings` cierra la sesión abierta al cambiar de
+ * servidor, pero la cola de cambios sin enviar se queda a propósito, porque
+ * es trabajo del supervisor que todavía no llegó a ningún servidor
+ * (`clearSession`). Hasta el 15-12-2026 esa cola se guardaba solo por
+ * `usuarioId`: si luego entraba en el servidor nuevo una cuenta con el mismo
+ * id —nada raro entre cuentas tempranas o administrativas de Centros
+ * distintos—, esa cola se reenviaba contra el servidor nuevo, con ids de
+ * contrato y de subetapa que son del servidor viejo. Con el servidor en la
+ * llave, la cola de un servidor no se mezcla con la de otro: sigue guardada,
+ * sin perderse, hasta que esta misma cuenta vuelva a entrar en el servidor al
+ * que de verdad pertenece.
+ */
+function claveDeLaCola(usuarioId: number): string {
+  return `${apiBase()}::${usuarioId}`
+}
+
+/**
  * Lo que va con cualquier sesión que se abre o se retoma: de quién son la
  * copia local y la cola, y a quién se le apunta el contacto con el servidor.
  */
@@ -44,7 +65,7 @@ function adoptar(auth: Sesion) {
   // pueden compartir el portátil del Centro. Al cambiar de usuario,
   // `copiaLocalDe` vacía lo guardado antes de que nadie lo vea.
   void copiaLocalDe(String(auth.usuarioId))
-  const cola = colaDe(String(auth.usuarioId))
+  const cola = colaDe(claveDeLaCola(auth.usuarioId))
   alResponderConSesion(() => anotarContactoConElServidor(auth.usuarioId))
   // Con token, lo que quedó guardado sin red sale ya: es justo el momento en
   // que el supervisor vuelve a tener con qué presentarse al servidor.
