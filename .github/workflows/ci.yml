@@ -712,6 +712,14 @@ jobs:
                      | .environment.RESPALDO_DIRECTORIO == "/respaldos"
                        and any(.volumes[]; .target == "/respaldos" and .read_only == true)' > /dev/null \
             || { echo "::error::El backend de producción no recibe la carpeta de respaldos: la vigilancia del RPO (ADR-002) quedaría apagada."; exit 1; }
+          # La pila de desarrollo trae usuarios con contraseñas conocidas y la
+          # clave JWT publicada: si nadie pide abrirla a la red (SICOT_ESCUCHA_WEB,
+          # que pone «Prender SICOT.bat»), solo escucha en el propio equipo.
+          # Antes el 8080 y el 8443 quedaban en todas las interfaces y un
+          # `docker compose up` suelto la dejaba abierta en la wifi.
+          docker compose -f docker-compose.yml config --format json \
+            | jq -e 'all(.services[]; all(.ports[]?; .host_ip == "127.0.0.1"))' > /dev/null \
+            || { echo "::error::docker-compose.yml publica un puerto fuera de 127.0.0.1 sin que nadie lo pida: la pila de desarrollo quedaría abierta en la red."; exit 1; }
           # El entorno de ensayo restaura datos de producción en un portátil y
           # termina con `down -v`. Tiene que ser un proyecto aparte, con su
           # propio volumen montado donde PostgreSQL 18 guarda los datos, y sin
