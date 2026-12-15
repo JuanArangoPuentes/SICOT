@@ -58,7 +58,18 @@ const CLAVE = 'sicot.acceso-sin-red'
  */
 export const VENTANA_SIN_RED_MS = 72 * 60 * 60 * 1000
 
-/** OWASP, «Password Storage Cheat Sheet», PBKDF2-HMAC-SHA256. */
+/**
+ * OWASP, «Password Storage Cheat Sheet», PBKDF2-HMAC-SHA256.
+ *
+ * Es la única cifra que se usa, al guardar y al comprobar. Hasta el 15-12-2026
+ * la comprobación leía las iteraciones del registro guardado en localStorage
+ * (hallazgo B16 de la revisión de seguridad): quien pudiera escribir ahí podía
+ * dejar un registro con 1 iteración, y la huella dejaba de costar nada de
+ * calcular. Ahora el registro sigue llevando el número —para que se vea con
+ * qué se hizo y para no romper el formato—, pero no manda: si no es este, el
+ * registro no vale. Todo registro escrito por SICOT desde que existe el acceso
+ * sin red se hizo con 600 000, así que ninguno legítimo se pierde.
+ */
 const ITERACIONES = 600_000
 
 /** Para no escribir en el almacenamiento en cada petición. */
@@ -229,7 +240,17 @@ export async function entrarSinRed(
         'Por seguridad, conéctese a la red del Centro para volver a entrar.',
     }
   }
-  const huella = await derivar(password, deBase64(g.sal), g.iteraciones)
+  if (g.iteraciones !== ITERACIONES) {
+    // No lo escribió esta versión de SICOT: alguien lo tocó. Se borra en vez
+    // de comprobar con otra cifra; con red se vuelve a crear bien.
+    olvidarAccesoSinRed()
+    return {
+      ok: false,
+      motivo:
+        'El acceso sin red guardado en este equipo no es válido. Conéctese a la red del Centro para volver a entrar.',
+    }
+  }
+  const huella = await derivar(password, deBase64(g.sal), ITERACIONES)
   if (!iguales(huella, deBase64(g.huella))) {
     return { ok: false, motivo: 'Credenciales inválidas.' }
   }
