@@ -60,6 +60,13 @@ regexes = [
   '''ZGl2ZWxvcG1lbnQtc2ljb3Qtc2VjcmV0by1qd3Qta2V5LW11eS1sYXJnbzY0LWJ5dGVzLXNlZ3Vybw==''',
   '''divelopment-sicot-secreto-jwt-key-muy-largo64-bytes-seguro''',
 
+  # Mismo motivo, para FIRMA_HMAC_SECRET (ver V30__hmac_de_la_firma.sql):
+  # secreto de conveniencia de los perfiles `dev`, `test` y `esquema-it`,
+  # publicado a propósito en `application-dev.properties`. Otra llave que
+  # JWT_SECRET, nunca la misma: son candados de dos cosas distintas.
+  '''ZGV2ZWxvcG1lbnQtc2ljb3Qtc2VjcmV0by1obWFjLWZpcm1hLWxhcmdvLTY0LWJ5dGVzLXNlZ3Vyby1vaw==''',
+  '''development-sicot-secreto-hmac-firma-largo-64-bytes-seguro-ok''',
+
   # Relleno del CI (`.github/workflows/ci.yml`). El perfil de producción exige
   # que estas variables existan, y ese paso sólo valida que los archivos de
   # Compose se fusionen bien; no se conecta a nada.
