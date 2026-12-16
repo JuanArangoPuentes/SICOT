@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Nombre visible de la compilación de PRUEBAS (depurable, acepta http://).
+  Reemplaza el de src/main para que en el teléfono no se confunda con la
+  aplicación oficial: va con otro identificador (ver build.gradle.kts).
+-->
+<resources>
+    <string name="app_name">"SICOT PRUEBAS"</string>
+    <string name="main_activity_title">"SICOT PRUEBAS"</string>
+</resources>

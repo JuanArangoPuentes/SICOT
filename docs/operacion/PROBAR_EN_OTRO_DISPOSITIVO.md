@@ -27,14 +27,24 @@ La pantalla de acceso dice qué versión está instalada («SICOT v1.0.0»).
 | --- | --- |
 | `SICOT_<versión>_x64-setup.exe` | El instalador de Windows (escritorio del supervisor). |
 | `SICOT_<versión>_android-arm64.apk` | La aplicación de Android **oficial**, firmada. Solo habla por `https://`. |
-| `SICOT_<versión>_android-arm64-pruebas-red-local.apk` | La misma aplicación en su compilación de **pruebas**: acepta `http://`, para hablar con el portátil en la red local sin certificado. No es la que se instala a los supervisores. |
+| `SICOT_<versión>_android-arm64-pruebas-red-local.apk` | La misma aplicación en su compilación de **pruebas**: acepta `http://`, para hablar con el portátil en la red local sin certificado. No es la que se instala a los supervisores. Desde el 15-12-2026 ya **no** está en la versión pública: se baja de *Actions → Publicar APK → la ejecución de esa versión → Artifacts* (`apk-de-pruebas-red-local`, 30 días). En el teléfono aparece como **SICOT PRUEBAS** y se instala al lado de la oficial. |
 | `documentos-de-prueba-SICOT.zip` | Actas de inicio (GCCON-F-018) de seis contratos ficticios y una muestra de cada formato que firma el supervisor. |
 
 ## 1. En el portátil (el servidor)
 
-1. Docker Desktop abierto y la pila arriba, **reconstruida**:
-   `docker compose up -d --build` en la carpeta del proyecto. Ollama abierto
-   (ícono de la llama junto al reloj).
+1. Docker Desktop abierto y la pila arriba, **reconstruida y abierta a la
+   red**. Lo más simple es `Prender SICOT.bat`, que hace todo. A mano, en
+   PowerShell en la carpeta del proyecto:
+
+   ```powershell
+   $env:SICOT_ESCUCHA_WEB = "0.0.0.0"; docker compose up -d --build
+   ```
+
+   Ollama abierto (ícono de la llama junto al reloj).
+
+   `SICOT_ESCUCHA_WEB` es lo que abre el 8443 a otros equipos. Sin ella, desde
+   el 15-12-2026, la pila de desarrollo solo escucha en el propio portátil: un
+   `docker compose up` suelto ya no la deja abierta en la wifi.
 
    El `--build` no es opcional después de traer cambios. La dirección de la API
    y la configuración de nginx viven **dentro** de la imagen del frontend, y
@@ -51,18 +61,22 @@ La pantalla de acceso dice qué versión está instalada («SICOT v1.0.0»).
    administrador**:
 
    ```powershell
-   New-NetFirewallRule -DisplayName "SICOT pruebas (8443)" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Private,Public
+   New-NetFirewallRule -DisplayName "SICOT pruebas (8443)" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Private -RemoteAddress LocalSubnet
    ```
 
-   `Public` va incluido porque la wifi de un Centro o una zona wifi de teléfono
-   suelen quedar como red pública en Windows, y con solo `Private` la regla no
-   aplicaría justo ahí. Por eso mismo, **quítela al terminar la prueba**:
+   Solo `Private` y solo la subred local, a propósito: la pila de pruebas
+   tiene cuentas con contraseñas conocidas y va sin TLS. Si Windows tiene la
+   wifi marcada como pública y es una red de confianza (una zona wifi de su
+   teléfono, por ejemplo), márquela como privada en Configuración > Red e
+   Internet > la red > Perfil de red. Antes esta guía abría también el perfil
+   `Public`, que en la wifi de un Centro deja entrar a cualquiera conectado.
+   **Quite la regla al terminar la prueba**:
    `Remove-NetFirewallRule -DisplayName "SICOT pruebas (8443)"`.
 
-   El 8080 (el backend directo, con Swagger) sigue publicado, pero ningún
-   camino de esta guía lo necesita. La base (5433) y Adminer (8081) solo
-   escuchan en el propio portátil (`127.0.0.1`): desde otro equipo no se
-   alcanzan, aunque el firewall los dejara.
+   El 8080 (el backend directo, con Swagger), la base (5433) y Adminer (8081)
+   solo escuchan en el propio portátil (`127.0.0.1`): desde otro equipo no se
+   alcanzan, aunque el firewall los dejara. Ningún camino de esta guía los
+   necesita.
 
 > El perfil de desarrollo trae cuentas de prueba con contraseñas conocidas. Por
 > eso esto se hace solo en una red de confianza y por el tiempo de la prueba.
@@ -82,8 +96,8 @@ camino bueno cuando el otro equipo es institucional y no deja instalar.
 **No hay ninguna dirección que acertar.** La aplicación pide la API por
 `/api/...` sobre la misma dirección desde la que se abrió, y el nginx de la
 imagen la reenvía al backend — igual que hace Caddy en el Centro. Así que el
-mismo `docker compose up -d --build` de siempre sirve para este equipo y para
-cualquier otro, y nada se rompe cuando el portátil cambia de red y le dan otra
+mismo arranque del punto 1 sirve para este equipo y para cualquier otro, y
+nada se rompe cuando el portátil cambia de red y le dan otra
 IP.
 
 > Hasta el 03-11-2026 no era así: `VITE_API_URL` se horneaba en el paquete y
@@ -103,7 +117,7 @@ IP.
 > ```
 >
 > Tiene que dar `400` o `401`. Un `403` quiere decir que el portátil corre una
-> imagen vieja del frontend: `docker compose up -d --build`.
+> imagen vieja del frontend: `Prender SICOT.bat`, o el comando del punto 1.
 
 **Con Docker Desktop no suele hacer falta tocar el firewall**, y conviene saber
 por qué para no perder el tiempo ahí. Comprobado el 03-11-2026: en el puerto
@@ -140,14 +154,16 @@ para lo que está ese campo.
 
 ## 3. En el otro teléfono (Android)
 
-1. Si ya tiene instalado **cualquier** SICOT —el oficial o un APK de pruebas
-   anterior—, desinstálelo primero. El de pruebas está firmado con la llave de
-   depuración de la máquina que lo compiló, distinta de la oficial y distinta
+1. Desde el 15-12-2026 el APK de pruebas se instala como otra aplicación,
+   **SICOT PRUEBAS**, al lado de la oficial: ya no hace falta quitar la
+   oficial. Si el teléfono tiene un APK de pruebas **anterior** a esa fecha
+   (aparece como «SICOT» a secas), sí hay que desinstalarlo primero.
+   El de pruebas está firmado con la llave de depuración de la máquina que lo compiló, distinta de la oficial y distinta
    entre dos compilaciones de pruebas, y Android no instala encima de una firma
    distinta: dice «La aplicación no se instaló» sin más. Desinstalar borra la
    dirección del servidor y lo guardado sin red de ese teléfono.
-2. Descargar `SICOT_<versión>_android-arm64-pruebas-red-local.apk` en el
-   teléfono, abrirlo y permitir **instalar aplicaciones de fuentes
+2. Descargar `SICOT_<versión>_android-arm64-pruebas-red-local.apk` (de los
+   artefactos del flujo, ver la tabla del principio) en el teléfono, abrirlo y permitir **instalar aplicaciones de fuentes
    desconocidas**. Play Protect puede advertir que no conoce la aplicación: es
    esperable, SICOT no se publica en Google Play.
 3. Abrir SICOT, pulsar la dirección junto a **Servidor:** y escribir
@@ -245,7 +261,7 @@ Firmar, generar y cargar documentos siguen necesitando red, y el aviso lo dice.
 | --- | --- |
 | «Esta instalación todavía no tiene la dirección del servidor» | Falta el paso 2.2 / 3.3. |
 | «No se pudo conectar con el servidor» | Que el portátil y el dispositivo estén en la misma wifi, la IP (cambia si el portátil se reconecta), la regla del firewall y que `docker compose ps` muestre el backend `healthy`. Desde el navegador del otro dispositivo, `http://<IP>:8443/actuator/health` tiene que responder `{"status":"UP"}`: es el mismo camino que usa la aplicación. |
-| La página carga, pero al entrar dice «Error 403» | El portátil corre una imagen del frontend anterior al 05-11-2026, que no reenvía el `Host` y hace que el backend rechace al otro equipo. `docker compose up -d --build` en el portátil. La comprobación con `curl` está en el camino A. |
+| La página carga, pero al entrar dice «Error 403» | El portátil corre una imagen del frontend anterior al 05-11-2026, que no reenvía el `Host` y hace que el backend rechace al otro equipo. `Prender SICOT.bat` en el portátil, o el comando del punto 1. La comprobación con `curl` está en el camino A. |
 | «Demasiados intentos» en **todos** los equipos a la vez | Por el 8443 el backend ve a todos los navegadores con la dirección del nginx, así que los 20 intentos fallidos que tolera cuentan entre todos. Es una limitación del montaje de desarrollo (en el Centro, Caddy pasa la dirección real). Espere a que venza el bloqueo o reinicie el backend: `docker compose restart backend`. |
 | Por el camino A, la página carga pero se queda vacía o no deja entrar | Alguien fijó a mano una dirección de servidor en ese navegador. Mire la que sale junto a **Servidor:** en la pantalla de acceso: si apunta a `localhost` o a una IP vieja, bórrela desde ahí para que vuelva a usar el mismo origen. |
 | Por el camino A no carga nada | Primero el firewall (la regla del 8443 del paso 1.3). Si `ping` a la IP del portátil tampoco contesta desde el otro equipo, no es el firewall sino la red — ver *«Si el otro equipo no llega, y no es el firewall»*. |
