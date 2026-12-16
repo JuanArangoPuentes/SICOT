@@ -171,12 +171,14 @@ Con `master` desplegado y sano:
        el `.msi`, la firma y el `latest.json`.
 2. [ ] *Actions → Publicar APK → Run workflow*, con `v1.0.0`. (Una versión
        creada por otro flujo no dispara este flujo sola: GitHub no encadena
-       flujos lanzados con su propio token.) Adjunta el APK oficial firmado y,
-       desde la 1.0.0, también el de pruebas en red local.
+       flujos lanzados con su propio token.) Adjunta el APK oficial firmado.
+       El de pruebas en red local queda como artefacto del flujo, no en la
+       versión (desde el 15-12-2026).
 3. [ ] La versión `v1.0.0` queda marcada como **Latest** y trae:
        `SICOT_1.0.0_x64-setup.exe`, su `.sig`, `SICOT_1.0.0_x64_es-ES.msi`,
-       `latest.json`, `SICOT_1.0.0_android-arm64.apk` y
-       `SICOT_1.0.0_android-arm64-pruebas-red-local.apk`.
+       `latest.json` y `SICOT_1.0.0_android-arm64.apk`. Si la versión
+       publicada ya trae el `…-pruebas-red-local.apk`, bórrelo de la versión:
+       es depurable y no debe estar al alcance de los supervisores.
 4. [ ] Opcional: adjuntar a mano `documentos-de-prueba-SICOT.zip` (el de la
        0.9.0 sirve tal cual) si se van a hacer pruebas con contratos ficticios.
 

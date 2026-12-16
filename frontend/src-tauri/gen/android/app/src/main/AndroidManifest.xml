@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!--
@@ -39,7 +40,29 @@
          él recortaba el cuadrado por su cuenta y se comía los bordes del
          logotipo. El adaptativo de mipmap-anydpi-v26 manda en Android 8 o
          superior; estos dos son para los anteriores. -->
+    <!--
+      Sin copia de seguridad (hallazgo B14 de la revisión de seguridad). Por
+      omisión Android copia los datos de la aplicación a la nube de la cuenta de
+      Google del teléfono y los pasa al teléfono nuevo, y los de SICOT no deben
+      salir así: el WebView guarda en ellos el token de sesión, la copia local
+      de los expedientes que el supervisor consultó (ADR-015), la cola de
+      cambios sin enviar y la huella de la contraseña para entrar sin red.
+      Restaurados en otro teléfono —o en la cuenta personal de quien tenía el
+      teléfono del Centro— serían una sesión abierta y un expediente fuera del
+      control del Centro. Lo que importa ya está en el servidor; perder la copia
+      local al cambiar de teléfono solo obliga a entrar con red una vez.
+
+      `allowBackup` y `fullBackupContent` cubren hasta Android 11;
+      `dataExtractionRules` cubre Android 12 o superior, donde `allowBackup`
+      ya no frena la transferencia entre dispositivos (ver el fichero).
+      `tools:targetApi` solo calla el aviso de lint de que ese atributo no
+      existe por debajo de API 31: allí se ignora, que es lo correcto.
+    -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        tools:targetApi="31"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"

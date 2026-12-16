@@ -37,6 +37,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.release.tag_name || inputs.etiqueta }}
+          # Sin dejar el token en .git/config: los pasos que siguen corren
+          # `npm ci` y la compilación, es decir, código de dependencias de
+          # terceros, y este token puede escribir en las versiones publicadas.
+          # Ningún paso usa git con credenciales: todo va por `gh` con GH_TOKEN.
+          persist-credentials: false
 
       - name: Comprobar que la etiqueta es la versión de la aplicación
         # El nombre del archivo sale de la etiqueta, pero versionName y
@@ -149,17 +154,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$ETIQUETA" "$APK_FINAL" --clobber
 
-      - name: Compilar y adjuntar el APK de pruebas en red local
+      - name: Compilar el APK de pruebas en red local
         # El APK de pruebas acepta `http://` (network_security_config de debug)
         # para hablar con un portátil en la red local sin certificado; es el que
-        # describe docs/operacion/PROBAR_EN_OTRO_DISPOSITIVO.md. Hasta la 0.9.0
-        # se subía a mano, y desde que la publicación es automática (0.10.0) no
-        # lo subía nadie: los documentos lo prometían y la versión no lo traía.
-        # Va DESPUÉS del oficial y no puede tumbarlo: si este paso falla, la
-        # versión ya tiene el APK que se instala a los supervisores.
+        # describe docs/operacion/PROBAR_EN_OTRO_DISPOSITIVO.md. Va DESPUÉS del
+        # oficial y no puede tumbarlo: si este paso falla, la versión ya tiene
+        # el APK que se instala a los supervisores.
+        #
+        # Ya NO se adjunta a la versión pública: es depurable (con adb se leen
+        # el token, el hash de la clave sin conexión y la copia del expediente)
+        # y estaba al lado del oficial, donde cualquiera lo bajaba por error.
+        # Queda como artefacto de este flujo, para quien tenga acceso al
+        # repositorio, y se instala como otra aplicación («SICOT PRUEBAS»).
         working-directory: frontend
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           npm run tauri android build -- --debug --apk --target aarch64
@@ -167,5 +174,13 @@ jobs:
           [ -n "$APK" ] || { echo "::error::No se generó el APK de pruebas."; exit 1; }
           VERSION="${ETIQUETA#v}"
           PRUEBAS="SICOT_${VERSION}_android-arm64-pruebas-red-local.apk"
-          cp "$APK" "$PRUEBAS"
-          gh release upload "$ETIQUETA" "$PRUEBAS" --clobber
+          cp "$APK" "$GITHUB_WORKSPACE/$PRUEBAS"
+          echo "APK_PRUEBAS=$PRUEBAS" >> "$GITHUB_ENV"
+
+      - name: Guardar el APK de pruebas como artefacto del flujo
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apk-de-pruebas-red-local
+          path: ${{ env.APK_PRUEBAS }}
+          retention-days: 30
+          if-no-files-found: error

@@ -4,10 +4,12 @@ import co.sena.sicot.dto.secop.VerificacionSecopResponse;
 import co.sena.sicot.dto.secop.VerificacionSecopResponse.Diferencia;
 import co.sena.sicot.dto.secop.VerificacionSecopResponse.Ficha;
 import co.sena.sicot.entity.Contrato;
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
@@ -68,18 +70,34 @@ public class VerificacionSecopService {
     private final ContratoService contratoService;
     private final DatosAbiertosSecop datosAbiertos;
     private final Clock reloj;
+    private final TransactionTemplate soloLectura;
 
-    public VerificacionSecopService(ContratoService contratoService, DatosAbiertosSecop datosAbiertos, Clock reloj) {
+    public VerificacionSecopService(ContratoService contratoService, DatosAbiertosSecop datosAbiertos, Clock reloj,
+                                    PlatformTransactionManager transacciones) {
         this.contratoService = contratoService;
         this.datosAbiertos = datosAbiertos;
         this.reloj = reloj;
+        this.soloLectura = new TransactionTemplate(transacciones);
+        this.soloLectura.setReadOnly(true);
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Sin {@code @Transactional} a propósito: la verificación hace hasta cinco
+     * consultas a datos.gov.co, de hasta 10 s cada una, y una transacción
+     * alrededor retenía una conexión del pool (que es de 10) todo ese tiempo.
+     * Diez supervisores verificando a la vez con el SECOP lento dejaban a SICOT
+     * sin conexiones para nadie más. Ahora el contrato se lee en una transacción
+     * corta y las consultas externas van fuera de ella.
+     */
     public VerificacionSecopResponse verificar(Long contratoId) {
         // buscar() aplica verificarAccesoAlContrato: un SUPERVISOR solo
         // alcanza el contrato que tiene asignado.
-        Contrato contrato = contratoService.buscar(contratoId);
+        Contrato contrato = soloLectura.execute(estado -> {
+            Contrato leido = contratoService.buscar(contratoId);
+            // comparar() lee el nombre del supervisor fuera de la transacción.
+            Hibernate.initialize(leido.getSupervisor());
+            return leido;
+        });
         Instant ahora = reloj.instant();
         String enlace = contrato.getEnlaceSecop();
         String numero = contrato.getNumeroContrato();

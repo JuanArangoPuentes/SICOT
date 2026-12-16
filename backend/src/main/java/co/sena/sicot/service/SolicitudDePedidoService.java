@@ -97,6 +97,7 @@ public class SolicitudDePedidoService {
     @Transactional
     public SolicitudDePedidoResponse guardar(Long contratoId, GuardarSolicitudDePedidoRequest request) {
         Contrato contrato = contratoService.buscar(contratoId);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
         List<GuardarSolicitudDePedidoRequest.Item> entrada =
                 request.items() == null ? List.of() : request.items();
         verificarNumerosSinRepetir(entrada);

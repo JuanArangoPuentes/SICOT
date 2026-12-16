@@ -144,11 +144,14 @@ avisar_fallo() {
   # (salida de docker build y del respaldo, nombre del equipo, rutas), que no
   # tienen por qué estar a la vista de cualquiera; quien diagnostica las lee en
   # el servidor.
+  # Tampoco lleva la ruta del registro: dice cómo está montado el servidor y
+  # quien lo atiende ya sabe dónde está (SICOT_LOG, en el encabezado de este
+  # script).
   gh issue create \
     --title "El despliegue automático del servidor falló ($(date '+%Y-%m-%d %H:%M'))" \
     --body "$(printf '%s\n\n%s\n' \
       "$detalle" \
-      "Rama: $SICOT_RAMA. El detalle está en el registro del servidor: $SICOT_LOG")" \
+      "Rama: $SICOT_RAMA. El detalle está en el registro del despliegue automático, en el servidor.")" \
     > /dev/null 2>&1 || true
 }
 
@@ -159,7 +162,22 @@ avisar_fallo() {
 # en que estaba: `docker compose up` con las imágenes ya construidas de la
 # versión nueva seguiría levantando la versión nueva.
 volver_atras() {
-  local motivo="$1"
+  local motivo="$1" migracion_ahora
+  # Si el arranque nuevo ya migró la base, volver al código anterior no la
+  # devuelve: Flyway no deshace migraciones, y en producción el backend viejo
+  # se niega a arrancar contra una base con migraciones que no conoce. La
+  # vuelta atrás automática dejaba entonces el servidor caído y además con el
+  # aviso de que «SICOT sigue en pie». En ese caso se deja todo como está y se
+  # avisa: hay que decidir a mano entre corregir hacia adelante o restaurar el
+  # respaldo que se tomó antes de empezar.
+  migracion_ahora="$(migracion_aplicada)"
+  if [ -n "$MIGRACION_ANTES" ] && [ -n "$migracion_ahora" ] && [ "$migracion_ahora" -gt "$MIGRACION_ANTES" ]; then
+    printf '%s\n' "$NUEVO" > "$SICOT_FALLIDO"
+    suyo "$SICOT_FALLIDO"
+    registrar "CRÍTICO  ${NUEVO:0:8} $motivo, y ya migró la base (migración $MIGRACION_ANTES → $migracion_ahora). NO se vuelve atrás solo: el código anterior no arranca con la base migrada. Decidir a mano: corregir hacia adelante o restaurar el respaldo previo de $SICOT_RESPALDOS."
+    avisar_fallo "$(printf 'El servidor intentó actualizarse a %s y %s, pero ese arranque ya había migrado la base de datos. No volvió solo a %s porque esa versión no arranca con la base migrada: SICOT puede estar caído y hay que entrar a decidir (corregir hacia adelante o restaurar el respaldo previo).' "${NUEVO:0:8}" "$motivo" "${ANTES:0:8}")"
+    return
+  fi
   git_del_clon reset --quiet --hard "$ANTES" || true
   printf '%s\n' "$NUEVO" > "$SICOT_FALLIDO"
   suyo "$SICOT_FALLIDO"
@@ -174,11 +192,29 @@ volver_atras() {
   fi
 }
 
+# La última migración de Flyway aplicada con éxito, o vacío si no se puede
+# saber (la base no responde, una instalación sin Flyway todavía). Vacío
+# significa «no se sabe», y entonces la vuelta atrás se comporta como antes.
+migracion_aplicada() {
+  docker compose exec -T db psql -U sicot -d sicot -tAq \
+    -c "SELECT COALESCE(MAX(installed_rank), 0) FROM flyway_schema_history WHERE success" 2>/dev/null \
+    | tr -dc '0-9'
+}
+MIGRACION_ANTES=""
+
 # Un solo despliegue a la vez. El temporizador corre cada pocos minutos y una
 # reconstrucción de las imágenes puede tardar más que eso: sin el cerrojo, dos
 # `docker compose up --build` simultáneos se pelean por el mismo daemon y dejan
 # los contenedores a medio arrancar.
-exec 9>"${TMPDIR:-/tmp}/sicot-auto-actualizar.lock"
+# Como root, el candado va en /run/lock y no en /tmp: en /tmp cualquier usuario
+# del servidor puede crear antes el archivo (o un enlace con ese nombre) y, o
+# bloquear los despliegues para siempre, o hacer que root lo abra donde él diga.
+if [ "$(id -u)" = "0" ] && [ -d /run/lock ]; then
+  CANDADO_DIR=/run/lock
+else
+  CANDADO_DIR="${TMPDIR:-/tmp}"
+fi
+exec 9>"$CANDADO_DIR/sicot-auto-actualizar.lock"
 if ! flock -n 9; then
   exit 0
 fi
@@ -303,6 +339,10 @@ for nombre in "${CONTENEDORES_DE_ACCESO[@]}"; do
     healthy|running) ACCESOS+=("$nombre") ;;
   esac
 done
+
+# Hasta dónde está migrada la base ANTES de arrancar la versión nueva: es lo
+# que permite saber, si hay que volver atrás, si ese arranque ya la migró.
+MIGRACION_ANTES="$(migracion_aplicada)"
 
 # ── 3. Reconstruir y arrancar ───────────────────────────────────────────────
 # `COMPOSE_FILE` viene del .env del servidor (prod, y el túnel si se publica

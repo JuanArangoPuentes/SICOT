@@ -8,6 +8,13 @@
 // enviarlos a mano y, sobre todo, enseña los que el servidor **no** aceptó con
 // el motivo, que es la parte que ADR-015 llama «la que todo el mundo
 // subestima»: el trabajo sigue ahí hasta que el supervisor decide.
+//
+// <h2>Por qué el botón dice cuántos envía</h2>
+// Desde el 15-12-2026 lo guardado en otra sesión ya no sale solo al entrar
+// (hallazgo M9, ver `confirmados` en colaDeCambios.ts): sale cuando el
+// supervisor pulsa «Enviar N cambios». El número va en el botón para que
+// aprobar sea saber qué se aprueba, y la lista se abre sola la primera vez que
+// hay algo sin aprobar, para que lo vea antes de pulsar.
 
 import { useEffect, useState } from 'react'
 import { cuandoSeGuardo } from './AvisoDeCopiaLocal'
@@ -16,7 +23,9 @@ import {
   cambiosDeLaCola,
   describirCambio,
   descartarCambio,
-  reenviarLaCola,
+  enviarCambiosAprobados,
+  esperaAprobacion,
+  hayCambiosSinAprobar,
   reintentarCambio,
   type Cambio,
 } from '@/services/colaDeCambios'
@@ -78,11 +87,19 @@ export function CambiosSinEnviar() {
   const rechazados = cambios.filter((c) => c.estado === 'rechazado')
   const pendientes = cambios.filter((c) => c.estado === 'pendiente')
 
+  // `cambios` cambia con cada aviso de la cola, también cuando solo cambia qué
+  // está aprobado; por eso se puede leer aquí sin estado propio.
+  const sinAprobar = pendientes.length > 0 && hayCambiosSinAprobar()
+
   // Un rechazo nuevo abre la lista sola: es lo único de aquí que pide una
-  // decisión, y cerrado no se ve.
+  // decisión, y cerrado no se ve. Lo mismo lo que espera aprobación: se
+  // aprueba lo que se ve, no un número.
   useEffect(() => {
     if (rechazados.length > 0) setAbierta(true)
   }, [rechazados.length])
+  useEffect(() => {
+    if (sinAprobar) setAbierta(true)
+  }, [sinAprobar])
 
   if (cambios.length === 0) return null
 
@@ -90,12 +107,14 @@ export function CambiosSinEnviar() {
     setEnviando(true)
     setAviso(null)
     try {
-      const r = await reenviarLaCola()
+      const r = await enviarCambiosAprobados(pendientes.map((c) => c.id))
       if (r.detenido === 'sin-red') setAviso('Sigue sin haber conexión con el servidor. Se volverá a intentar sola.')
       else if (r.detenido === 'sin-sesion')
         setAviso('Para enviarlos hay que entrar de nuevo con conexión: cierre la sesión y vuelva a entrar.')
       else if (r.detenido === 'servidor')
         setAviso('El servidor no respondió bien. Se volverá a intentar en un momento.')
+      else if (r.detenido === 'sin-confirmar')
+        setAviso('Apareció otro cambio guardado en otra sesión. Revíselo antes de enviarlo.')
     } finally {
       setEnviando(false)
     }
@@ -133,13 +152,21 @@ export function CambiosSinEnviar() {
         </button>
         {pendientes.length > 0 && hayTokenDeSesion() && (
           <button type="button" style={BOTON} onClick={enviarAhora} disabled={enviando}>
-            {enviando ? 'Enviando…' : 'Enviar ahora'}
+            {enviando ? 'Enviando…' : `Enviar ${pendientes.length} cambio${pendientes.length === 1 ? '' : 's'}`}
           </button>
         )}
         {pendientes.length > 0 && !hayTokenDeSesion() && (
-          <span style={{ color: 'var(--text-secondary)' }}>Se envían cuando vuelva a entrar con conexión.</span>
+          <span style={{ color: 'var(--text-secondary)' }}>
+            Podrá revisarlos y enviarlos cuando vuelva a entrar con conexión.
+          </span>
         )}
       </div>
+      {sinAprobar && hayTokenDeSesion() && (
+        <span style={{ color: 'var(--text-secondary)' }}>
+          Se guardaron en este equipo en otra sesión y no se envían solos: revíselos y, si son suyos, pulse «Enviar». Si
+          no los reconoce, descártelos.
+        </span>
+      )}
       {aviso && <span style={{ color: 'var(--text-secondary)' }}>{aviso}</span>}
       {abierta && (
         <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -150,6 +177,14 @@ export function CambiosSinEnviar() {
                 {' '}
                 · hecho {cuandoSeGuardo(Date.parse(c.hechoEn))}, según la hora de este equipo
               </span>
+              {esperaAprobacion(c.id) && (
+                <>
+                  {' '}
+                  <button type="button" style={BOTON} onClick={() => void descartarCambio(c.id)}>
+                    Descartar
+                  </button>
+                </>
+              )}
               {c.estado === 'rechazado' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
                   <span style={{ color: 'var(--alert-critica)' }}>No entró: {c.motivo}</span>

@@ -88,6 +88,7 @@ public class DocumentoService {
      */
     public DocumentoResponse subir(Long contratoId, Long subetapaId, Long formatoId, String nombre, MultipartFile archivo) {
         Contrato contrato = contratoService.buscar(contratoId);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
         String nombreLimpio = nombre == null || nombre.isBlank()
                 ? (archivo != null ? archivo.getOriginalFilename() : null)
                 : nombre.trim();
@@ -223,6 +224,7 @@ public class DocumentoService {
     public DocumentoResponse firmar(Long contratoId, Long id, String huellaRevisada) {
         Documento documento = delContrato(contratoId, id);
         SecurityUtils.verificarAccesoAlContrato(documento.getContrato());
+        TransicionesDeEstado.exigirQueAdmitaCambios(documento.getContrato());
         if (documento.getFirmaId() != null) {
             throw new BusinessException("Este documento ya fue firmado.");
         }
