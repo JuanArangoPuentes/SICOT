@@ -116,14 +116,22 @@ describe('EvidenciaFotografica', () => {
     await screen.findByText(/Evidencia cargada/i)
   }
 
-  it('después de cargarla dice cuándo y dónde se tomó la foto', async () => {
+  it('después de cargarla dice cuándo y dónde se tomó la foto según sus metadatos, y cuándo la recibió el servidor', async () => {
     await cargarDesde(0, {
       capturaFecha: '2026-09-23T19:03:00Z',
       capturaLatitud: 6.17194,
       capturaLongitud: -75.61139,
     })
 
-    expect(screen.getByText(/Tomada el 23\/09\/2026 a las 14:03 en 6\.17194, -75\.61139/)).toBeTruthy()
+    // Hallazgo M13: el EXIF lo escribe el teléfono y se puede editar; no se
+    // presenta como un hecho, sino como lo que dice el archivo.
+    expect(
+      screen.getByText(
+        /Según los metadatos del archivo \(no verificados\): tomada el 23\/09\/2026 a las 14:03 en 6\.17194, -75\.61139/,
+      ),
+    ).toBeTruthy()
+    // La hora de recepción sí la pone el servidor (10:00 UTC son las 05:00 en Bogotá).
+    expect(screen.getByText(/Recibida por el servidor el 05\/03\/2026 a las 05:00/)).toBeTruthy()
   })
 
   it('si la foto no trae los datos lo dice, en vez de callarlo', async () => {
@@ -137,7 +145,7 @@ describe('EvidenciaFotografica', () => {
   it('a una foto de la galería sin ubicación le explica por qué y cómo conservarla', async () => {
     await cargarDesde(1, { capturaFecha: '2026-09-23T19:03:00Z' })
 
-    expect(screen.getByText(/Tomada el 23\/09\/2026 a las 14:03; no trae ubicación/)).toBeTruthy()
+    expect(screen.getByText(/tomada el 23\/09\/2026 a las 14:03; no trae ubicación/)).toBeTruthy()
     expect(screen.getByText(/Android puede haberle quitado la ubicación/)).toBeTruthy()
   })
 
