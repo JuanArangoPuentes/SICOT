@@ -22,7 +22,7 @@ try {
   process.exit(1);
 }
 
-const server = new McpServer({ name: "sicot", version: "1.1.0" });
+const server = new McpServer({ name: "sicot", version: "1.1.1" });
 registrarHerramientas(server, { soloLectura: config.soloLectura, sicotFetch: crearClienteSicot(config) });
 
 // Por stderr, que es la consola de quien lanzó el servidor: stdout es el canal
