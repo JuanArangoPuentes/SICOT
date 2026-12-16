@@ -115,6 +115,18 @@ public class Documento {
     private String firmaHashSha256;
 
     /**
+     * HMAC-SHA256 (hexadecimal, 64 caracteres) del mismo contenido, calculado
+     * con una llave que vive solo en el entorno del servidor — ver
+     * {@code V30__hmac_de_la_firma.sql} y {@link co.sena.sicot.service.FirmaHmacService}.
+     * A diferencia de {@link #firmaHashSha256}, quien solo tiene acceso de
+     * escritura a esta fila no puede fabricar uno válido para un contenido
+     * alterado. {@code null} en documentos sin firmar y en los firmados antes
+     * de que existiera esta columna.
+     */
+    @Column(name = "firma_hmac_sha256", length = 64)
+    private String firmaHmacSha256;
+
+    /**
      * Quién firmó, como clave foránea y no como texto dentro de un registro de
      * auditoría. Distinto de {@link #subidoPor}: quien carga un documento no
      * es necesariamente quien lo firma.
@@ -191,6 +203,9 @@ public class Documento {
 
     public String getFirmaHashSha256() { return firmaHashSha256; }
     public void setFirmaHashSha256(String firmaHashSha256) { this.firmaHashSha256 = firmaHashSha256; }
+
+    public String getFirmaHmacSha256() { return firmaHmacSha256; }
+    public void setFirmaHmacSha256(String firmaHmacSha256) { this.firmaHmacSha256 = firmaHmacSha256; }
 
     public Usuario getFirmadoPor() { return firmadoPor; }
     public void setFirmadoPor(Usuario firmadoPor) { this.firmadoPor = firmadoPor; }

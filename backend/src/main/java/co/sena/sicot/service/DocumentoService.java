@@ -43,12 +43,14 @@ public class DocumentoService {
     private final ArchivoValidator archivoValidator;
     private final LectorDeCaptura lectorDeCaptura;
     private final EstampaDeFirma estampaDeFirma;
+    private final FirmaHmacService firmaHmacService;
 
     public DocumentoService(DocumentoRepository documentoRepository, ContratoService contratoService,
                              SubetapaRepository subetapaRepository, FirmaElectronicaRepository firmaElectronicaRepository,
                              FormatoDocumentalRepository formatoDocumentalRepository,
                              RegistroService registroService, ArchivoValidator archivoValidator,
-                             LectorDeCaptura lectorDeCaptura, EstampaDeFirma estampaDeFirma) {
+                             LectorDeCaptura lectorDeCaptura, EstampaDeFirma estampaDeFirma,
+                             FirmaHmacService firmaHmacService) {
         this.documentoRepository = documentoRepository;
         this.contratoService = contratoService;
         this.subetapaRepository = subetapaRepository;
@@ -58,6 +60,7 @@ public class DocumentoService {
         this.archivoValidator = archivoValidator;
         this.lectorDeCaptura = lectorDeCaptura;
         this.estampaDeFirma = estampaDeFirma;
+        this.firmaHmacService = firmaHmacService;
     }
 
     /**
@@ -210,6 +213,12 @@ public class DocumentoService {
      *                       firmado una redacción que nadie leyó (revisión del
      *                       29-09-2026). Obligatoria para lo que genera SICOT; para un
      *                       documento cargado puede ser {@code null}.
+     *
+     * <p>La reautenticación de quien firma ({@code AuthService.confirmarContrasena})
+     * ya se comprobó antes de llegar aquí, en el controlador: es una comparación
+     * con BCrypt (~100 ms de CPU) y este método es {@code @Transactional}, así
+     * que hacerla aquí retendría una conexión del pool mientras tanto por el
+     * mismo motivo que {@code AuthService.login} no lo es.
      */
     @Transactional
     public DocumentoResponse firmar(Long contratoId, Long id, String huellaRevisada) {
@@ -301,9 +310,15 @@ public class DocumentoService {
             documento.setTamanioBytes((long) estampado.length);
         }
         String huella = HuellaDeDocumento.calcular(documento.getContenido());
+        // Segundo candado, con llave propia del servidor: ver
+        // V30__hmac_de_la_firma.sql y FirmaHmacService. La huella SHA-256 de
+        // arriba sigue siendo la pública, la que se muestra abajo y la que
+        // cualquiera puede recalcular a mano.
+        String hmac = firmaHmacService.calcular(documento.getContenido());
 
         documento.setFirmaId(firma.getFirmaId());
         documento.setFirmaHashSha256(huella);
+        documento.setFirmaHmacSha256(hmac);
         documento.setFirmadoPor(usuario);
         documento.setFechaFirma(ahora);
         documento.setEstado(EstadoDocumento.APROBADO);
@@ -321,11 +336,23 @@ public class DocumentoService {
      * <p>Sin efectos: no escribe log ni auditoría. Es la versión que puede
      * llamarse en cada descarga sin ensuciar nada. La entidad ya debe venir
      * cargada con su contenido.
+     *
+     * <p>Si el documento tiene HMAC (firmado desde el 16-12-2026 en adelante),
+     * la comparación se hace con él, no con el SHA-256 sin llave: es el que no
+     * se puede forjar con solo acceso de escritura a la fila. Los firmados
+     * antes de esa fecha no tienen HMAC y se quedan con la comparación de
+     * antes, exactamente como siempre.
      */
     @Transactional(readOnly = true)
     public VerificacionIntegridadResponse.Estado estadoDeIntegridad(Documento documento) {
         if (documento.getFirmaId() == null) {
             return VerificacionIntegridadResponse.Estado.SIN_FIRMA;
+        }
+        if (documento.getFirmaHmacSha256() != null) {
+            return firmaHmacService.coincide(documento.getFirmaHmacSha256(),
+                    firmaHmacService.calcular(documento.getContenido()))
+                    ? VerificacionIntegridadResponse.Estado.INTEGRO
+                    : VerificacionIntegridadResponse.Estado.ALTERADO;
         }
         if (documento.getFirmaHashSha256() == null) {
             return VerificacionIntegridadResponse.Estado.NO_VERIFICABLE;

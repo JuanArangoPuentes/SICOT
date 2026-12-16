@@ -25,7 +25,7 @@
 // los datos pendientes llegaba cuando ya no se podía corregir.
 
 import { useState, type CSSProperties } from 'react'
-import { Modal } from '@/components/ui'
+import { Field, Modal } from '@/components/ui'
 import { verBorrador } from '@/services/documentoService'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
 import { marcarLoQueNoEstaEn, type Tramo } from './diferenciasDeRedaccion'
@@ -93,7 +93,13 @@ export default function RevisarAntesDeFirmar({
   redactadasConIa: boolean
   /** Por qué van las notas tal cual cuando se pidió la redacción. */
   motivoNotasTalCual: string | null
-  onFirmar: () => void
+  /**
+   * Reautenticación al firmar (revisión del 16-12-2026): la sesión abierta
+   * demuestra quién entró hace hasta 8 horas, no quién está frente al
+   * teclado ahora. Sin esto, un equipo con la sesión abierta y sin bloquear
+   * dejaba firmar a cualquiera a nombre del supervisor.
+   */
+  onFirmar: (contrasena: string) => void
   /** Volver a generar con las notas tal cual, sin la redacción del Copiloto. */
   onUsarNotas: () => void
   onCancelar: () => void
@@ -101,6 +107,7 @@ export default function RevisarAntesDeFirmar({
   const [abriendo, setAbriendo] = useState(false)
   const [avisoBorrador, setAvisoBorrador] = useState<string | null>(null)
   const [errorBorrador, setErrorBorrador] = useState<string | null>(null)
+  const [contrasena, setContrasena] = useState('')
 
   const verCompleto = () => {
     if (abriendo) return
@@ -190,6 +197,19 @@ export default function RevisarAntesDeFirmar({
           )}
         </>
       )}
+      <Field label="Su contraseña, para firmar">
+        <input
+          type="password"
+          autoComplete="current-password"
+          style={{ width: '100%', padding: '9px 10px' }}
+          value={contrasena}
+          onChange={(e) => setContrasena(e.target.value)}
+          placeholder="La de su cuenta, no la de la firma"
+        />
+      </Field>
+      <p style={{ margin: '-8px 0 12px', fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+        La sesión abierta demuestra quién entró hace rato, no quién está frente al teclado ahora.
+      </p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <button className="btn-ghost" style={{ flex: 1, padding: '10px 0', fontSize: 13 }} onClick={onCancelar}>
           Cancelar
@@ -199,7 +219,12 @@ export default function RevisarAntesDeFirmar({
             Usar mis notas tal cual
           </button>
         )}
-        <button className="btn-green" style={{ flex: 2, padding: '10px 0', fontSize: 13 }} onClick={onFirmar}>
+        <button
+          className="btn-green"
+          style={{ flex: 2, padding: '10px 0', fontSize: 13 }}
+          onClick={() => onFirmar(contrasena)}
+          disabled={!contrasena}
+        >
           Firmar
         </button>
       </div>

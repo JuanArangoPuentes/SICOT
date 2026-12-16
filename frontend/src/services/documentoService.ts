@@ -56,14 +56,20 @@ export function generarDocumento(
 // huellaRevisada: la del borrador que el supervisor leyó. Con ella el servidor
 // solo firma si el borrador no se regeneró entre medias (otra pestaña, un
 // reintento): si no, se habría firmado una redacción que nadie leyó.
+//
+// contrasena: reautenticación en el instante de firmar (revisión del
+// 16-12-2026). Va en el cuerpo y no en la URL: una URL queda en los registros
+// del proxy y en el historial del navegador, y una contraseña ahí es
+// exactamente lo que se quiere evitar al pedirla.
 export function firmarDocumento(
   contratoId: number,
   documentoId: number,
+  contrasena: string,
   huellaRevisada?: string,
 ): Promise<DocumentoResponse> {
-  const consulta = huellaRevisada ? `?huellaRevisada=${encodeURIComponent(huellaRevisada)}` : ''
-  return apiFetch<DocumentoResponse>(`/api/contratos/${contratoId}/documentos/${documentoId}/firmar${consulta}`, {
+  return apiFetch<DocumentoResponse>(`/api/contratos/${contratoId}/documentos/${documentoId}/firmar`, {
     method: 'POST',
+    body: JSON.stringify({ huellaRevisada, contrasena }),
   })
 }
 
