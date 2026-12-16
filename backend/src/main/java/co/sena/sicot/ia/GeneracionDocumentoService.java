@@ -13,6 +13,7 @@ import co.sena.sicot.repository.DocumentoRepository;
 import co.sena.sicot.repository.SubetapaRepository;
 import co.sena.sicot.service.ContratoService;
 import co.sena.sicot.service.RegistroService;
+import co.sena.sicot.service.TransicionesDeEstado;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,6 +152,7 @@ public class GeneracionDocumentoService {
             throw new BusinessException(incoherencia);
         }
         Contrato contrato = contratoService.buscar(contratoId);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
 
         // La consulta exige que la subetapa sea de ESTE contrato: sin esa
         // condición, un supervisor podía generar un documento en su contrato

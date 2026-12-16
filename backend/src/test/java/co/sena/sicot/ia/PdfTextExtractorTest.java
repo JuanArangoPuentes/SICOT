@@ -76,4 +76,26 @@ class PdfTextExtractorTest {
         assertThatThrownBy(() -> extractor.extraerTexto(new byte[0]))
                 .isInstanceOf(BusinessException.class);
     }
+
+    /** Barrido del 15-12-2026 (N2): el mensaje ya no repite el interior de PDFBox. */
+    @Test
+    void elMensajeEsParaQuienCargoElArchivoYNoRepiteElDePdfBox() {
+        byte[] danado = "%PDF-1.4 esto no es un pdf".getBytes(StandardCharsets.US_ASCII);
+
+        assertThatThrownBy(() -> extractor.extraerTexto(danado))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("No se pudo leer el contenido del PDF: está dañado o protegido con contraseña. "
+                        + "Vuelva a exportarlo y cárguelo de nuevo.");
+    }
+
+    /** Barrido del 15-12-2026 (N2): el texto extraído tiene tope, y llegar a él detiene la extracción. */
+    @Test
+    void elTextoSeCortaEnElTopeYDetieneLaExtraccion() throws java.io.IOException {
+        PdfTextExtractor.TextoAcotado salida = new PdfTextExtractor.TextoAcotado(5);
+        salida.write("abc");
+
+        assertThatThrownBy(() -> salida.write("defgh"))
+                .isInstanceOf(PdfTextExtractor.TextoAcotado.Lleno.class);
+        assertThat(salida.toString()).isEqualTo("abcde");
+    }
 }

@@ -8,7 +8,8 @@ import co.sena.sicot.mapper.ContratoMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,22 +39,37 @@ public class ContactoDelContratistaService {
     private final ContratoService contratoService;
     private final DatosAbiertosSecop datosAbiertos;
     private final RegistroService registroService;
+    private final TransactionTemplate transaccion;
+    private final TransactionTemplate soloLectura;
 
     public ContactoDelContratistaService(ContratoService contratoService, DatosAbiertosSecop datosAbiertos,
-                                         RegistroService registroService) {
+                                         RegistroService registroService, PlatformTransactionManager transacciones) {
         this.contratoService = contratoService;
         this.datosAbiertos = datosAbiertos;
         this.registroService = registroService;
+        this.transaccion = new TransactionTemplate(transacciones);
+        this.soloLectura = new TransactionTemplate(transacciones);
+        this.soloLectura.setReadOnly(true);
     }
 
     /**
      * El acceso lo restringe {@code ContratoService.buscar}: el supervisor solo
      * completa sus contratos.
+     *
+     * <p>Va en tres pasos y no en una sola transacción: la consulta a
+     * datos.gov.co puede tardar hasta 20 s, y mientras tanto una transacción
+     * abierta retenía una conexión del pool (que es de 10). Primero se lee el
+     * contrato en una transacción corta, luego se consulta el SECOP sin
+     * conexión tomada, y al final se vuelve a cargar el contrato en otra
+     * transacción para escribir sobre su estado de ese momento: si alguien lo
+     * cerró o llenó el teléfono mientras tanto, eso es lo que cuenta.
      */
-    @Transactional
     public ContratoResponse completarDesdeSecop(Long contratoId) {
-        Contrato contrato = contratoService.buscar(contratoId);
-        String nit = contrato.getContratistaNit();
+        String nit = soloLectura.execute(estado -> {
+            Contrato contrato = contratoService.buscar(contratoId);
+            TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
+            return contrato.getContratistaNit();
+        });
         if (DatosAbiertosSecop.nitSinVerificacion(nit) == null) {
             throw new BusinessException("El contrato no tiene registrado el NIT del contratista, y es con el NIT "
                     + "como se busca en el registro de proveedores del SECOP II. Pídale a Gestión que lo complete.");
@@ -68,7 +84,18 @@ public class ContactoDelContratistaService {
             throw new BusinessException("No hay conexión con datos.gov.co en este momento. Intente más tarde, o "
                     + "pídale el teléfono al contratista en el primer correo.");
         }
+        return transaccion.execute(estado -> completar(contratoId, nit, proveedor));
+    }
 
+    private ContratoResponse completar(Long contratoId, String nitConsultado, Proveedor proveedor) {
+        Contrato contrato = contratoService.buscar(contratoId);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
+        if (!nitConsultado.equals(contrato.getContratistaNit())) {
+            // Gestión corrigió el NIT mientras se consultaba el SECOP: lo
+            // encontrado es de otro proveedor y no se escribe.
+            throw new BusinessException("El NIT del contratista cambió mientras se consultaba el SECOP II. "
+                    + "Vuelva a intentarlo.");
+        }
         List<String> completados = new ArrayList<>();
         // El teléfono ya viene normalizado o en null (DatosAbiertosSecop.telefonoUtilizable):
         // cumple lo mismo que el formulario de Gestión, que si no lo rechazaría después.
