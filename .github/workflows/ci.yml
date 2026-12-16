@@ -146,7 +146,12 @@ jobs:
         # `verify` cubre compilación + pruebas unitarias e de integración (H2)
         # + la verificación del esquema contra PostgreSQL.
         # -B (batch) evita salida interactiva; -ntp oculta el ruido de descargas.
-        run: ./mvnw -B -ntp verify
+        # -U va en TODAS las llamadas a Maven de este archivo por el motivo que
+        # está explicado largo en «Poblar el caché de Maven antes de escanear»:
+        # un 429 de Maven Central deja apuntado el fallo dentro del caché que
+        # `cache: maven` restaura, y sin forzar las actualizaciones las corridas
+        # siguientes heredan ese apunte y fallan sin tocar la red.
+        run: ./mvnw -B -ntp -U verify
         env:
           # Presentes solo aquí: en una máquina de desarrollo sin base, la
           # prueba de esquema se salta sola y `mvn verify` sigue en verde.
@@ -337,7 +342,24 @@ jobs:
         # local poblado pide cada POM a Maven Central y acaba recibiendo un 429
         # que aborta el escaneo — comprobado. Resolver aquí primero hace que
         # Trivy lea del disco.
-        run: ./mvnw -B -ntp dependency:go-offline
+        #
+        # `-U` NO está aquí por gusto: sin él, esta compuerta obligatoria se cae
+        # sola cada cierto tiempo y hay que relanzarla a mano. Cuando Maven
+        # Central contesta 429 —cosa que pasa, y está registrada— Maven apunta
+        # el fallo en el repositorio local y NO vuelve a intentarlo «hasta que
+        # pase el intervalo de actualización o se fuercen las actualizaciones».
+        # Ese apunte vive dentro de ~/.m2/repository, que es justo lo que
+        # `cache: maven` guarda y restaura: el fallo de una corrida viaja en el
+        # caché y envenena las siguientes, que ya ni siquiera tocan la red —
+        # fallan en frío diciendo que el artefacto no existe.
+        #
+        # Y lo que no se encuentra no suele ser una dependencia del proyecto:
+        # para resolver la invocación, Maven baja antes los plugins del ciclo de
+        # vida por defecto (install, site, deploy) que este proyecto no usa en
+        # ningún momento. Basta que uno de esos tres quede apuntado como fallido
+        # para tumbar la auditoría entera. Dar la coordenada completa del plugin
+        # en vez del prefijo no lo evita (comprobado: los baja igual).
+        run: ./mvnw -B -ntp -U dependency:go-offline
 
       - name: Escanear dependencias con Trivy
         # ESTA es la compuerta real de dependencias. OWASP Dependency-Check
@@ -429,7 +451,7 @@ jobs:
         working-directory: backend
         continue-on-error: true
         run: >-
-          ./mvnw -B -ntp org.owasp:dependency-check-maven:12.1.0:update-only
+          ./mvnw -B -ntp -U org.owasp:dependency-check-maven:12.1.0:update-only
           -DdataDirectory=${{ runner.temp }}/dependency-check-data
 
       - name: Guardar la base de la NVD
@@ -448,7 +470,7 @@ jobs:
         working-directory: backend
         continue-on-error: true
         run: >-
-          ./mvnw -B -ntp org.owasp:dependency-check-maven:12.1.0:check
+          ./mvnw -B -ntp -U org.owasp:dependency-check-maven:12.1.0:check
           -DdataDirectory=${{ runner.temp }}/dependency-check-data
           -DfailBuildOnCVSS=8
           -DassemblyAnalyzerEnabled=false
@@ -914,7 +936,7 @@ jobs:
         # Sin pruebas a propósito: el job `backend` ya las corrió. Repetirlas
         # aquí duplicaría varios minutos para comprobar lo mismo dos veces.
         working-directory: backend
-        run: ./mvnw -B -ntp -DskipTests package
+        run: ./mvnw -B -ntp -U -DskipTests package
 
       - name: Arrancar el backend con el perfil dev
         # El perfil `dev` es el que siembra las tres cuentas de DataInitializer,
