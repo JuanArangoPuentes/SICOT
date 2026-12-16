@@ -73,6 +73,9 @@ regexes = [
   '''dmFsb3ItZGUtcmVsbGVuby1wYXJhLWNpLXNvbG8tZXN0cnVjdHVyYQ==''',
   '''valor-de-relleno-para-ci''',
   '''relleno-solo-para-ci-1234''',
+  # Relleno de FIRMA_HMAC_SECRET y ENSAYO_FIRMA_HMAC_SECRET, mismo motivo.
+  '''relleno-solo-para-ci-tampoco-es-un-secreto''',
+  '''relleno-solo-para-ci-tampoco''',
 
   # Contraseña de un supervisor de usar y tirar que la suite de integración
   # crea y desecha dentro de una misma prueba

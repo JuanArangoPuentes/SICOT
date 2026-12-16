@@ -692,6 +692,8 @@ jobs:
           # y una cadena base64 de 48 bytes es indistinguible de un secreto real
           # para gitleaks, que la marcaba y tumbaba el análisis de seguridad.
           JWT_SECRET: relleno-solo-para-ci-no-es-un-secreto
+          # Mismo motivo que JWT_SECRET arriba: en claro, no en base64.
+          FIRMA_HMAC_SECRET: relleno-solo-para-ci-tampoco-es-un-secreto
           # El proxy con TLS de ADR-009 exige un dominio explícito: sin él, el
           # despliegue no sabría para qué nombre pedir certificado. Aquí solo se
           # valida la estructura del archivo, así que basta un nombre de relleno.
@@ -719,6 +721,7 @@ jobs:
           # proyecto de desarrollo: el restore caía sobre la base de desarrollo
           # y el `down -v` la borraba.
           ENSAYO_JWT_SECRET=relleno-solo-para-ci \
+          ENSAYO_FIRMA_HMAC_SECRET=relleno-solo-para-ci-tampoco \
             docker compose -f docker-compose.yml -f docker-compose.ensayo.yml config --format json \
             | jq -e '.name == "sicot-ensayo"
                      and all(.volumes[]; .name | startswith("sicot-ensayo_"))
@@ -761,6 +764,7 @@ jobs:
           # y una cadena base64 de 48 bytes es indistinguible de un secreto real
           # para gitleaks, que la marcaba y tumbaba el análisis de seguridad.
           JWT_SECRET: relleno-solo-para-ci-no-es-un-secreto
+          FIRMA_HMAC_SECRET: relleno-solo-para-ci-tampoco-es-un-secreto
           SICOT_DOMINIO: sicot.ci.invalid
           RESPALDO_DIRECTORIO: /srv/sicot/respaldos
         run: |
