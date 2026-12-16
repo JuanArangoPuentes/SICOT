@@ -8,9 +8,9 @@ Reproduce EXACTAMENTE lo que hace OllamaClient.java:
 y usa el prompt literal de ExtraccionContratoService.java:406 con el
 envoltorio de EntradaNoConfiable.java.
 """
-import json, sys, time, urllib.request
+import http.client, json, sys, time
 
-URL = "http://localhost:11434"
+HOST, PUERTO = "localhost", 11434
 MODELO = sys.argv[1] if len(sys.argv) > 1 else "qwen2.5:7b"
 KEEP_ALIVE = "30m"
 
@@ -49,6 +49,31 @@ def prompt_extraccion(texto):
         f"{INSTRUCCION}\n\n{bloque('TEXTO DEL DOCUMENTO', texto)}\n"
     )
 
+
+def _pedir(metodo, ruta, cuerpo=None, timeout=600):
+    """Llama a Ollama con http.client en vez de urllib.
+
+    Aquí el esquema es HTTP por construcción: no se arma ninguna URL con
+    cadenas, así que no hay forma de que un valor acabe abriendo «file://»
+    (la regla dynamic-urllib-use-detected de Semgrep marcaba justo eso).
+    De paso, un error de Ollama llega con su cuerpo y no como un HTTPError
+    pelado, que es lo que hacía ilegible un 500 por falta de memoria.
+    """
+    con = http.client.HTTPConnection(HOST, PUERTO, timeout=timeout)
+    try:
+        datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
+        cabeceras = {"Content-Type": "application/json"} if datos else {}
+        con.request(metodo, ruta, body=datos, headers=cabeceras)
+        r = con.getresponse()
+        crudo = r.read()
+        if r.status != 200:
+            raise RuntimeError(
+                f"{metodo} {ruta} respondio HTTP {r.status}: "
+                f"{crudo[:300].decode('utf-8', 'replace')}")
+        return json.loads(crudo)
+    finally:
+        con.close()
+
 def generar(prompt, formato_json, temperatura, max_tokens=1024):
     cuerpo = {
         "model": MODELO, "prompt": prompt, "stream": False,
@@ -56,17 +81,12 @@ def generar(prompt, formato_json, temperatura, max_tokens=1024):
         "keep_alive": KEEP_ALIVE,
         "options": {"temperature": temperatura, "num_predict": max_tokens},
     }
-    req = urllib.request.Request(
-        f"{URL}/api/generate", data=json.dumps(cuerpo).encode(),
-        headers={"Content-Type": "application/json"})
     t0 = time.time()
-    with urllib.request.urlopen(req, timeout=600) as r:
-        d = json.loads(r.read())
+    d = _pedir("POST", "/api/generate", cuerpo, timeout=600)
     return d.get("response", ""), time.time() - t0, d
 
 def get(ruta):
-    with urllib.request.urlopen(f"{URL}{ruta}", timeout=30) as r:
-        return json.loads(r.read())
+    return _pedir("GET", ruta, timeout=30)
 
 def titulo(n, t):
     print(f"\n{'='*74}\n  PRUEBA {n}: {t}\n{'='*74}")

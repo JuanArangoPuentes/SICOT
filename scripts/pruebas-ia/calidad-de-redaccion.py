@@ -1,9 +1,33 @@
 """Compara la REDACCION de observaciones entre modelos, con el prompt literal
 de GeneracionDocumentoService.promptDeRedaccion() (linea 543)."""
-import json, sys, time, urllib.request
+import http.client, json, sys, time
 
-URL = "http://localhost:11434"
+HOST, PUERTO = "localhost", 11434
 MARCA_INICIO, MARCA_FIN = "=== INICIO ", "=== FIN "
+
+def _pedir(metodo, ruta, cuerpo=None, timeout=600):
+    """Llama a Ollama con http.client en vez de urllib.
+
+    Aquí el esquema es HTTP por construcción: no se arma ninguna URL con
+    cadenas, así que no hay forma de que un valor acabe abriendo «file://»
+    (la regla dynamic-urllib-use-detected de Semgrep marcaba justo eso).
+    De paso, un error de Ollama llega con su cuerpo y no como un HTTPError
+    pelado, que es lo que hacía ilegible un 500 por falta de memoria.
+    """
+    con = http.client.HTTPConnection(HOST, PUERTO, timeout=timeout)
+    try:
+        datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
+        cabeceras = {"Content-Type": "application/json"} if datos else {}
+        con.request(metodo, ruta, body=datos, headers=cabeceras)
+        r = con.getresponse()
+        crudo = r.read()
+        if r.status != 200:
+            raise RuntimeError(
+                f"{metodo} {ruta} respondio HTTP {r.status}: "
+                f"{crudo[:300].decode('utf-8', 'replace')}")
+        return json.loads(crudo)
+    finally:
+        con.close()
 
 def bloque(etiqueta, contenido):
     limpio = contenido.replace(MARCA_INICIO, "= = = INICIO ").replace(MARCA_FIN, "= = = FIN ")
@@ -38,11 +62,9 @@ def redactar(modelo, es_acta):
                                                 "GIL-F-010" if es_acta else "GIL-F-024", NOTAS, es_acta),
               "stream": False, "format": None, "keep_alive": "5m",
               "options": {"temperature": 0.2, "num_predict": 240 if es_acta else 1024}}
-    req = urllib.request.Request(f"{URL}/api/generate", data=json.dumps(cuerpo).encode(),
-                                 headers={"Content-Type": "application/json"})
     t0 = time.time()
-    with urllib.request.urlopen(req, timeout=1200) as r:
-        return json.loads(r.read()).get("response", "").strip(), time.time() - t0
+    d = _pedir("POST", "/api/generate", cuerpo, timeout=1200)
+    return d.get("response", "").strip(), time.time() - t0
 
 def revisar(texto, es_acta):
     p = []

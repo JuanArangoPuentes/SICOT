@@ -111,6 +111,10 @@ pese a que el prompt exige usar los hechos de las notas «sin omitir ninguno».
 En un acta de recibo la fecha de la visita no es un adorno. Ese es el argumento
 concreto a favor del cambio, y no se había medido hasta ahora.
 
+La omisión tampoco es un golpe de suerte: al repetir la prueba, `qwen2.5:7b`
+volvió a perder la fecha y la hora, y además se dejó las cifras «12 de 15». Lo
+que varía entre ejecuciones es **cuánto** omite, no si omite.
+
 **Dos reservas honestas sobre el modelo propuesto**, que debe juzgar un
 supervisor y no una prueba automática:
 
