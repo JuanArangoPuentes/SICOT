@@ -119,7 +119,6 @@ paths = [
   '''(^|/)target/''',
   '''(^|/)node_modules/''',
   '''(^|/)dist/''',
-  '''(^|/)\.claude/''',
   '''(^|/)playwright-report/''',
   '''(^|/)test-results/''',
 ]

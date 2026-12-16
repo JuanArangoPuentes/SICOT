@@ -352,6 +352,26 @@ else
     falla "importó una variable que no es del respaldo y rotó el respaldo bueno"
 fi
 
+echo "la copia fuera del servidor falla"
+preparar bien bien
+# Un rsync que siempre falla, como un destino SSH caído durante semanas. Con 1
+# respaldo a conservar, el de la noche anterior tiene que rotarse igual: si la
+# salida por el fallo se saltara la rotación, el disco se llenaría noche a noche.
+printf '#!/usr/bin/env bash\nexit 12\n' > "$TRABAJO/bin/rsync"; chmod +x "$TRABAJO/bin/rsync"
+SICOT_RESPALDO_DESTINO_REMOTO="$TRABAJO/remoto-caido" SICOT_BACKUPS_A_CONSERVAR=1 ejecutar
+codigo=$?
+if [[ $codigo -eq 6 ]]; then ok "termina con el código 6"; else falla "terminó con el código $codigo: $(cat "$TRABAJO/salida")"; fi
+if [[ ! -f "$TRABAJO/destino/sicot-20260101-020000.dump" ]]; then
+    ok "rota los respaldos viejos aunque falle la copia"
+else
+    falla "no rotó: con la copia rota, los respaldos se acumulan hasta llenar el disco"
+fi
+if [[ "$(nuevos)" =~ ^sicot-[0-9]{8}-[0-9]{6}\.dump$ ]]; then
+    ok "conserva el respaldo de hoy"
+else
+    falla "lo que quedó fue: $(nuevos)"
+fi
+
 if [[ $fallos -gt 0 ]]; then
     echo "$fallos comprobación(es) fallida(s)."
     exit 1

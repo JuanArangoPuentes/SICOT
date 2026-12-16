@@ -37,6 +37,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.release.tag_name || inputs.etiqueta }}
+          # Sin dejar el token en .git/config: los pasos que siguen corren
+          # `npm ci` y la compilación, es decir, código de dependencias de
+          # terceros, y este token puede escribir en las versiones publicadas.
+          # Ningún paso usa git con credenciales: todo va por `gh` con GH_TOKEN.
+          persist-credentials: false
 
       - name: Comprobar que la etiqueta es la versión de la aplicación
         # El nombre del archivo sale de la etiqueta, pero versionName y
