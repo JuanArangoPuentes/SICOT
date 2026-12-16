@@ -112,8 +112,11 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         long id = objectMapper.readTree(generado).get("id").asLong();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", objectMapper.readTree(generado).get("huellaDelBorrador").asString())
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\""
+                                + objectMapper.readTree(generado).get("huellaDelBorrador").asString()
+                                + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk());
 
         MockHttpServletResponse descarga = mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/archivo", contratoId, id)
@@ -472,8 +475,10 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         long id = generado.get("id").asLong();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", generado.get("huellaDelBorrador").asString())
-                        .header("Authorization", "Bearer " + admin))
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + generado.get("huellaDelBorrador").asString()
+                                + "\",\"contrasena\":\"Admin123*\"}"))
                 .andExpect(status().isForbidden());
         assertThat(documentoRepository.findById(id).orElseThrow().getFirmaId()).isNull();
     }
@@ -490,7 +495,9 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         long id = cargarPdf("Acta firmada por el contratista");
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .header("Authorization", "Bearer " + admin))
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Admin123*\"}"))
                 .andExpect(status().isForbidden());
         Documento documento = documentoRepository.findById(id).orElseThrow();
         assertThat(documento.getFirmaId()).isNull();
@@ -499,7 +506,9 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         // El supervisor asignado sí, y sin huella: un documento cargado no se
         // regenera, así que no hay otro contenido que pudiera firmar sin verlo.
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -513,12 +522,15 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         long id = generarInforme(pasoDelInforme());
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("Falta indicar qué borrador revisó")));
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", " ")
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\" \",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("Falta indicar qué borrador revisó")));
         assertThat(documentoRepository.findById(id).orElseThrow().getFirmaId()).isNull();
@@ -545,9 +557,11 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         documentoRepository.save(documento);
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", HexFormat.of().formatHex(
-                                MessageDigest.getInstance("SHA-256").digest(danado)))
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + HexFormat.of().formatHex(
+                                MessageDigest.getInstance("SHA-256").digest(danado))
+                                + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("No se pudo poner la firma visible")));
         Documento sinFirmar = documentoRepository.findById(id).orElseThrow();
@@ -619,8 +633,10 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         contratoRepository.save(contrato);
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", generado.get("huellaDelBorrador").asString())
-                        .header("Authorization", "Bearer " + nuevo))
+                        .header("Authorization", "Bearer " + nuevo)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + generado.get("huellaDelBorrador").asString()
+                                + "\",\"contrasena\":\"Reasignado123\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("era otra persona")));
 
@@ -633,8 +649,10 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
                 .andReturn().getResponse().getContentAsString());
         assertThat(regenerado.get("id").asLong()).isEqualTo(id);
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", regenerado.get("huellaDelBorrador").asString())
-                        .header("Authorization", "Bearer " + nuevo))
+                        .header("Authorization", "Bearer " + nuevo)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + regenerado.get("huellaDelBorrador").asString()
+                                + "\",\"contrasena\":\"Reasignado123\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -659,12 +677,14 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         String huella = objectMapper.readTree(generado).get("huellaDelBorrador").asString();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", huella)
-                        .header("Authorization", "Bearer " + admin))
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + huella + "\",\"contrasena\":\"Admin123*\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", huella)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + huella + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isNotFound());
         assertThat(documentoRepository.findById(id).orElseThrow().getFirmaId()).isNull();
     }
@@ -719,8 +739,9 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", huellaRevisada)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + huellaRevisada + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("cambió desde que lo revisó")));
         assertThat(documentoRepository.findById(id).orElseThrow().getFirmaId()).isNull();
@@ -728,8 +749,9 @@ class DocumentoFormalDeExtremoAExtremoIntegrationTest extends PruebaDeIntegracio
         String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(documentoRepository.findById(id).orElseThrow().getContenido()));
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", actual)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + actual + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk());
     }
 
