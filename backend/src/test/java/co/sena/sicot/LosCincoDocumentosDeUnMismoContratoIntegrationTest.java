@@ -283,8 +283,10 @@ class LosCincoDocumentosDeUnMismoContratoIntegrationTest extends PruebaDeIntegra
         long id = respuesta.get("id").asLong();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .param("huellaRevisada", respuesta.get("huellaDelBorrador").asString())
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"%s\",\"contrasena\":\"Supervisor123*\"}"
+                                .formatted(respuesta.get("huellaDelBorrador").asString())))
                 .andExpect(status().isOk());
 
         MockHttpServletResponse descarga = mockMvc.perform(
