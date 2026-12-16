@@ -135,7 +135,9 @@ describe('abrirArchivo', () => {
     const abrir = vi.spyOn(window, 'open').mockReturnValue({} as Window)
     const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
-    await expect(abrirArchivo(new Blob(['%PDF']), 'BORRADOR Acta.pdf')).resolves.toBe('abierto')
+    await expect(abrirArchivo(new Blob(['%PDF'], { type: 'application/pdf' }), 'BORRADOR Acta.pdf')).resolves.toBe(
+      'abierto',
+    )
     expect(abrir).toHaveBeenCalledWith('blob:borrador', '_blank')
     expect(clic).not.toHaveBeenCalled()
   })
@@ -146,9 +148,48 @@ describe('abrirArchivo', () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
-    await expect(abrirArchivo(new Blob(['%PDF']), 'BORRADOR Acta.pdf')).resolves.toBe('navegador')
+    await expect(abrirArchivo(new Blob(['%PDF'], { type: 'application/pdf' }), 'BORRADOR Acta.pdf')).resolves.toBe(
+      'navegador',
+    )
     expect(clic).toHaveBeenCalled()
   })
+
+  // Hallazgo B15: la URL blob: tiene el origen de SICOT. Abierto en una
+  // pestaña, un HTML o un SVG con <script> correría como SICOT, con el token a
+  // su alcance. Solo se abren PDF e imágenes rasterizadas; lo demás se descarga.
+  it.each([
+    ['text/html', 'informe.html'],
+    ['image/svg+xml', 'plano.svg'],
+    ['application/xhtml+xml', 'informe.xhtml'],
+    ['text/plain', 'notas.txt'],
+    ['', 'sin-tipo.bin'],
+    ['application/octet-stream', 'acta.pdf'],
+  ])('un archivo %s no se abre en una pestaña: se descarga', async (tipo, nombre) => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:archivo')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const abrir = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    await expect(abrirArchivo(new Blob(['<script>alert(1)</script>'], { type: tipo }), nombre)).resolves.toBe(
+      'navegador',
+    )
+    expect(abrir).not.toHaveBeenCalled()
+    expect(clic).toHaveBeenCalled()
+  })
+
+  it.each(['application/pdf', 'APPLICATION/PDF; charset=binary', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'])(
+    'un %s sí se abre, con el tipo limpio',
+    async (tipo) => {
+      const crear = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:archivo')
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+      const abrir = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+
+      await expect(abrirArchivo(new Blob(['x'], { type: tipo }), 'archivo')).resolves.toBe('abierto')
+      expect(abrir).toHaveBeenCalledWith('blob:archivo', '_blank')
+      const abierto = crear.mock.calls[0][0] as Blob
+      expect(abierto.type).toBe(tipo.split(';')[0].trim().toLowerCase())
+    },
+  )
 
   it('en el APK lo guarda con el «Guardar como» del sistema', async () => {
     simularApk()

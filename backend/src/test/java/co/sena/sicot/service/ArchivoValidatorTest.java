@@ -171,6 +171,60 @@ class ArchivoValidatorTest {
                 .hasMessageContaining("fotos JPG y PNG");
     }
 
+    /**
+     * Hallazgo M1 de la revisión del 13-12-2026: un PNG de pocos bytes que
+     * declara 30.000 × 30.000 píxeles. Con {@code ImageIO.read} pedía varios
+     * GB al descodificarlo y el backend se reiniciaba por falta de memoria.
+     * Ahora se rechaza por la cabecera, sin descodificar nada.
+     */
+    @Test
+    @DisplayName("Una foto que declara dimensiones absurdas se rechaza sin descodificarla")
+    void rechazaUnaFotoQueDeclaraDimensionesAbsurdas() throws IOException {
+        byte[] bomba = conDimensionesDeclaradas(imagenReal("png"), 30_000, 30_000);
+        MockMultipartFile foto = new MockMultipartFile("archivo", "entrega.png", "image/png", bomba);
+
+        assertThatThrownBy(() -> validador.aceptar(foto, ArchivoValidator.EVIDENCIAS_DEL_EXPEDIENTE))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("más píxeles");
+        assertThat(ArchivoValidator.porQueNoSeAbre(bomba, TipoDocumento.IMAGEN, "entrega.png"))
+                .contains(ArchivoValidator.NoSeAbre.DEMASIADO_GRANDE);
+    }
+
+    @Test
+    @DisplayName("Una foto grande de verdad entra: se comprueba submuestreada, sin descodificarla entera")
+    void aceptaUnaFotoGrandeDeVerdad() throws IOException {
+        BufferedImage imagen = new BufferedImage(3000, 2000, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        ImageIO.write(imagen, "jpg", salida);
+        MockMultipartFile foto = new MockMultipartFile(
+                "archivo", "bodega.jpg", "image/jpeg", salida.toByteArray());
+
+        assertThat(validador.aceptar(foto, ArchivoValidator.EVIDENCIAS_DEL_EXPEDIENTE).tipo())
+                .isEqualTo(TipoDocumento.IMAGEN);
+    }
+
+    @Test
+    @DisplayName("El paso de submuestreo deja la foto por debajo del tope de píxeles a descodificar")
+    void elPasoDeSubmuestreoAcotaLaMemoria() {
+        assertThat(ArchivoValidator.pasoDeSubmuestreo(1000, 1000)).isEqualTo(1);
+        for (long[] lado : new long[][]{{4000, 3000}, {16_320, 12_240}, {17_000, 17_000}}) {
+            int paso = ArchivoValidator.pasoDeSubmuestreo(lado[0], lado[1]);
+            assertThat((lado[0] / paso) * (lado[1] / paso))
+                    .isLessThanOrEqualTo(ArchivoValidator.PIXELES_A_DESCODIFICAR);
+        }
+    }
+
+    /** Reescribe el ancho y el alto del bloque IHDR de un PNG, con su CRC. */
+    private static byte[] conDimensionesDeclaradas(byte[] png, int ancho, int alto) {
+        byte[] copia = png.clone();
+        // Firma (8) + longitud (4) + "IHDR" (4): el ancho empieza en el byte 16.
+        java.nio.ByteBuffer.wrap(copia, 16, 8).putInt(ancho).putInt(alto);
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(copia, 12, 17); // "IHDR" + 13 bytes de datos
+        java.nio.ByteBuffer.wrap(copia, 29, 4).putInt((int) crc.getValue());
+        return copia;
+    }
+
     /** Imagen real, codificada por ImageIO: bytes de verdad, no una cabecera inventada. */
     private byte[] imagenReal(String formato) throws IOException {
         BufferedImage imagen = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);

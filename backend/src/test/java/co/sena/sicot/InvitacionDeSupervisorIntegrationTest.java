@@ -182,7 +182,7 @@ class InvitacionDeSupervisorIntegrationTest extends PruebaDeIntegracion {
                                 {"nombre":"Quien sea","email":"administrador@soy.sena.edu.co","telefono":"3000000000"}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("no de un supervisor")));
+                .andExpect(jsonPath("$.message", containsString("no se puede usar como supervisor")));
     }
 
     /** Esto no le abre a Gestión la administración de usuarios: un supervisor no invita a nadie. */

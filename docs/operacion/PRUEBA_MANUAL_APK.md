@@ -288,6 +288,12 @@ docker run -d --name sicot-apk-proxy-nip --network sicot_default -p 443:443 -p 8
 y en Servidor, `https://10.0.2.2.nip.io`. Necesita que el emulador resuelva
 nombres de Internet; la conexión en sí no sale del equipo.
 
+Desde el 15-12-2026 esta variante con `nip.io` solo sirve para el APK de
+pruebas: el oficial acepta la raíz de Caddy instalada por el usuario únicamente
+para nombres bajo `.internal`, `.local`, `.home.arpa` o `.test` (ver
+`app/src/main/res/xml/network_security_config.xml`). Para el APK oficial, use la
+variante de arriba con `sicot.centro.test`.
+
 Dos avisos sobre el APK que se instala:
 
 - Los emuladores corrientes son `x86_64` y el APK que publica el CI es

@@ -4,7 +4,7 @@
 # moverse sin que nadie lo note: así quedó esta imagen en nginx 1.27, una rama
 # cerrada que ya no recibía parches. Ahora una versión nueva llega como PR de
 # Dependabot (ecosistema docker) y el CI escanea la imagen resultante con Trivy.
-FROM node:22.23.4-alpine AS build
+FROM node:22.23.5-alpine AS build
 
 # Usuario no-root también aquí, no sólo en la imagen final. La etapa de build se
 # descarta, así que el riesgo no es lo que quede publicado: es que este es el
@@ -68,7 +68,7 @@ RUN npm run build
 # Versión EXACTA y no la rama "3.24", por la misma regla que la etapa de build:
 # una rama flotante cambia por debajo sin que nadie la revise. La nueva llega
 # como PR de Dependabot y el CI escanea la imagen resultante con Trivy.
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 
 # nginx, y `envsubst` para el paso de plantilla. `gettext-envsubst` trae SOLO
 # ese binario: `gettext` entero son un par de megabytes de herramientas de

@@ -438,7 +438,11 @@ function SeccionServidor({
           nadie llegue a guardar una dirección con la que la aplicación se va a
           quedar muda. Es el pendiente que ADR-012 dejó escrito en voz alta: en
           una compilación de publicación de Android las peticiones a http:// no
-          salen y no hay ningún error en pantalla que lo explique. */}
+          salen y no hay ningún error en pantalla que lo explique.
+          Desde el 15-12-2026 (hallazgo M11) avisa también en el escritorio,
+          donde http:// sí sale pero sin cifrar, si el servidor no es este
+          equipo ni una red privada. Avisa y no bloquea: guardar sigue
+          permitido (ver avisoTraficoSinCifrar en services/entorno.ts). */}
       {avisoSinCifrar && (
         <div
           role="status"

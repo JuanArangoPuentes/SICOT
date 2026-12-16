@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import { vigilarRechazosSueltos } from './services/rechazosSueltos'
 import { vigilarTrozosPerdidos } from './services/trozosPerdidos'
 import './index.css'
 
@@ -9,6 +10,11 @@ import './index.css'
 // primer render del rol, y el aviso de Vite tiene que encontrar ya a quien lo
 // escuche (ver services/trozosPerdidos.ts).
 vigilarTrozosPerdidos()
+
+// Y antes de pintar también: una promesa lanzada sin esperar que falle sin
+// `catch` queda anotada en la consola con etiqueta, en vez de perderse
+// (ver services/rechazosSueltos.ts).
+vigilarRechazosSueltos()
 
 // BrowserRouter y no HashRouter: las URLs quedan limpias (/supervisor/alertas
 // en vez de /#/supervisor/alertas) y nginx ya sirve index.html para cualquier

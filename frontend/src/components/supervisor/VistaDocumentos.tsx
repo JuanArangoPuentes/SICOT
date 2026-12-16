@@ -515,7 +515,10 @@ export default function VistaDocumentos({
                   {doc.tipo === 'IMAGEN' && (
                     // La fecha de la línea de arriba es la de CARGA. En una foto de
                     // evidencia la que importa es la de captura, y se muestra
-                    // aparte para que no se confundan.
+                    // aparte para que no se confundan. La de captura sale del
+                    // EXIF y no está verificada (hallazgo M13): describirCaptura
+                    // lo dice así y le pone al lado la hora de recepción en el
+                    // servidor, que sí la garantiza SICOT.
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                       {describirCaptura(doc)}
                     </div>

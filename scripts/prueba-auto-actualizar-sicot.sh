@@ -35,7 +35,12 @@ preparar() {
 #!/usr/bin/env bash
 T="$TRABAJO"
 case "\$1" in
-    compose) cp "\$T/despues" "\$T/ahora"; [ ! -e "\$T/corte" ] || mv "\$T/github" "\$T/sin-red" 2>/dev/null; exit 0 ;;
+    compose)
+        # \`compose exec … psql\` responde la última migración aplicada.
+        if [ "\$2" = exec ]; then cat "\$T/migracion" 2>/dev/null; exit 0; fi
+        cp "\$T/despues" "\$T/ahora"
+        [ ! -e "\$T/migracion-despues" ] || cp "\$T/migracion-despues" "\$T/migracion"
+        [ ! -e "\$T/corte" ] || mv "\$T/github" "\$T/sin-red" 2>/dev/null; exit 0 ;;
     inspect)
         estado="\$(sed -n "s/^\$4=//p" "\$T/ahora")"
         [ -n "\$estado" ] || exit 1
@@ -99,6 +104,17 @@ queda "$NUEVO" "no bloquea el despliegue, que puede ser el que lo arregla"
 echo "el backend no queda sano"
 preparar "$TODO" "sicot-backend=unhealthy sicot-frontend=healthy sicot-proxy=healthy sicot-tunel=running"; desplegar
 queda "$ANTES" "vuelve atrás, como siempre"
+
+echo "el backend no queda sano después de migrar la base"
+preparar "$TODO" "sicot-backend=unhealthy sicot-frontend=healthy sicot-proxy=healthy sicot-tunel=running"
+echo 41 > "$TRABAJO/migracion"; echo 42 > "$TRABAJO/migracion-despues"; desplegar
+if [ "$("${G[@]}" -C "$TRABAJO/sicot" rev-parse HEAD)" = "$NUEVO" ]; then ok "no vuelve atrás al código que no arranca con la base migrada"; else falla "volvió atrás con la base migrada: $(cat "$TRABAJO/log")"; fi
+if grep -q 'CRÍTICO.*ya migró la base (migración 41 → 42)' "$TRABAJO/log"; then ok "el registro lo dice como crítico"; else falla "el registro no lo dice: $(cat "$TRABAJO/log")"; fi
+
+echo "el backend no queda sano sin haber migrado"
+preparar "$TODO" "sicot-backend=unhealthy sicot-frontend=healthy sicot-proxy=healthy sicot-tunel=running"
+echo 41 > "$TRABAJO/migracion"; desplegar
+queda "$ANTES" "vuelve atrás"
 
 if [ "$fallos" -gt 0 ]; then
     echo "$fallos comprobación(es) fallida(s)."

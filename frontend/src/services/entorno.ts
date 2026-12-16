@@ -55,9 +55,35 @@ function compilacionQueAceptaHttp(): boolean {
 }
 
 /**
- * Aviso cuando la dirección configurada va a quedar bloqueada por Android.
+ * ¿La dirección apunta a este mismo equipo o a una red privada? Es donde un
+ * `http://` es un descuido tolerable —el backend de desarrollo, un portátil en
+ * la red del Centro mientras se monta el certificado— y no la contraseña del
+ * supervisor cruzando Internet sin cifrar.
  *
- * <h2>Qué problema resuelve</h2>
+ * Cuenta: `localhost` (y `*.localhost`), 127.0.0.0/8, `::1`, y los rangos
+ * privados de RFC 1918: 10.0.0.0/8, 172.16.0.0/12 y 192.168.0.0/16. Una
+ * dirección que no se puede leer no cuenta como local: ante la duda, se avisa.
+ */
+export function esDireccionLocalOPrivada(direccion: string): boolean {
+  let host: string
+  try {
+    host = new URL(direccion.trim()).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (host === '[::1]' || host === '::1') return true
+  const ip = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (!ip) return false
+  const [a, b] = [Number(ip[1]), Number(ip[2])]
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+}
+
+/**
+ * Aviso cuando la dirección configurada es `http://`: en Android porque la
+ * conexión no va a salir, y en cualquier sitio porque, si sale, va sin cifrar.
+ *
+ * <h2>En el APK oficial de Android: no va a funcionar</h2>
  * Android bloquea por omisión el tráfico sin cifrar en las compilaciones de
  * **publicación**. Una instalación publicada apuntando a un servidor servido
  * por `http://` no habla con él y **no muestra ningún error**: las peticiones no
@@ -67,6 +93,19 @@ function compilacionQueAceptaHttp(): boolean {
  * <p>Es un caso que va a ocurrir, no una hipótesis: la dirección se escribe a
  * mano en cada instalación —ver {@link apiBase}— y el servidor de un Centro
  * dentro de su propia red puede perfectamente no tener TLS todavía (ADR-009).
+ * Ahí el aviso sale con cualquier dirección `http://`, también la de una red
+ * privada: Android la bloquea igual.
+ *
+ * <h2>En el escritorio, el navegador y el APK de pruebas: va a funcionar, y ese es el problema</h2>
+ * Hasta el 15-12-2026 este aviso solo existía en Android (hallazgo M11 de la
+ * revisión de seguridad). La aplicación de escritorio acepta `http://` sin
+ * decir nada, y entonces el correo, la contraseña y el token de sesión viajan
+ * sin cifrar: cualquiera en la misma red —el wifi de una obra, un hotel— los
+ * lee. Ahora avisa en todas partes cuando la dirección es `http://` y NO es
+ * este equipo ni una red privada (ver {@link esDireccionLocalOPrivada}). No
+ * bloquea: puede haber una razón para usarla mientras se monta el certificado,
+ * y un bloqueo sin salida dejaría la instalación muda; lo que no puede pasar es
+ * que nadie se entere.
  *
  * <h2>Qué NO hace esto</h2>
  * No desbloquea nada. Escribir una excepción de seguridad de red para el
@@ -74,14 +113,14 @@ function compilacionQueAceptaHttp(): boolean {
  * todavía**; inventarlo sería peor que dejarlo sin escribir, y así está dicho en
  * ADR-012. Lo único que se hace aquí es que el fallo deje de ser mudo.
  *
- * <h2>Por qué no avisa en el APK de pruebas</h2>
+ * <h2>Por qué en el APK de pruebas solo avisa como en el escritorio</h2>
  * Desde el 18-10-2026 se publica, además del APK oficial, uno de pruebas
  * (compilación de depuración) que SÍ acepta `http://`, para probar contra un
- * portátil de la red local sin montar certificados. Con el aviso, quien lo
- * usaba bien leía que su conexión no iba a funcionar. JavaScript solo no puede
- * distinguir las dos compilaciones; lo pregunta al puente nativo
+ * portátil de la red local sin montar certificados. Con el aviso de Android,
+ * quien lo usaba bien leía que su conexión no iba a funcionar. JavaScript solo
+ * no puede distinguir las dos compilaciones; lo pregunta al puente nativo
  * `SicotCompilacion` (Compilacion.kt). Si el puente no está —un APK anterior a
- * este cambio—, se avisa como antes: un aviso de más cuesta una frase, uno de
+ * ese cambio—, se avisa como antes: un aviso de más cuesta una frase, uno de
  * menos cuesta el diagnóstico entero.
  *
  * @returns el aviso, o `null` si no aplica.
@@ -89,11 +128,17 @@ function compilacionQueAceptaHttp(): boolean {
 export function avisoTraficoSinCifrar(direccion: string): string | null {
   const limpia = direccion.trim()
   if (!limpia.toLowerCase().startsWith('http://')) return null
-  if (!enAplicacionEmpaquetada() || !enAndroid()) return null
-  if (compilacionQueAceptaHttp()) return null
+  if (enAplicacionEmpaquetada() && enAndroid() && !compilacionQueAceptaHttp()) {
+    return (
+      'Android bloquea las conexiones sin cifrar. Con esta dirección la aplicación ' +
+      'no podrá hablar con el servidor y no mostrará ningún error al intentarlo. ' +
+      'Pida al área de sistemas la dirección https:// del servidor del Centro.'
+    )
+  }
+  if (esDireccionLocalOPrivada(limpia)) return null
   return (
-    'Android bloquea las conexiones sin cifrar. Con esta dirección la aplicación ' +
-    'no podrá hablar con el servidor y no mostrará ningún error al intentarlo. ' +
+    'Atención: esta dirección empieza por http://, así que la conexión con el servidor NO va cifrada. ' +
+    'Su correo, su contraseña y los datos de los contratos viajarían a la vista de cualquiera en la misma red. ' +
     'Pida al área de sistemas la dirección https:// del servidor del Centro.'
   )
 }
@@ -165,7 +210,9 @@ export function mensajeSinConexion(direccion: string): string {
     return (
       `${base} Revise que la dirección sea la correcta. Si el servidor del Centro usa un certificado propio, ` +
       'tiene que estar instalado en este teléfono: Ajustes → Seguridad → Cifrado y credenciales → Instalar un ' +
-      'certificado → Certificado de CA. El área de sistemas del Centro le dará el archivo.'
+      'certificado → Certificado de CA. El área de sistemas del Centro le dará el archivo. Con un certificado ' +
+      'propio, la aplicación solo se conecta si el nombre del servidor termina en .internal, .local, .home.arpa ' +
+      'o .test.'
     )
   }
   return `${base} Revise que la dirección del servidor sea la correcta.`
