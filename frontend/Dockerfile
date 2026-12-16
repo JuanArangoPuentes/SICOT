@@ -68,7 +68,7 @@ RUN npm run build
 # Versión EXACTA y no la rama "3.24", por la misma regla que la etapa de build:
 # una rama flotante cambia por debajo sin que nadie la revise. La nueva llega
 # como PR de Dependabot y el CI escanea la imagen resultante con Trivy.
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 
 # nginx, y `envsubst` para el paso de plantilla. `gettext-envsubst` trae SOLO
 # ese binario: `gettext` entero son un par de megabytes de herramientas de
