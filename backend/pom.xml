@@ -13,7 +13,7 @@
 
     <groupId>co.sena</groupId>
     <artifactId>sicot-backend</artifactId>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
     <name>SICOT Backend</name>
     <description>
         Backend de SICOT — Sistema Inteligente para la Gestión y Acompañamiento de Contratos.
