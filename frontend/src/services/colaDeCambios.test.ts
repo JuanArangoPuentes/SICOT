@@ -282,6 +282,35 @@ describe('colaDeCambios', () => {
       expect(servidor.estado.entregas).toEqual([{ numero: 1, ...PRIMERA }])
     })
 
+    /**
+     * Revisión del 15-12-2026: dos ediciones del propio supervisor, una tras
+     * otra sin red, quedaban como dos cambios con la misma base. Al reenviar,
+     * la primera se aplicaba y la segunda dejaba de coincidir con esa base
+     * —porque la primera ya se había aplicado, no porque alguien más la
+     * hubiera tocado— y se rechazaba como un conflicto con un tercero,
+     * perdiendo de la pantalla la edición más reciente.
+     */
+    it('dos ediciones propias seguidas a la misma lista no se confunden entre sí con un conflicto', async () => {
+      await obtenerEntregasAcordadas(1) // la base: vacía
+      servidor.estado.conectado = false
+      await guardarEntregasAcordadas(1, [PRIMERA])
+      const SEGUNDA = { fecha: '2026-11-22', descripcion: 'Segunda entrega' }
+      await guardarEntregasAcordadas(1, [PRIMERA, SEGUNDA])
+
+      // Las dos ediciones a la misma lista quedan como un solo pendiente.
+      expect(cambiosDeLaCola()).toHaveLength(1)
+
+      servidor.estado.conectado = true
+      const r = await reenviarLaCola()
+
+      expect(r).toEqual({ enviados: 1, rechazados: 0, detenido: null })
+      expect(enviadas(servidor.estado)).toEqual(['PUT /api/contratos/1/entregas-acordadas'])
+      expect(servidor.estado.entregas).toEqual([
+        { numero: 1, ...PRIMERA },
+        { numero: 2, ...SEGUNDA },
+      ])
+    })
+
     it('si el servidor ya tiene exactamente lo suyo, se da por enviado sin volver a mandarlo', async () => {
       await obtenerEntregasAcordadas(1)
       servidor.estado.conectado = false

@@ -51,7 +51,8 @@ describe('session: al entrar', () => {
     await Promise.resolve()
     await Promise.resolve()
 
-    expect(colaDe).toHaveBeenCalledWith('3')
+    // La cola es de esta cuenta en este servidor (`claveDeLaCola`).
+    expect(colaDe).toHaveBeenCalledWith(expect.stringMatching(/::3$/))
     expect(reenviarLaCola).not.toHaveBeenCalled()
   })
 
