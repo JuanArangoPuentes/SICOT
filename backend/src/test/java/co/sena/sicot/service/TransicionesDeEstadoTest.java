@@ -112,4 +112,28 @@ class TransicionesDeEstadoTest {
         assertThatThrownBy(() -> TransicionesDeEstado.validarContrato(EstadoContrato.ACTIVO, null))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    void unContratoCerradoNoAdmiteCambios() {
+        for (EstadoContrato cerrado : new EstadoContrato[]{EstadoContrato.FINALIZADO, EstadoContrato.CANCELADO}) {
+            co.sena.sicot.entity.Contrato contrato = new co.sena.sicot.entity.Contrato();
+            contrato.setEstado(cerrado);
+            assertThatThrownBy(() -> TransicionesDeEstado.exigirQueAdmitaCambios(contrato))
+                    .as(cerrado.name())
+                    .isInstanceOf(co.sena.sicot.exception.BusinessException.class)
+                    .hasMessageContaining("expediente quedó cerrado");
+        }
+    }
+
+    @Test
+    void unContratoAbiertoAdmiteCambios() {
+        for (EstadoContrato abierto : new EstadoContrato[]{
+                EstadoContrato.BORRADOR, EstadoContrato.ACTIVO, EstadoContrato.SUSPENDIDO}) {
+            co.sena.sicot.entity.Contrato contrato = new co.sena.sicot.entity.Contrato();
+            contrato.setEstado(abierto);
+            org.assertj.core.api.Assertions.assertThatCode(() -> TransicionesDeEstado.exigirQueAdmitaCambios(contrato))
+                    .as(abierto.name())
+                    .doesNotThrowAnyException();
+        }
+    }
 }

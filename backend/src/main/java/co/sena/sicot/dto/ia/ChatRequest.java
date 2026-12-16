@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -27,7 +28,7 @@ public record ChatRequest(
         // "explícamelo distinto") tengan sentido en vez de responderse en el
         // vacío. Rol: "user" o "ai".
         @Size(max = 80, message = "El historial de conversación es demasiado largo.")
-        List<@Valid ChatTurno> historial,
+        List<@Valid @NotNull(message = "Cada turno del historial debe traer su rol y su texto.") ChatTurno> historial,
         // Identificador que el cliente genera para cada pregunta y repite en el
         // reintento automático al volver de segundo plano (opcional). Con él,
         // el reintento recibe la respuesta de la inferencia que ya estaba en

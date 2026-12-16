@@ -162,6 +162,20 @@ class FlujoSupervisorEtapasIntegrationTest extends PruebaDeIntegracion {
                         .header("Authorization", "Bearer " + supervisorToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("ACTIVO"));
+
+        // 8. Con todo completo, Gestión lo finaliza, y desde ese momento el
+        //    expediente queda cerrado: ninguna subetapa se mueve.
+        mockMvc.perform(patch("/api/contratos/{id}/estado", contratoId)
+                        .header("Authorization", "Bearer " + gestionToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\":\"FINALIZADO\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/subetapas/{id}/estado", pasoDelActaId)
+                        .header("Authorization", "Bearer " + supervisorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\":\"EN_CURSO\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("finalizado")));
     }
 
     /**

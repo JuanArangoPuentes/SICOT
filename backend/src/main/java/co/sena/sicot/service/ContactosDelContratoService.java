@@ -72,6 +72,7 @@ public class ContactosDelContratoService {
     @Transactional
     public ContactosDelContratoResponse guardar(Long contratoId, GuardarContactosRequest request) {
         Contrato contrato = contratoService.buscar(contratoId);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
         Map<String, ContactoDelContrato> unicos = new LinkedHashMap<>();
         for (GuardarContactosRequest.Contacto c : request.contactos() == null
                 ? List.<GuardarContactosRequest.Contacto>of() : request.contactos()) {

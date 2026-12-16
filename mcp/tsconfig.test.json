@@ -1,0 +1,14 @@
+// Compila TAMBIÉN las pruebas (*.test.ts), a una carpeta aparte (dist-test/).
+//
+// tsconfig.json las excluye para que `npm run build` —lo que corre CI y lo
+// que se despliega— no meta archivos de prueba en dist/. Las pruebas usan
+// `node:test` y el mismo `tsc` que ya estaba: ninguna dependencia nueva solo
+// para probar.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist-test"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": []
+}

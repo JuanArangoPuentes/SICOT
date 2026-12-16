@@ -223,6 +223,24 @@ class UsuarioServiceTest {
         verify(emailService).enviarCredenciales("sup@soy.sena.edu.co", "Supervisor", "ClaveTest123");
     }
 
+    /**
+     * Con la contraseña que el dueño ya eligió, el endpoint servía para
+     * adivinarla sin límite de intentos y mandarla en claro por correo.
+     */
+    @Test
+    void enviarCredencialesDeUnaCuentaSinContrasenaTemporalNoPruebaNiEnvia() {
+        Usuario supervisor = supervisorConHash("$2a$04$elegida");
+        supervisor.setContrasenaTemporal(false);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(supervisor));
+
+        var respuesta = usuarioService.enviarCredenciales(5L, new EnviarCredencialesRequest("Adivinanza123"));
+
+        assertThat(respuesta.enviado()).isFalse();
+        assertThat(respuesta.error()).contains("elegida por su dueño");
+        verify(passwordEncoder, never()).matches(any(), any());
+        verify(emailService, never()).enviarCredenciales(any(), any(), any());
+    }
+
     private static Usuario supervisorConHash(String hash) {
         Usuario supervisor = new Usuario();
         supervisor.setId(5L);
@@ -231,6 +249,7 @@ class UsuarioServiceTest {
         supervisor.setPassword(hash);
         supervisor.setRol(Rol.SUPERVISOR);
         supervisor.setActivo(true);
+        supervisor.setContrasenaTemporal(true);
         return supervisor;
     }
 

@@ -2,7 +2,10 @@ node_modules/
 dist/
 *.log
 e2e/
-.env.development
+# Cualquier .env local (no solo el de desarrollo): uno con secretos de verdad
+# entraba al contexto de build y podía quedar dentro de la imagen.
+.env
+.env.*
 playwright-report/
 test-results/
 blob-report/

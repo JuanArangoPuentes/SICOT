@@ -65,13 +65,28 @@ interface ConCaptura {
   capturaFecha: string | null
   capturaLatitud: number | null
   capturaLongitud: number | null
+  /** Cuándo la recibió el servidor: el único dato de la foto que pone SICOT y no el archivo. */
+  fechaSubida?: string | null
 }
+
+/** Con qué se presenta lo leído del EXIF: dice de dónde sale y que nadie lo comprobó. */
+export const SEGUN_LOS_METADATOS = 'Según los metadatos del archivo (no verificados)'
 
 /**
  * Cuándo y dónde se tomó una foto de evidencia, leído de su EXIF al cargarla
- * (MDL-205). null si el documento no es una foto. Si la foto no trae un dato,
- * lo dice en vez de omitirlo: para quien revisa la evidencia, «sin ubicación»
- * también es información.
+ * (MDL-205), y cuándo la recibió el servidor. null si el documento no es una
+ * foto. Si la foto no trae un dato, lo dice en vez de omitirlo: para quien
+ * revisa la evidencia, «sin ubicación» también es información.
+ *
+ * <h2>Por qué no dice «Tomada el…» a secas</h2>
+ * Hasta el 15-12-2026 decía «Tomada el X en lat, lon», como un hecho (hallazgo
+ * M13 de la revisión de seguridad). Pero la fecha y el GPS los escribe el
+ * teléfono en el propio archivo, y cualquiera puede cambiarlos con una
+ * aplicación de edición de EXIF antes de cargarla: el servidor los lee, no los
+ * comprueba. Presentados como hecho en un expediente contractual, una foto
+ * vieja o de otro sitio pasaba por la de la entrega. Ahora se dice de dónde
+ * salen y que no están verificados, y al lado va la hora en que la recibió el
+ * servidor, que es la única que SICOT sí garantiza.
  */
 export function describirCaptura(doc: ConCaptura): string | null {
   if (doc.tipo !== 'IMAGEN') return null
@@ -80,10 +95,12 @@ export function describirCaptura(doc: ConCaptura): string | null {
     doc.capturaLatitud != null && doc.capturaLongitud != null
       ? `en ${doc.capturaLatitud.toFixed(5)}, ${doc.capturaLongitud.toFixed(5)}`
       : null
-  if (cuando && donde) return `Tomada ${cuando} ${donde}`
-  if (cuando) return `Tomada ${cuando}; no trae ubicación`
-  if (donde) return `Tomada ${donde}; no trae fecha de captura`
-  return 'La foto no trae fecha ni ubicación'
+  let captura: string
+  if (cuando && donde) captura = `${SEGUN_LOS_METADATOS}: tomada ${cuando} ${donde}`
+  else if (cuando) captura = `${SEGUN_LOS_METADATOS}: tomada ${cuando}; no trae ubicación`
+  else if (donde) captura = `${SEGUN_LOS_METADATOS}: tomada ${donde}; no trae fecha de captura`
+  else captura = 'La foto no trae fecha ni ubicación en sus metadatos'
+  return doc.fechaSubida ? `${captura}. Recibida por el servidor el ${formatFechaYHora(doc.fechaSubida)}` : captura
 }
 
 export function formatBytes(bytes: number): string {

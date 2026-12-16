@@ -66,6 +66,25 @@ describe('Configuración · servidor', () => {
     expect(screen.getByRole('status').getAttribute('style')).toContain('var(--alert-leve)')
   })
 
+  // Hallazgo M11: la aplicación de escritorio aceptaba http:// en silencio, y
+  // con él la contraseña viajaba sin cifrar. Ahora avisa, pero deja guardar.
+  it('en el escritorio avisa de un http:// público y aun así deja guardarlo', () => {
+    simularAplicacionEmpaquetada()
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    )
+    abrir('servidor')
+
+    fireEvent.change(screen.getByLabelText(/dirección del servidor/i), {
+      target: { value: 'http://sicot.ejemplo.com' },
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(/NO va cifrada/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar dirección' }))
+    expect(screen.getByText(/^Guardada\./)).toBeInTheDocument()
+    localStorage.clear()
+  })
+
   it('en el APK no dice que vacío sea «el mismo origen»', () => {
     simularApkAndroid()
     abrir('servidor')
