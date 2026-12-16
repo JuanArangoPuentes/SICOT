@@ -521,10 +521,11 @@ export default function SupervisorPanel({
     /**
      * firmar: el supervisor ya revisó ese borrador y lo firma tal cual, sin
      * regenerarlo; la huella es la del borrador que se le mostró, y va
-     * siempre, para que el servidor no firme otra versión. redactarConIa
+     * siempre, para que el servidor no firme otra versión. La contraseña es
+     * la reautenticación que escribió en «Revisar antes de firmar». redactarConIa
      * false: «Usar mis notas tal cual», se regenera sin pasar por el Copiloto.
      */
-    opciones?: { firmar?: { documentoId: number; huella: string }; redactarConIa?: boolean },
+    opciones?: { firmar?: { documentoId: number; huella: string; contrasena: string }; redactarConIa?: boolean },
   ) => {
     // Lo que pasa con un documento formal (falta la firma, «estoy armando…»,
     // el fallo al generar o firmar) se dice en el chat del Copiloto: si estaba
@@ -653,7 +654,7 @@ export default function SupervisorPanel({
             })
             return
           }
-          await firmarDocumento(contrato.id, firmar.documentoId, firmar.huella)
+          await firmarDocumento(contrato.id, firmar.documentoId, firmar.contrasena, firmar.huella)
           setBorradores((prev) => {
             const resto = { ...prev }
             delete resto[subStepId]
@@ -1905,11 +1906,11 @@ export default function SupervisorPanel({
           observaciones={revisionBorrador.observaciones}
           redactadasConIa={revisionBorrador.redactadasConIa}
           motivoNotasTalCual={revisionBorrador.motivoNotasTalCual}
-          onFirmar={() => {
+          onFirmar={(contrasena) => {
             const r = revisionBorrador
             setRevisionBorrador(null)
             ejecutarAccionSubPaso(r.stepId, r.subStepId, r.notas, r.datos, r.revision, {
-              firmar: { documentoId: r.documentoId, huella: r.huella },
+              firmar: { documentoId: r.documentoId, huella: r.huella, contrasena },
             })
           }}
           onUsarNotas={() => {
