@@ -83,11 +83,54 @@ Por eso el estado es *Propuesta* y no *Aceptada*.
 `devstral`, y equivalentes). Es exactamente el desajuste que corrigió el
 ADR-006 y volver a él sería reintroducir un error ya documentado.
 
+## Lo que se midió (16 de diciembre de 2026)
+
+Las pruebas están en `scripts/pruebas-ia/` y son repetibles. Se corrieron contra
+un Ollama 0.40.22 real, **en CPU de 4 núcleos**, con el payload exacto de
+`OllamaClient` y los prompts literales del código.
+
+**Contrato de integración.** Los dos modelos pasan: `/api/tags`, `/api/generate`
+y `/api/ps` responden como el backend espera, la extracción devuelve JSON válido
+con las dos claves pedidas y el tipo correcto, y **ambos resisten una inyección
+de órdenes metida dentro del bloque de `EntradaNoConfiable`**. El envoltorio de
+seguridad cumple su función con los dos.
+
+**Calidad de redacción.** Aquí sí se separan. Con unas notas que incluyen una
+fecha sin año («14 de marzo a las 10:30 a.m.»), negaciones y cifras parciales:
+
+| | `qwen2.5:7b` (actual) | `gemma3:12b` (propuesto) |
+| --- | --- | --- |
+| Conserva las negaciones | Sí | Sí |
+| No inventa el año | Sí | Sí |
+| Sin markdown ni títulos | Sí | Sí |
+| Respeta el tope de 350 del acta | Sí | Sí |
+| **Conserva la fecha y la hora** | **No** | Sí |
+
+`qwen2.5:7b` **omitió «el 14 de marzo a las 10:30 a.m.» en los dos documentos**,
+pese a que el prompt exige usar los hechos de las notas «sin omitir ninguno».
+En un acta de recibo la fecha de la visita no es un adorno. Ese es el argumento
+concreto a favor del cambio, y no se había medido hasta ahora.
+
+**Dos reservas honestas sobre el modelo propuesto**, que debe juzgar un
+supervisor y no una prueba automática:
+
+- En el informe reescribió «No se entregaron» como «sin que se hayan
+  entregado». El sentido se conserva, pero el prompt pide literalmente que
+  donde las notas digan «no» se escriba «no». En el acta sí escribió «No se
+  recibieron».
+- Usa «se constató» y «se verificó». Es la forma impersonal que el prompt pide,
+  pero roza la regla de no añadir «verificaciones que no estén» en las notas.
+
+**Lo que estas pruebas no dicen.** Nada sobre velocidad en el equipo real: los
+tiempos medidos (20-40 s) son de CPU sin GPU y no se parecen a lo que hará una
+RTX 4070. Y siguen siendo un contrato de ejemplo, no un documento real del SENA.
+
 ## Cuándo revisar
 
 - **Antes de aceptarla**: cuando existan documentos reales generados y revisados
-  por un supervisor. El ADR-006 ya dejó dicho que comparar modelos por
-  reputación no vale, y esta propuesta todavía no tiene esa evidencia.
+  por un supervisor. Las pruebas de arriba ya la sacan del terreno de la
+  reputación, que es lo que el ADR-006 prohibía, pero un contrato de ejemplo no
+  es un documento real del SENA ni sustituye el criterio de quien firma.
 - Cuando se conozca el hardware del servidor de producción.
 - Si el Copiloto empieza a necesitar contexto largo: 12 GB de VRAM limitan el
   caché KV mucho antes que la calidad del modelo.
@@ -97,4 +140,8 @@ ADR-006 y volver a él sería reintroducir un error ya documentado.
 1. Descargar el modelo en el host: `scripts/servidor/preparar-ia.ps1`.
 2. Cambiar `OLLAMA_MODEL` en el `.env` del equipo.
 3. Actualizar `$modeloIa` en `estado-sicot.ps1`.
-4. Generar un acta y un informe reales y comparar contra la salida actual.
+4. Volver a correr `scripts/pruebas-ia/` en el equipo con GPU, para medir la
+   velocidad real, que es lo único que las pruebas hechas no cubren.
+5. Generar un acta y un informe con notas **reales** y que los revise un
+   supervisor. Es el requisito que el ADR-006 dejó puesto y el único que
+   convierte esta propuesta en decisión aceptada.
