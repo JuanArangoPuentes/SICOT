@@ -11,6 +11,7 @@ import co.sena.sicot.entity.Contrato;
 import co.sena.sicot.entity.Etapa;
 import co.sena.sicot.entity.Usuario;
 import co.sena.sicot.entity.enums.EstadoContrato;
+import co.sena.sicot.entity.enums.EstadoEtapa;
 import co.sena.sicot.exception.BusinessException;
 import co.sena.sicot.exception.ResourceNotFoundException;
 import co.sena.sicot.entity.enums.Rol;
@@ -156,6 +157,7 @@ public class ContratoService {
     @Transactional
     public ContratoResponse actualizar(Long id, ActualizarContratoRequest request) {
         Contrato contrato = buscar(id);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
         String numero = request.numeroContrato().trim();
         if (contratoRepository.existsByNumeroContratoAndIdNot(numero, id)) {
             throw new BusinessException("Ya existe un contrato con el número " + numero + ".");
@@ -310,12 +312,35 @@ public class ContratoService {
         if (sentido == TransicionesDeEstado.Sentido.SIN_CAMBIO) {
             return ContratoMapper.toResponse(contrato);
         }
+        if (destino == EstadoContrato.FINALIZADO) {
+            exigirEtapasCompletas(contrato);
+        }
 
         contrato.setEstado(destino);
         Contrato guardado = contratoRepository.save(contrato);
         registroService.registrar(guardado, "ESTADO_CAMBIADO",
                 "Estado del contrato: " + anterior.name() + " → " + destino.name() + ".");
         return ContratoMapper.toResponse(guardado);
+    }
+
+    /**
+     * Un contrato solo se finaliza con sus etapas completas: cerrarlo con pasos
+     * sin hacer dejaba un expediente cerrado e incompleto, y desde el 15-12-2026
+     * un contrato cerrado ya no admite cambios (revisión del 13-12-2026,
+     * hallazgo M2). El que termina antes de tiempo se cancela.
+     */
+    private void exigirEtapasCompletas(Contrato contrato) {
+        List<Etapa> etapas = etapaRepository.findByContratoIdOrderByNumeroAsc(contrato.getId());
+        List<String> pendientes = etapas.stream()
+                .filter(e -> e.getEstado() != EstadoEtapa.COMPLETADA)
+                .map(e -> String.valueOf(e.getNumero()))
+                .toList();
+        if (etapas.isEmpty() || !pendientes.isEmpty()) {
+            throw new BusinessException("El contrato no se puede finalizar con pasos sin completar"
+                    + (pendientes.isEmpty() ? "" : " (falta" + (pendientes.size() == 1 ? " el paso " : "n los pasos ")
+                    + String.join(", ", pendientes) + ")")
+                    + ". Si el contrato terminó antes de tiempo, cancélelo.");
+        }
     }
 
     /**

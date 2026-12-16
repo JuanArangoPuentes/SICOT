@@ -474,6 +474,19 @@ Solo hay que hacerlo una vez por teléfono. Si el Centro tiene un nombre públic
 y `SICOT_TLS` con un correo (certificado de Let's Encrypt), nada de esto hace
 falta.
 
+**El nombre del servidor importa.** Desde el 15-12-2026 el APK oficial acepta
+una autoridad instalada en el teléfono solo para servidores cuyo nombre termina
+en `.internal`, `.local`, `.home.arpa` o `.test` —nombres reservados a redes
+privadas, que no existen en Internet—. Para cualquier otro nombre, el servidor
+oficial incluido, solo confía en las autoridades del sistema: así una autoridad
+instalada en el teléfono (la de un antivirus, la de una red de hotel) no puede
+interceptar la conexión con el servidor oficial. Con `SICOT_TLS=internal`, dé al
+servidor en el DNS del Centro un nombre como `sicot.centro.internal` y ponga ese
+mismo nombre en `SICOT_DOMINIO`. Con una IP o con un nombre bajo un dominio real
+(`sicot.algo.sena.edu.co`) y la autoridad de Caddy, el APK oficial no se
+conectará; use entonces un certificado público, o el navegador del teléfono. El
+porqué está en `frontend/src-tauri/gen/android/app/src/main/res/xml/network_security_config.xml`.
+
 ### Lo que no hay, y por qué
 
 | Qué falta | Por qué |

@@ -1,5 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Qué carpetas puede compartir el FileProvider de SICOT con otras aplicaciones.
+
+  POR QUÉ SOLO ESTA. La plantilla de `tauri android init` traía
+  `<external-path path="." />`, que abre TODO el almacenamiento externo del
+  teléfono, y `<cache-path path="." />`, la caché privada entera (hallazgo B18
+  de la revisión de seguridad). Con `grantUriPermissions` cualquier URI que el
+  código pida para un archivo de esas raíces se puede entregar a otra
+  aplicación, y lo que no se necesita no debería poder pedirse.
+
+  QUIÉN LO USA DE VERDAD. Ni el código Kotlin de SICOT ni sus plugins de Tauri
+  (dialog, fs, process, updater) llaman a FileProvider. El único que lo hace es
+  wry, el WebView de Tauri, al tomar la foto de la evidencia de la entrega en
+  bodega (subetapa 3.2): crea el archivo con
+  `getExternalFilesDir(Environment.DIRECTORY_PICTURES)` y pide su URI a
+  `${applicationId}.fileprovider` para que la cámara escriba en él
+  (RustWebChromeClient.kt, `createImageFile`, comprobado en wry 0.57.4). Esa
+  carpeta es `Android/data/<paquete>/files/Pictures/`, propia de la aplicación,
+  y es lo único que se declara.
+
+  CUÁNDO REVISARLO. Si al actualizar wry «Tomar foto» deja de abrir la cámara
+  (falla `getUriForFile` con «Failed to find configured root»), es que wry
+  cambió de carpeta: búsquese la nueva en RustWebChromeClient.kt y declárese
+  esa, no la raíz entera.
+
+  Nota: vive dentro de `gen/android`, que `tauri android init` regeneraría. Es
+  uno de los ajustes a mano por los que esa carpeta se versiona.
+-->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-  <external-path name="my_images" path="." />
-  <cache-path name="my_cache_images" path="." />
+  <external-files-path name="my_images" path="Pictures/" />
 </paths>

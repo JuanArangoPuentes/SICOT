@@ -72,18 +72,50 @@ export async function guardarArchivo(contenido: Blob, nombreArchivo: string): Pr
 }
 
 /**
+ * Los únicos tipos que se abren en una pestaña. Todo lo demás se descarga.
+ *
+ * <h2>Por qué una lista cerrada</h2>
+ * Una URL `blob:` hereda el ORIGEN de la página que la crea: abierta en una
+ * pestaña, es una página de SICOT, con acceso a su `localStorage` —donde vive
+ * el token de sesión— y a sus cookies. Y el tipo del blob es el que mandó el
+ * servidor en `Content-Type`, que para un archivo cargado por un usuario puede
+ * ser lo que ese usuario quiso. Un `text/html` o un `image/svg+xml` con un
+ * `<script>` dentro se ejecutaría como SICOT (hallazgo B15 de la revisión de
+ * seguridad). Un PDF y las imágenes rasterizadas los pinta el navegador con su
+ * visor, sin ejecutar nada de la página; cualquier otra cosa se guarda como
+ * archivo, que es lo que el usuario puede abrir con su programa.
+ */
+const TIPOS_QUE_SE_ABREN = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+/** El tipo del blob sin parámetros ni mayúsculas, si es de los que se abren; si no, null. */
+function tipoQueSePuedeAbrir(contenido: Blob): string | null {
+  const tipo = contenido.type.split(';')[0].trim().toLowerCase()
+  return TIPOS_QUE_SE_ABREN.has(tipo) ? tipo : null
+}
+
+/**
  * Pone el archivo delante del usuario para leerlo: el borrador completo de un
  * documento antes de firmarlo.
  *
- * En el navegador se abre en otra pestaña, con su visor de PDF. Si el
- * navegador bloquea la pestaña, se descarga como siempre. En la aplicación
- * empaquetada se guarda igual que una descarga: el APK no tiene un visor al
- * que entregarle el archivo sin añadir otro plugin, y en el instalador de
- * escritorio la descarga ya funciona; quien llama dice dónde quedó.
+ * En el navegador se abre en otra pestaña, con su visor de PDF, pero solo si
+ * es un PDF o una imagen (ver {@link TIPOS_QUE_SE_ABREN}); cualquier otro tipo
+ * se descarga. Si el navegador bloquea la pestaña, se descarga como siempre.
+ * En la aplicación empaquetada se guarda igual que una descarga: el APK no
+ * tiene un visor al que entregarle el archivo sin añadir otro plugin, y en el
+ * instalador de escritorio la descarga ya funciona; quien llama dice dónde
+ * quedó.
  */
 export async function abrirArchivo(contenido: Blob, nombreArchivo: string): Promise<ResultadoGuardado | 'abierto'> {
   if (enAplicacionEmpaquetada()) return guardarArchivo(contenido, nombreArchivo)
-  const url = URL.createObjectURL(contenido)
+  const tipo = tipoQueSePuedeAbrir(contenido)
+  if (!tipo) {
+    descargarComoNavegador(contenido, nombreArchivo)
+    return 'navegador'
+  }
+  // Se vuelve a envolver con el tipo ya limpio: lo que abre la pestaña es
+  // exactamente el tipo que se comprobó, sin parámetros que el navegador
+  // pudiera interpretar de otra forma.
+  const url = URL.createObjectURL(new Blob([contenido], { type: tipo }))
   const pestana = window.open(url, '_blank')
   if (!pestana) {
     URL.revokeObjectURL(url)
