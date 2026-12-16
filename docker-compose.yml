@@ -137,6 +137,9 @@ services:
       # servidor, todo comando tiene que cargar ese archivo (COMPOSE_FILE en el
       # .env, ver .env.example): un `up` con solo este deja el backend sin
       # secreto, o en "dev" con el secreto publicado.
+      #
+      # FIRMA_HMAC_SECRET: mismo trato, por el mismo motivo. Tampoco se define
+      # aquí; el perfil "dev" trae su propio valor de conveniencia.
       # Solo los orígenes del navegador. Los de la aplicación de escritorio y del
       # APK (http://tauri.localhost, tauri://localhost) los añade SecurityConfig
       # siempre: no dependen del despliegue, y cuando vivían aquí un

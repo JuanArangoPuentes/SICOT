@@ -12,6 +12,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.containsString;
@@ -113,13 +115,44 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.hashRegistrado").doesNotExist());
     }
 
+    /**
+     * Reautenticación al firmar (revisión del 16-12-2026): la sesión abierta
+     * demuestra quién entró hace hasta 8 horas, no quién está frente al
+     * teclado ahora. Una contraseña equivocada no firma nada; la correcta
+     * firma como siempre.
+     */
+    @Test
+    void firmarExigeLaContrasenaCorrectaDeQuienFirma() throws Exception {
+        long id = subir(pdf(), "Acta para probar la reautenticación");
+        asegurarFirmaDelSupervisor();
+
+        mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"no-es-la-contraseña\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("La contraseña no es correcta")));
+        mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/verificacion", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("SIN_FIRMA"));
+
+        mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
+                .andExpect(status().isOk());
+    }
+
     @Test
     void firmarRegistraLaHuellaYLaVerificacionLaConfirma() throws Exception {
         long id = subir(pdf(), "Acta para firmar");
         asegurarFirmaDelSupervisor();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firmaId", notNullValue()))
                 .andExpect(jsonPath("$.firmaHashSha256", notNullValue()))
@@ -153,7 +186,9 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
         long id = subir(pdf(), "Acta que será alterada");
         asegurarFirmaDelSupervisor();
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk());
 
         // Exactamente el escenario que preocupa: alguien con acceso a la base
@@ -174,6 +209,36 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
     }
 
     /**
+     * El escenario que de verdad motiva el HMAC (V30__hmac_de_la_firma.sql):
+     * alguien con acceso de escritura a la base cambia el contenido Y
+     * recalcula el SHA-256 correcto para que encaje con él. Eso es exactamente
+     * lo que firma_hash_sha256, sin llave, no puede distinguir de una firma
+     * legítima: la prueba de arriba no mueve ese hash, esta sí. El HMAC, con
+     * una llave que esa persona no tiene, sigue sin coincidir.
+     */
+    @Test
+    void unaAlteracionQueTambienRecalculaElHashSigueDetectandoseConElHmac() throws Exception {
+        long id = subir(pdf(), "Acta que será alterada por alguien con acceso a la base");
+        asegurarFirmaDelSupervisor();
+        mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
+                .andExpect(status().isOk());
+
+        byte[] alterado = "%PDF-1.4 CONTENIDO SUSTITUIDO POR ALGUIEN CON ACCESO A LA BASE"
+                .getBytes(StandardCharsets.UTF_8);
+        String hashRecalculado = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(alterado));
+        actualizar("UPDATE Documento d SET d.contenido = :valor WHERE d.id = :id", alterado, id);
+        actualizar("UPDATE Documento d SET d.firmaHashSha256 = :valor WHERE d.id = :id", hashRecalculado, id);
+
+        mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/verificacion", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ALTERADO"));
+    }
+
+    /**
      * Los documentos firmados antes de que existiera la huella no se pueden
      * verificar, y el sistema debe decir eso — {@code NO_VERIFICABLE} — en vez
      * de asumir que están bien.
@@ -183,10 +248,15 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
         long id = subir(pdf(), "Acta firmada antes de la huella");
         asegurarFirmaDelSupervisor();
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk());
 
+        // También el HMAC: firmado antes de que existiera CUALQUIERA de las dos
+        // huellas, no solo la primera.
         actualizar("UPDATE Documento d SET d.firmaHashSha256 = :valor WHERE d.id = :id", null, id);
+        actualizar("UPDATE Documento d SET d.firmaHmacSha256 = :valor WHERE d.id = :id", null, id);
 
         mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/verificacion", contratoId, id)
                         .header("Authorization", "Bearer " + supervisor))
@@ -241,7 +311,9 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
                         .header("Authorization", "Bearer " + supervisor))
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", otroContrato, id)
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isNotFound());
 
         // Bajo su propio contrato sigue respondiendo, y sigue sin firmar.

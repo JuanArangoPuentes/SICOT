@@ -98,8 +98,10 @@ class UnSoloDocumentoFirmadoPorPasoIntegrationTest extends PruebaDeIntegracion {
         assertThat(reintento.get("id").asLong()).isEqualTo(primero);
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, primero)
-                        .param("huellaRevisada", reintento.get("huellaDelBorrador").asString())
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + reintento.get("huellaDelBorrador").asString()
+                                + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/generar", contratoId)
@@ -115,8 +117,10 @@ class UnSoloDocumentoFirmadoPorPasoIntegrationTest extends PruebaDeIntegracion {
         JsonNode generado = generar();
         long primero = generado.get("id").asLong();
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, primero)
-                        .param("huellaRevisada", generado.get("huellaDelBorrador").asString())
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + generado.get("huellaDelBorrador").asString()
+                                + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk());
 
         // Un borrador duplicado como los que dejaba la versión anterior.
@@ -133,8 +137,10 @@ class UnSoloDocumentoFirmadoPorPasoIntegrationTest extends PruebaDeIntegracion {
         long idDuplicado = documentoRepository.save(duplicado).getId();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, idDuplicado)
-                        .param("huellaRevisada", HuellaDeDocumento.calcular(duplicado.getContenido()))
-                        .header("Authorization", "Bearer " + supervisor))
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + HuellaDeDocumento.calcular(duplicado.getContenido())
+                                + "\",\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("Ya hay un")));
     }
