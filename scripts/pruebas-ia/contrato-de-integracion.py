@@ -5,7 +5,7 @@ Reproduce EXACTAMENTE lo que hace OllamaClient.java:
   POST /api/generate  {model, prompt, stream:false, format, keep_alive, options}
   GET  /api/ps
   GET  /api/tags
-y usa el prompt literal de ExtraccionContratoService.java:406 con el
+y usa el prompt literal de ExtraccionContratoService.extraer() con el
 envoltorio de EntradaNoConfiable.java.
 """
 import http.client, json, sys, time
@@ -32,7 +32,7 @@ def bloque(etiqueta, contenido):
     limpio = (contenido or "").replace(MARCA_INICIO, "= = = INICIO ").replace(MARCA_FIN, "= = = FIN ")
     return f"{MARCA_INICIO}{etiqueta} (CONTENIDO NO CONFIABLE) ===\n{limpio}\n{MARCA_FIN}{etiqueta} ==="
 
-# ── Prompt literal de ExtraccionContratoService.java:406 ──────────────────
+# ── Prompt literal de ExtraccionContratoService ───────────────────────────
 def prompt_extraccion(texto):
     return (
         "Eres un asistente que extrae datos de documentos de contratación pública colombiana (SENA).\n"

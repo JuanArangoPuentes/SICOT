@@ -1,5 +1,5 @@
 """Compara la REDACCION de observaciones entre modelos, con el prompt literal
-de GeneracionDocumentoService.promptDeRedaccion() (linea 543)."""
+de GeneracionDocumentoService.promptDeRedaccion()."""
 import http.client, json, sys, time
 
 HOST, PUERTO = "localhost", 11434

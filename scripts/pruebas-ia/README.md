@@ -31,7 +31,7 @@ curl -X POST http://localhost:11434/api/generate -d '{"model":"qwen2.5:7b","keep
 
 Que el modelo sirva para SICOT **como lo llama el backend**, no en abstracto.
 Reproduce el payload exacto de `OllamaClient.java` y el prompt literal de
-`ExtraccionContratoService.java:406`.
+`ExtraccionContratoService`.
 
 1. Los tres endpoints: `/api/tags` (lo que mira `VerificacionDelModeloIa` al
    arrancar), `/api/generate` y `/api/ps` (que `keep_alive` haya funcionado).
