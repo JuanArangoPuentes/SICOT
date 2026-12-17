@@ -115,6 +115,13 @@ export default defineConfig(({ mode }) => {
       //
       // SUBIRLOS ES PARTE DE SUBIR LA COBERTURA: quien añada pruebas y mueva
       // la cifra varios puntos, mueve también estas líneas.
+      //
+      // El 17-12-2026 (MDL-152) lo medido en develop era 83,8 % de línea,
+      // 75,4 % de rama, 72,5 % de funciones y 81,4 % de sentencias. Con las
+      // pruebas del lado del supervisor (contratoService, documentoService, la
+      // cola de cambios sin red y lo que el panel hace con el servidor) quedó
+      // en 87,1 %, 77,7 %, 77,1 % y 84,8 %, y el umbral sube a unos tres
+      // puntos por debajo de cada una.
       coverage: {
         provider: 'v8',
         reporter: ['text-summary', 'json-summary', 'html'],
@@ -133,10 +140,10 @@ export default defineConfig(({ mode }) => {
           'src/services/api/types.ts',
         ],
         thresholds: {
-          lines: 78,
-          branches: 69,
-          functions: 67,
-          statements: 76,
+          lines: 84,
+          branches: 75,
+          functions: 74,
+          statements: 82,
         },
       },
     },
