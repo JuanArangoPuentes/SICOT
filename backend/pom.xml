@@ -320,9 +320,17 @@
                         holgado nunca falla y por tanto nunca recuerda que
                         existe.
 
-                        Por eso ahora está en 0,88/0,76: unos tres y unos cinco
-                        puntos por debajo de lo medido, margen para refactorizar
-                        sin dejar sitio a una regresión silenciosa. SUBIR ESTE
+                        Por eso pasó a 0,88/0,76: unos tres y unos cinco puntos
+                        por debajo de lo medido, margen para refactorizar sin
+                        dejar sitio a una regresión silenciosa.
+
+                        El 17-12-2026 (MDL-149) lo medido era 93,2 % y 81,2 %:
+                        la holgura había vuelto a crecer a cinco puntos en las
+                        dos métricas. Con las pruebas de la cola del motor
+                        (EjecutorDeTareas, AlmacenDeTareas, MotorDeAutomatizacion
+                        y PayloadJson) quedó en 93,5 % y 81,5 %, y el umbral sube
+                        a 0,90/0,78: tres puntos y medio por debajo en cada una.
+                        SUBIR ESTE
                         TRINQUETE ES PARTE DE SUBIR LA COBERTURA: quien añada
                         pruebas y mueva la cifra varios puntos, mueve también
                         estas dos líneas, o el control vuelve a quedarse atrás.
@@ -341,12 +349,12 @@
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.88</minimum>
+                                            <minimum>0.90</minimum>
                                         </limit>
                                         <limit>
                                             <counter>BRANCH</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.76</minimum>
+                                            <minimum>0.78</minimum>
                                         </limit>
                                     </limits>
                                 </rule>
