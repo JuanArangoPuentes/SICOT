@@ -363,6 +363,41 @@
                     </execution>
                 </executions>
             </plugin>
+            <!--
+                Mockito como agente de la JVM, cargado al arrancar.
+
+                Sin esto Mockito (vía Byte Buddy) se carga a sí mismo como agente
+                en caliente, y cada `verify` imprimía «A Java agent has been
+                loaded dynamically … Dynamic loading of agents will be disallowed
+                by default in a future release» (JEP 451). Hoy es solo un aviso;
+                en una versión futura del JDK sería un fallo de toda la suite.
+                Es la configuración que recomienda la documentación de Mockito.
+
+                `dependency:properties` publica la ruta del jar como la propiedad
+                `org.mockito:mockito-core:jar`. `@{argLine}` (y no `${argLine}`)
+                se resuelve tarde, así que conserva el agente que JaCoCo pone en
+                `argLine` durante `prepare-agent`: sin él no habría cobertura y
+                el umbral de arriba fallaría.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>rutas-de-agentes</id>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>
