@@ -122,6 +122,12 @@ export default defineConfig(({ mode }) => {
       // cola de cambios sin red y lo que el panel hace con el servidor) quedó
       // en 87,1 %, 77,7 %, 77,1 % y 84,8 %, y el umbral sube a unos tres
       // puntos por debajo de cada una.
+      //
+      // El 18-12-2026 (MDL-152, segunda parte) las pruebas de la Bandeja,
+      // VistaAlertas y VistaDocumentos movieron sobre todo la rama: 77,7 % →
+      // 79,1 %. Sube solo el umbral de rama, a 76; las otras tres se movieron
+      // menos de medio punto y siguen a unos tres por debajo de lo medido
+      // (87,4 %, 77,5 % y 85,2 %).
       coverage: {
         provider: 'v8',
         reporter: ['text-summary', 'json-summary', 'html'],
@@ -141,7 +147,7 @@ export default defineConfig(({ mode }) => {
         ],
         thresholds: {
           lines: 84,
-          branches: 75,
+          branches: 76,
           functions: 74,
           statements: 82,
         },
