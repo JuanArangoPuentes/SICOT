@@ -14,6 +14,7 @@ procedimiento.
 | `JWT_SECRET` | Firma de los tokens de sesión | Solo el backend |
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | Cuenta de correo saliente | Solo el backend |
 | `SICOT_ADMIN_EMAIL` / `SICOT_ADMIN_PASSWORD` | Administrador del primer arranque | Solo el backend, y solo con la tabla de usuarios vacía |
+| `FIRMA_CLAVE_PRIVADA` (opcional) | La clave privada con la que SICOT firma criptográficamente los documentos: quien la tenga puede producir firmas que cualquiera dará por hechas por SICOT. Ver [FIRMA_CRIPTOGRAFICA.md](FIRMA_CRIPTOGRAFICA.md) | Solo el backend |
 | `SICOT_TUNEL_TOKEN` | La identidad del servidor ante Cloudflare: quien la tenga puede recibir el tráfico de `SICOT_DOMINIO` | Solo el contenedor `sicot-tunel`, y solo con `docker-compose.tunel.yml` |
 
 Todos viven en un único archivo `.env` en la raíz del proyecto, **en el host de

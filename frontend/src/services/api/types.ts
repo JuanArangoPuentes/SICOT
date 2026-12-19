@@ -316,6 +316,16 @@ export interface DocumentoResponse {
  */
 export type EstadoIntegridad = 'INTEGRO' | 'ALTERADO' | 'SIN_FIRMA' | 'NO_VERIFICABLE'
 
+/**
+ * Firma criptográfica de SICOT sobre el documento (V31). CLAVE_NO_RECONOCIDA:
+ * la firma corresponde, pero con una clave que el servidor no reconoce como de
+ * SICOT. INVALIDA ya viene con el documento en ALTERADO.
+ */
+export type EstadoFirmaCriptografica = 'VALIDA' | 'INVALIDA' | 'CLAVE_NO_RECONOCIDA' | 'SIN_FIRMA'
+
+/** Sello de tiempo RFC 3161 de una autoridad externa sobre esa firma (V31). */
+export type EstadoSelloDeTiempo = 'VALIDO' | 'INVALIDO' | 'SIN_SELLO'
+
 export interface VerificacionIntegridadResponse {
   documentoId: number
   nombre: string
@@ -326,6 +336,17 @@ export interface VerificacionIntegridadResponse {
   fechaFirma: string | null
   firmadoPorNombre: string | null
   mensaje: string
+  // Opcionales: un servidor anterior a V31 no los envía, y la app de
+  // escritorio y el APK pueden hablar con uno.
+  firmaCriptografica?: EstadoFirmaCriptografica
+  firmaAlgoritmo?: string | null
+  firma?: string | null
+  clavePublica?: string | null
+  huellaClave?: string | null
+  selloDeTiempo?: EstadoSelloDeTiempo
+  selloFecha?: string | null
+  selloAutoridad?: string | null
+  selloToken?: string | null
 }
 
 // ─── IA (Ollama local) ────────────────────────────────────────────────────────

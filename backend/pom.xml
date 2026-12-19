@@ -37,6 +37,7 @@
         <jjwt.version>0.13.0</jjwt.version>
         <springdoc.version>3.2.0</springdoc.version>
         <jacoco.version>0.8.15</jacoco.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
 
         <!--
             ADELANTOS AL PARENT — hoy no hay ninguno.
@@ -160,6 +161,22 @@
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
             <version>3.0.8</version>
+        </dependency>
+
+        <!-- Firma criptográfica de los documentos firmados y sello de tiempo
+             RFC 3161 (ver V31__firma_criptografica_y_sello_de_tiempo.sql).
+             bcprov lee las claves PEM (PKCS#8 y el formato tradicional de
+             OpenSSL); bcpkix arma la petición de sello de tiempo y verifica el
+             token que devuelve la autoridad. Licencia MIT (Bouncy Castle). -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
         </dependency>
 
         <!-- Generación del XLSX de la solicitud de pedido al contratista (paso 2.4

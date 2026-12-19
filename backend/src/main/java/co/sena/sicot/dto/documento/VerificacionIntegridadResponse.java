@@ -1,5 +1,8 @@
 package co.sena.sicot.dto.documento;
 
+import co.sena.sicot.service.FirmaCriptograficaService;
+import co.sena.sicot.service.SelloDeTiempoService;
+
 import java.time.Instant;
 
 /**
@@ -21,7 +24,28 @@ public record VerificacionIntegridadResponse(
         Instant fechaFirma,
         String firmadoPorNombre,
         /** Explicación en lenguaje llano, lista para mostrarse al funcionario. */
-        String mensaje
+        String mensaje,
+        /**
+         * Firma criptográfica de SICOT: si corresponde al contenido actual y si
+         * la clave es de SICOT. Ver V31__firma_criptografica_y_sello_de_tiempo.sql.
+         */
+        FirmaCriptograficaService.Estado firmaCriptografica,
+        /** SHA256withECDSA o SHA256withRSA; {@code null} sin firma criptográfica. */
+        String firmaAlgoritmo,
+        /** La firma en Base64, para comprobarla fuera de SICOT con OpenSSL. */
+        String firma,
+        /** Clave pública con la que se firmó (SubjectPublicKeyInfo DER en Base64). */
+        String clavePublica,
+        /** SHA-256 en hexadecimal de esa clave pública. */
+        String huellaClave,
+        /** Sello de tiempo RFC 3161 sobre la firma. */
+        SelloDeTiempoService.Estado selloDeTiempo,
+        /** Fecha y hora que certifica la autoridad; {@code null} sin sello. */
+        Instant selloFecha,
+        /** Autoridad que emitió el sello. */
+        String selloAutoridad,
+        /** Token del sello (TimeStampToken DER en Base64), para comprobarlo fuera de SICOT. */
+        String selloToken
 ) {
 
     public enum Estado {

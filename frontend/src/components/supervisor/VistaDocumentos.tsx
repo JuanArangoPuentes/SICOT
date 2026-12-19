@@ -16,8 +16,14 @@ import { FORMAL_DOCS } from '@/data/contractFlow'
 import CargaEnSecop from './CargaEnSecop'
 import { descargarDocumento, verificarIntegridad } from '@/services/documentoService'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
-import { describirCaptura, fechaDelCentro } from '@/services/format'
-import type { ContratoResponse, DocumentoResponse, EstadoIntegridad } from '@/services/api/types'
+import { describirCaptura, fechaDelCentro, formatFechaYHoraDelCentro } from '@/services/format'
+import type {
+  ContratoResponse,
+  DocumentoResponse,
+  EstadoFirmaCriptografica,
+  EstadoIntegridad,
+  EstadoSelloDeTiempo,
+} from '@/services/api/types'
 
 const ETAPA_LABEL: Record<number, string> = {
   2: 'Inicio',
@@ -109,6 +115,56 @@ function SelloIntegridad({ estado, onReintentar }: { estado: Integridad; onReint
   return null
 }
 
+/** Lo que la verificación dijo de la firma de SICOT y del sello de tiempo. */
+interface FirmaDeSicot {
+  firma?: EstadoFirmaCriptografica
+  sello?: EstadoSelloDeTiempo
+  selloFecha?: string | null
+}
+
+/**
+ * Lo que respalda la firma más allá de la huella: la firma criptográfica de
+ * SICOT y el sello de tiempo de una autoridad externa, que un tercero comprueba
+ * sin SICOT. Sin ninguno de los dos (lo firmado antes, o un servidor sin clave)
+ * no dice nada: «sin firma criptográfica» no es una alarma. Una firma que no
+ * corresponde ya la marca «Alterado»; aquí solo se avisa de lo que ese sello
+ * no cuenta: una clave que no es de SICOT o un sello que no vale.
+ */
+function SelloDeSicot({ detalle }: { detalle: FirmaDeSicot | undefined }) {
+  if (!detalle) return null
+  const aviso = (texto: string, titulo: string) => (
+    <span title={titulo} style={{ fontSize: 11, fontWeight: 700, color: 'var(--alert-critica)' }}>
+      {texto}
+    </span>
+  )
+  if (detalle.firma === 'CLAVE_NO_RECONOCIDA') {
+    return aviso(
+      '⚠ Clave no reconocida',
+      'La firma criptográfica se hizo con una clave que este servidor no reconoce como de SICOT. Avise al área de sistemas.',
+    )
+  }
+  if (detalle.firma !== 'VALIDA') return null
+  if (detalle.sello === 'INVALIDO') {
+    return aviso(
+      '⚠ Sello de tiempo inválido',
+      'El sello de tiempo no corresponde a esta firma. Avise al área de sistemas.',
+    )
+  }
+  const fechaDelSello = detalle.sello === 'VALIDO' ? detalle.selloFecha : null
+  return (
+    <span
+      title={
+        fechaDelSello
+          ? 'Firma criptográfica de SICOT y sello de tiempo de una autoridad externa: los dos se pueden comprobar sin SICOT.'
+          : 'Firma criptográfica de SICOT, comprobable sin SICOT. No tiene sello de tiempo de una autoridad externa.'
+      }
+      style={{ fontSize: 11, color: 'var(--text-muted)' }}
+    >
+      {fechaDelSello ? `Firma de SICOT · sellado ${formatFechaYHoraDelCentro(fechaDelSello)}` : 'Firma de SICOT'}
+    </span>
+  )
+}
+
 export default function VistaDocumentos({
   contrato,
   docsContrato,
@@ -129,6 +185,7 @@ export default function VistaDocumentos({
   onIrASubPaso: (subStepId: string, step: number) => void
 }) {
   const [integridad, setIntegridad] = useState<Record<number, Integridad>>({})
+  const [firmaDeSicot, setFirmaDeSicot] = useState<Record<number, FirmaDeSicot>>({})
   const [errorDescarga, setErrorDescarga] = useState<string | null>(null)
   // El documento que se está descargando. Un PDF firmado de varios MB tarda
   // segundos con datos móviles; sin esta marca el botón no mostraba nada, y
@@ -151,15 +208,35 @@ export default function VistaDocumentos({
       docs.map(async (doc) => {
         try {
           const r = await verificarIntegridad(contrato.id, doc.id)
-          return [doc.id, r.estado] as const
+          const detalle: FirmaDeSicot = {
+            firma: r.firmaCriptografica,
+            sello: r.selloDeTiempo,
+            selloFecha: r.selloFecha,
+          }
+          return [doc.id, r.estado, detalle] as const
         } catch {
           // Un fallo de red no es un veredicto sobre el documento: se dice
           // que no se pudo verificar, sin sello en ninguno de los dos sentidos.
-          return [doc.id, 'NO_CONSULTADO'] as const
+          return [doc.id, 'NO_CONSULTADO', undefined] as const
         }
       }),
     ).then((resultados) => {
-      if (vigente()) setIntegridad((previo) => ({ ...previo, ...Object.fromEntries(resultados) }))
+      if (!vigente()) return
+      setIntegridad((previo) => ({
+        ...previo,
+        ...Object.fromEntries(resultados.map(([id, estado]) => [id, estado])),
+      }))
+      // Tras un fallo de red no se conserva lo que se sabía de la firma:
+      // junto a «No se pudo verificar» no debe quedar un sello que nadie
+      // acaba de comprobar.
+      setFirmaDeSicot((previo) => {
+        const siguiente = { ...previo }
+        resultados.forEach(([id, , detalle]) => {
+          if (detalle) siguiente[id] = detalle
+          else delete siguiente[id]
+        })
+        return siguiente
+      })
     })
   }
 
@@ -427,6 +504,7 @@ export default function VistaDocumentos({
                         estado={integridad[generado.id] ?? 'CONSULTANDO'}
                         onReintentar={() => reintentarVerificacion(generado)}
                       />
+                      <SelloDeSicot detalle={firmaDeSicot[generado.id]} />
                     </div>
                   ) : (
                     <button onClick={() => onIrASubPaso(doc.subStepId, doc.step)} style={BOTON}>
@@ -538,6 +616,7 @@ export default function VistaDocumentos({
                       onReintentar={() => reintentarVerificacion(doc)}
                     />
                   )}
+                  {doc.firmaId && <SelloDeSicot detalle={firmaDeSicot[doc.id]} />}
                   <Chip text={estado.text} type={estado.type} />
                   <button
                     onClick={() => descargar(doc)}
