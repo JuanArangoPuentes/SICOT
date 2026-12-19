@@ -47,6 +47,12 @@ public class DocumentoController {
     /** Estado de integridad del documento que acompaña a cada descarga. */
     static final String CABECERA_INTEGRIDAD = "X-SICOT-Integridad";
 
+    /** Estado de la firma criptográfica de SICOT en la descarga (V31). */
+    static final String CABECERA_FIRMA = "X-SICOT-Firma";
+
+    /** Estado del sello de tiempo RFC 3161 en la descarga (V31). */
+    static final String CABECERA_SELLO = "X-SICOT-Sello";
+
     private final DocumentoService documentoService;
     private final GeneracionRepetible generacionRepetible;
 
@@ -197,6 +203,8 @@ public class DocumentoController {
                 // petición. La verificación legible para una persona está en
                 // GET /{id}/verificacion.
                 .header(CABECERA_INTEGRIDAD, integridad.name())
+                .header(CABECERA_FIRMA, documentoService.estadoDeFirmaCriptografica(documento).name())
+                .header(CABECERA_SELLO, documentoService.estadoDelSello(documento).name())
                 // mediaTypeSeguro y no parseMediaType: esta cadena viene de la
                 // base, y las filas anteriores a la corrección del Content-Type
                 // pueden contener un valor que parseMediaType rechaza — lo que
@@ -207,7 +215,9 @@ public class DocumentoController {
 
     @Operation(summary = "Verificar que un documento firmado no cambió desde que se firmó",
             description = "Recalcula el SHA-256 del contenido almacenado y lo compara con la huella "
-                    + "registrada en el momento de la firma.")
+                    + "registrada en el momento de la firma. Si el documento tiene firma criptográfica de SICOT "
+                    + "y sello de tiempo RFC 3161, también dice si son válidos y devuelve la firma, la clave "
+                    + "pública y el token para comprobarlos fuera de SICOT.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Resultado de la verificación",
                     content = @Content(schema = @Schema(implementation = VerificacionIntegridadResponse.class))),
@@ -305,7 +315,13 @@ public class DocumentoController {
                 peticion.getRemoteAddr());
         // Firmar es la operación más cara en memoria de las tres: estampar la
         // firma visible produce un segundo PDF completo junto al original.
-        return ResponseEntity.ok(limitadorDeArchivos.ejecutar("firmar documento",
-                () -> documentoService.firmar(contratoId, id, request.huellaRevisada())));
+        DocumentoResponse firmado = limitadorDeArchivos.ejecutar("firmar documento",
+                () -> documentoService.firmar(contratoId, id, request.huellaRevisada()));
+        // El sello de tiempo va después y fuera del limitador: la firma ya está
+        // guardada, y lo que queda es esperar a una autoridad externa, que no
+        // gasta memoria ni debe retener una conexión. Si no responde, el
+        // documento queda firmado sin sello (DocumentoService.sellarFirma).
+        documentoService.sellarFirma(id);
+        return ResponseEntity.ok(firmado);
     }
 }

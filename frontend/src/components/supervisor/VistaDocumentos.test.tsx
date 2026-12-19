@@ -196,6 +196,82 @@ describe('VistaDocumentos', () => {
       expect(screen.queryByText('No se pudo verificar')).not.toBeInTheDocument()
     })
 
+    describe('firma de SICOT y sello de tiempo', () => {
+      const conFirma = (firmaCriptografica: string, selloDeTiempo: string, estado = 'INTEGRO') =>
+        ({
+          ...(verificacion(estado) as object),
+          firmaCriptografica,
+          selloDeTiempo,
+          selloFecha: selloDeTiempo === 'SIN_SELLO' ? null : '2026-12-18T19:30:00Z',
+        }) as never
+
+      it('con firma y sello válidos dice que está firmado por SICOT y cuándo se selló', async () => {
+        const documentos = await servicio()
+        documentos.verificarIntegridad.mockResolvedValue(conFirma('VALIDA', 'VALIDO'))
+        await montar({ docsContrato: [actaFirmada()] })
+
+        expect(screen.getByText('Íntegro')).toBeInTheDocument()
+        // 19:30 UTC son las 14:30 en Colombia.
+        expect(screen.getByText('Firma de SICOT · sellado 18/12/2026 14:30')).toBeInTheDocument()
+      })
+
+      it('sin sello solo menciona la firma de SICOT, sin alarma', async () => {
+        const documentos = await servicio()
+        documentos.verificarIntegridad.mockResolvedValue(conFirma('VALIDA', 'SIN_SELLO'))
+        await montar({ docsContrato: [actaFirmada()] })
+
+        expect(screen.getByText('Firma de SICOT')).toBeInTheDocument()
+        expect(screen.queryByText(/⚠/)).not.toBeInTheDocument()
+      })
+
+      it('una clave que no es de SICOT se avisa aunque el contenido coincida', async () => {
+        const documentos = await servicio()
+        documentos.verificarIntegridad.mockResolvedValue(conFirma('CLAVE_NO_RECONOCIDA', 'SIN_SELLO'))
+        await montar({ docsContrato: [actaFirmada()] })
+
+        expect(screen.getByText('⚠ Clave no reconocida')).toBeInTheDocument()
+        expect(screen.queryByText('Firma de SICOT')).not.toBeInTheDocument()
+      })
+
+      it('un sello que no corresponde se avisa', async () => {
+        const documentos = await servicio()
+        documentos.verificarIntegridad.mockResolvedValue(conFirma('VALIDA', 'INVALIDO'))
+        await montar({ docsContrato: [actaFirmada()] })
+
+        expect(screen.getByText('⚠ Sello de tiempo inválido')).toBeInTheDocument()
+      })
+
+      it('una firma que no corresponde ya la cuenta «Alterado»: no se repite', async () => {
+        const documentos = await servicio()
+        documentos.verificarIntegridad.mockResolvedValue(conFirma('INVALIDA', 'VALIDO', 'ALTERADO'))
+        await montar({ docsContrato: [actaFirmada()] })
+
+        expect(screen.getByText('⚠ Alterado')).toBeInTheDocument()
+        expect(screen.queryByText(/Firma de SICOT/)).not.toBeInTheDocument()
+      })
+
+      it('un servidor anterior a la firma criptográfica no pinta nada de más', async () => {
+        const documentos = await servicio()
+        documentos.verificarIntegridad.mockResolvedValue(verificacion('INTEGRO'))
+        await montar({ docsContrato: [actaFirmada()] })
+
+        expect(screen.getByText('Íntegro')).toBeInTheDocument()
+        expect(screen.queryByText(/Firma de SICOT/)).not.toBeInTheDocument()
+      })
+
+      it('tras un fallo de red, el reintento trae también la firma de SICOT', async () => {
+        const documentos = await servicio()
+        documentos.verificarIntegridad.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        await montar({ docsContrato: [actaFirmada()] })
+        expect(screen.queryByText('Firma de SICOT')).not.toBeInTheDocument()
+
+        documentos.verificarIntegridad.mockResolvedValueOnce(conFirma('VALIDA', 'SIN_SELLO'))
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reintentar la verificación' })))
+
+        expect(screen.getByText('Firma de SICOT')).toBeInTheDocument()
+      })
+    })
+
     it('solo consulta la integridad de lo firmado', async () => {
       const documentos = await servicio()
       documentos.verificarIntegridad.mockResolvedValue(verificacion('INTEGRO'))

@@ -282,6 +282,7 @@ public class SecurityConfig {
         // verían, y justo ahí el aviso importa más: son los clientes que no se
         // actualizan a la vez que el servidor.
         config.setExposedHeaders(List.of("Authorization", "Retry-After", "Content-Disposition", "X-SICOT-Integridad",
+                "X-SICOT-Firma", "X-SICOT-Sello",
                 co.sena.sicot.controller.ListadoTruncado.CABECERA_TRUNCADO,
                 co.sena.sicot.controller.ListadoTruncado.CABECERA_TOPE));
         config.setAllowCredentials(true);

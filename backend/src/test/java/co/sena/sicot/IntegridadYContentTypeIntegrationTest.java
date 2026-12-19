@@ -161,12 +161,20 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
         mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/verificacion", contratoId, id)
                         .header("Authorization", "Bearer " + supervisor))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.estado").value("INTEGRO"));
+                .andExpect(jsonPath("$.estado").value("INTEGRO"))
+                // Sin clave de firma configurada (el perfil de prueba no trae
+                // ninguna) se firma como antes: sin firma criptográfica ni
+                // sello, y la verificación lo dice en vez de inventarlo.
+                .andExpect(jsonPath("$.firmaCriptografica").value("SIN_FIRMA"))
+                .andExpect(jsonPath("$.selloDeTiempo").value("SIN_SELLO"))
+                .andExpect(jsonPath("$.mensaje").value("El documento coincide exactamente con lo que se firmó."));
 
         mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/archivo", contratoId, id)
                         .header("Authorization", "Bearer " + supervisor))
                 .andExpect(status().isOk())
-                .andExpect(header().string("X-SICOT-Integridad", "INTEGRO"));
+                .andExpect(header().string("X-SICOT-Integridad", "INTEGRO"))
+                .andExpect(header().string("X-SICOT-Firma", "SIN_FIRMA"))
+                .andExpect(header().string("X-SICOT-Sello", "SIN_SELLO"));
     }
 
     /**
