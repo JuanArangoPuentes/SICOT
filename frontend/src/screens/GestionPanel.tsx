@@ -219,6 +219,8 @@ interface FormularioDeContrato {
   numeroRegistroPresupuestal: string
   fechaRegistroPresupuestal: string
   centroCosto: string
+  plazo: string
+  fechaAprobacionGarantias: string
   enlaceSecop: string
   apoyoSupervision: string
   fechaDesignacion: string
@@ -240,6 +242,8 @@ const formularioDe = (c: ContratoResponse): FormularioDeContrato => ({
   numeroRegistroPresupuestal: c.numeroRegistroPresupuestal ?? '',
   fechaRegistroPresupuestal: c.fechaRegistroPresupuestal ?? '',
   centroCosto: c.centroCosto ?? '',
+  plazo: c.plazo ?? '',
+  fechaAprobacionGarantias: c.fechaAprobacionGarantias ?? '',
   enlaceSecop: c.enlaceSecop ?? '',
   apoyoSupervision: c.apoyoSupervision ?? '',
   fechaDesignacion: c.fechaDesignacion ?? '',
@@ -272,6 +276,7 @@ const CAMPOS_DE_TEXTO: { label: string; campo: keyof FormularioDeContrato; mono:
   { label: 'Valor', campo: 'valor', mono: true },
   { label: 'Lugar de ejecución', campo: 'lugarEjecucion', mono: false },
   { label: 'Número de registro presupuestal', campo: 'numeroRegistroPresupuestal', mono: true },
+  { label: 'Plazo de ejecución', campo: 'plazo', mono: false },
   { label: 'Enlace del proceso en SECOP II', campo: 'enlaceSecop', mono: true },
   { label: 'Apoyo a la supervisión', campo: 'apoyoSupervision', mono: false },
   { label: 'Correo del contratista', campo: 'correoContratista', mono: true },
@@ -285,6 +290,7 @@ const CAMPOS_DE_FECHA: { label: string; campo: keyof FormularioDeContrato }[] = 
   { label: 'Inicio de la vigencia', campo: 'fechaInicio' },
   { label: 'Fin de la vigencia', campo: 'fechaFin' },
   { label: 'Fecha del registro presupuestal', campo: 'fechaRegistroPresupuestal' },
+  { label: 'Fecha de aprobación de las garantías', campo: 'fechaAprobacionGarantias' },
   { label: 'Fecha de la designación', campo: 'fechaDesignacion' },
 ]
 
@@ -373,6 +379,11 @@ export default function GestionPanel({
   const [representanteLegal, setRepresentanteLegal] = useState('')
   const [lugarEjecucion, setLugarEjecucion] = useState('')
   const [registroPresupuestal, setRegistroPresupuestal] = useState('')
+  // El plazo PACTADO como lo escribe el acta («Tres (03) meses») y la fecha en
+  // que se aprobaron las garantías. Los dos los pide el Informe GCCON-F-031 en
+  // CADA informe; guardarlos aquí los quita de ese formulario.
+  const [plazo, setPlazo] = useState('')
+  const [fechaAprobacionGarantias, setFechaAprobacionGarantias] = useState('')
   // Del acto de designación (GCCON-F-032) y del acta de inicio
   const [enlaceSecop, setEnlaceSecop] = useState('')
   const [apoyoSupervision, setApoyoSupervision] = useState('')
@@ -514,6 +525,8 @@ export default function GestionPanel({
       setVigencia(inicio || fin ? `${inicio} – ${fin}`.trim() : '')
       setLugarEjecucion(resultado.lugarEjecucion ?? '')
       setRegistroPresupuestal(resultado.registroPresupuestal ?? '')
+      setPlazo(resultado.plazo ?? '')
+      setFechaAprobacionGarantias(isoADisplay(resultado.fechaAprobacionGarantias))
       setEnlaceSecop(resultado.enlaceSecop ?? '')
       setApoyoSupervision(resultado.apoyoSupervision ?? '')
       setFechaDesignacion(isoADisplay(resultado.fechaDesignacion))
@@ -583,6 +596,10 @@ export default function GestionPanel({
         lugarEjecucion: lugarEjecucion.trim() || null,
         numeroRegistroPresupuestal: registroPresupuestal.trim() || null,
         centroCosto: centro || null,
+        plazo: plazo.trim() || null,
+        fechaAprobacionGarantias: /^\d{2}\/\d{2}\/\d{4}$/.test(fechaAprobacionGarantias.trim())
+          ? displayAIso(fechaAprobacionGarantias.trim())
+          : null,
         enlaceSecop: enlaceSecop.trim() || null,
         apoyoSupervision: apoyoSupervision.trim() || null,
         fechaDesignacion: /^\d{2}\/\d{2}\/\d{4}$/.test(fechaDesignacion.trim())
@@ -699,6 +716,8 @@ export default function GestionPanel({
         numeroRegistroPresupuestal: edicion.numeroRegistroPresupuestal.trim() || null,
         fechaRegistroPresupuestal: edicion.fechaRegistroPresupuestal || null,
         centroCosto: edicion.centroCosto.trim() || null,
+        plazo: edicion.plazo.trim() || null,
+        fechaAprobacionGarantias: edicion.fechaAprobacionGarantias || null,
         enlaceSecop: edicion.enlaceSecop.trim() || null,
         apoyoSupervision: edicion.apoyoSupervision.trim() || null,
         fechaDesignacion: edicion.fechaDesignacion || null,
@@ -1362,6 +1381,13 @@ export default function GestionPanel({
                     label: 'Número de registro presupuestal',
                     value: registroPresupuestal,
                     onChange: setRegistroPresupuestal,
+                    mono: true,
+                  },
+                  { label: 'Plazo de ejecución', value: plazo, onChange: setPlazo, mono: false },
+                  {
+                    label: 'Fecha de aprobación de las garantías (dd/mm/aaaa)',
+                    value: fechaAprobacionGarantias,
+                    onChange: setFechaAprobacionGarantias,
                     mono: true,
                   },
                   {

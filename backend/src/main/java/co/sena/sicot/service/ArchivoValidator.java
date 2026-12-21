@@ -14,9 +14,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -209,6 +213,8 @@ public class ArchivoValidator {
                         ? "El PDF cargado no tiene ninguna página. Vuelva a exportarlo y cárguelo de nuevo."
                         : "La foto cargada no se puede mostrar: está dañada o la subida se "
                         + "cortó a mitad. Vuelva a tomarla o a exportarla y cárguela de nuevo.";
+                case DEMASIADO_GRANDE -> "La foto declara más píxeles de los que toma cualquier cámara: "
+                        + "no es una foto normal. Vuelva a tomarla o expórtela de nuevo y cárguela.";
             });
         });
     }
@@ -218,7 +224,9 @@ public class ArchivoValidator {
         /** El lector no pudo con él: está dañado, o la carga se cortó a mitad. */
         ILEGIBLE,
         /** Se abre, pero por dentro no hay nada: un PDF de cero páginas, una foto de cero píxeles. */
-        SIN_CONTENIDO_DENTRO
+        SIN_CONTENIDO_DENTRO,
+        /** Su cabecera declara más píxeles de los que cabe descodificar sin poner en riesgo el servidor. */
+        DEMASIADO_GRANDE
     }
 
     /**
@@ -285,20 +293,75 @@ public class ArchivoValidator {
         return paginas < 1 ? Optional.of(NoSeAbre.SIN_CONTENIDO_DENTRO) : Optional.empty();
     }
 
+    /**
+     * Más píxeles de los que trae la foto de cualquier teléfono: los de 200 Mpx
+     * existen, uno de 300 Mpx no. Una cabecera que declara más es un archivo
+     * fabricado para agotar la memoria, no una evidencia.
+     */
+    static final long PIXELES_MAXIMOS = 300_000_000L;
+
+    /**
+     * Píxeles que se llegan a descodificar para comprobar que la foto se abre.
+     * Por encima, se lee saltando filas y columnas: el lector recorre igual
+     * todo el archivo —y por eso sigue cazando una foto cortada a mitad—, pero
+     * solo guarda en memoria una de cada N muestras.
+     */
+    static final long PIXELES_A_DESCODIFICAR = 4_000_000L;
+
+    /**
+     * Abre la foto sin creerle a su cabecera.
+     *
+     * <p>Antes se llamaba a {@code ImageIO.read}, que reserva de una vez el
+     * ancho por el alto que declara el archivo. Un PNG de pocos KB puede
+     * declarar 30.000 × 30.000 píxeles: al descodificarlo pedía varios GB, el
+     * {@code catch} no atrapa {@code OutOfMemoryError} y el contenedor arranca
+     * con {@code -XX:+ExitOnOutOfMemoryError}, así que una sola carga de
+     * cualquier supervisor reiniciaba el backend (revisión del 13-12-2026,
+     * hallazgo M1). Ahora se leen primero las dimensiones, que vienen en la
+     * cabecera y no cuestan nada, y se descodifica con submuestreo para que la
+     * memoria quede acotada sea cual sea el tamaño declarado.
+     */
     private static Optional<NoSeAbre> porQueNoSeAbreLaImagen(byte[] contenido, String nombreArchivo) {
-        BufferedImage imagen;
-        try {
-            imagen = ImageIO.read(new ByteArrayInputStream(contenido));
+        try (ImageInputStream entrada = ImageIO.createImageInputStream(new ByteArrayInputStream(contenido))) {
+            Iterator<ImageReader> lectores = entrada == null ? null : ImageIO.getImageReaders(entrada);
+            if (lectores == null || !lectores.hasNext()) {
+                return Optional.of(NoSeAbre.ILEGIBLE);
+            }
+            ImageReader lector = lectores.next();
+            try {
+                lector.setInput(entrada, true, true);
+                long ancho = lector.getWidth(0);
+                long alto = lector.getHeight(0);
+                if (ancho < 1 || alto < 1) {
+                    return Optional.of(NoSeAbre.SIN_CONTENIDO_DENTRO);
+                }
+                if (ancho * alto > PIXELES_MAXIMOS) {
+                    log.warn("Foto «{}» rechazada: declara {} × {} píxeles.", nombreArchivo, ancho, alto);
+                    return Optional.of(NoSeAbre.DEMASIADO_GRANDE);
+                }
+                ImageReadParam parametros = lector.getDefaultReadParam();
+                int paso = pasoDeSubmuestreo(ancho, alto);
+                if (paso > 1) {
+                    parametros.setSourceSubsampling(paso, paso, 0, 0);
+                }
+                BufferedImage imagen = lector.read(0, parametros);
+                return imagen == null ? Optional.of(NoSeAbre.ILEGIBLE) : Optional.empty();
+            } finally {
+                lector.dispose();
+            }
         } catch (IOException | RuntimeException e) {
             log.warn("Foto ilegible «{}» ({}).", nombreArchivo, e.toString());
-            imagen = null;
-        }
-        if (imagen == null) {
             return Optional.of(NoSeAbre.ILEGIBLE);
         }
-        return imagen.getWidth() < 1 || imagen.getHeight() < 1
-                ? Optional.of(NoSeAbre.SIN_CONTENIDO_DENTRO)
-                : Optional.empty();
+    }
+
+    /** El menor paso que deja la foto descodificada por debajo de {@link #PIXELES_A_DESCODIFICAR}. */
+    static int pasoDeSubmuestreo(long ancho, long alto) {
+        int paso = 1;
+        while ((ancho / paso) * (alto / paso) > PIXELES_A_DESCODIFICAR) {
+            paso++;
+        }
+        return paso;
     }
 
     /**

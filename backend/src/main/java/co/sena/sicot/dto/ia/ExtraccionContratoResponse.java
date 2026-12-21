@@ -14,6 +14,15 @@ import java.util.List;
  *
  * @param telefonoContratista no lo trae ningún documento del contrato: sale del
  *                             registro de proveedores del SECOP II
+ * @param plazo                el plazo PACTADO, como lo escribe el acta: «Tres
+ *                             (03) meses». No es la diferencia entre las
+ *                             fechas, que el redactor solo deduce cuando es un
+ *                             número exacto de meses
+ * @param fechaAprobacionGarantias cuándo aprobó la entidad las garantías. Los
+ *                             dos los piden el Informe GCCON-F-031, el Acta
+ *                             GIL-F-010 y la certificación, que antes los
+ *                             pedían a mano CADA VEZ aunque son del contrato y
+ *                             vienen en el acta que SICOT ya lee
  * @param completadoDesdeSecop los campos que el documento no traía y se
  *                             tomaron de los datos abiertos del SECOP II; el
  *                             formulario los señala para que Gestión sepa de
@@ -37,6 +46,8 @@ public record ExtraccionContratoResponse(
         String fechaDesignacion,
         String correoContratista,
         String telefonoContratista,
+        String plazo,
+        String fechaAprobacionGarantias,
         List<String> completadoDesdeSecop
 ) {
 
@@ -53,6 +64,7 @@ public record ExtraccionContratoResponse(
                                       String vigenciaFin, String lugarEjecucion, String registroPresupuestal,
                                       String tipoContrato) {
         this(idContrato, objeto, proveedor, nit, representanteLegal, valor, vigenciaInicio, vigenciaFin,
-                lugarEjecucion, registroPresupuestal, tipoContrato, null, null, null, null, null, null, List.of());
+                lugarEjecucion, registroPresupuestal, tipoContrato, null, null, null, null, null, null,
+                null, null, List.of());
     }
 }

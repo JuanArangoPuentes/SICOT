@@ -4,6 +4,7 @@ import {
   clienteQueSeConecta,
   enAndroid,
   enAplicacionEmpaquetada,
+  esDireccionLocalOPrivada,
   mensajeSinConexion,
   queUsaLaDireccionVacia,
 } from './entorno'
@@ -77,6 +78,58 @@ describe('avisoTraficoSinCifrar', () => {
     expect(avisoTraficoSinCifrar('')).toBeNull()
   })
 
+  // Hallazgo M11: fuera de Android el http:// sí sale, y sale sin cifrar. Se
+  // avisa en todas partes si no es este equipo ni una red privada.
+  it('en el escritorio avisa de un http:// a un servidor público, sin bloquear', () => {
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    )
+    const aviso = avisoTraficoSinCifrar('http://sicot.medialab-sena.com')
+    expect(aviso).toContain('NO va cifrada')
+    expect(aviso).toContain('contraseña')
+    expect(aviso).not.toContain('Android')
+  })
+
+  it('en el navegador también avisa de un http:// público', () => {
+    expect(avisoTraficoSinCifrar('http://200.10.20.30:8080')).toContain('NO va cifrada')
+  })
+
+  it('en el APK de pruebas avisa de un http:// público como en el escritorio', () => {
+    simularApkAndroid()
+    ;(window as unknown as Record<string, unknown>).SicotCompilacion = { aceptaHttp: () => true }
+    expect(avisoTraficoSinCifrar('http://sicot.ejemplo.com')).toContain('NO va cifrada')
+  })
+
+  it('el APK oficial sigue diciendo que Android lo bloquea, también en una red privada', () => {
+    simularApkAndroid()
+    expect(avisoTraficoSinCifrar('http://sicot.ejemplo.com')).toContain('Android bloquea')
+    expect(avisoTraficoSinCifrar('http://10.0.0.5')).toContain('Android bloquea')
+  })
+
+  it.each([
+    'http://localhost:8080',
+    'http://127.0.0.1:8080',
+    'http://[::1]:8080',
+    'http://10.1.2.3',
+    'http://172.16.0.1',
+    'http://172.31.255.1',
+    'http://192.168.0.10',
+  ])('fuera de Android no avisa de %s: es este equipo o una red privada', (direccion) => {
+    expect(avisoTraficoSinCifrar(direccion)).toBeNull()
+  })
+
+  it('reconoce los rangos privados sin pasarse de sus bordes', () => {
+    expect(esDireccionLocalOPrivada('http://172.15.0.1')).toBe(false)
+    expect(esDireccionLocalOPrivada('http://172.32.0.1')).toBe(false)
+    expect(esDireccionLocalOPrivada('http://192.169.0.1')).toBe(false)
+    expect(esDireccionLocalOPrivada('http://11.0.0.1')).toBe(false)
+    expect(esDireccionLocalOPrivada('http://10.evil.com')).toBe(false)
+    expect(esDireccionLocalOPrivada('http://192.168.1.1.nip.io')).toBe(false)
+    expect(esDireccionLocalOPrivada('no es una dirección')).toBe(false)
+    expect(esDireccionLocalOPrivada('http://app.localhost:5173')).toBe(true)
+  })
+
   it('reconoce el entorno empaquetado y el sistema operativo por separado', () => {
     expect(enAplicacionEmpaquetada()).toBe(false)
     simularApkAndroid()
@@ -91,6 +144,8 @@ describe('mensajeSinConexion', () => {
     const m = mensajeSinConexion('https://sicot.centro.local')
     expect(m).toContain('Instalar un certificado')
     expect(m).toContain('Certificado de CA')
+    // Hallazgo M10: el APK oficial solo acepta un certificado propio con esos nombres.
+    expect(m).toContain('.internal')
   })
 
   it('en el navegador conserva el mensaje escueto: allí el certificado lo advierte el propio navegador', () => {

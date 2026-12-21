@@ -20,7 +20,8 @@ import type { Cambio } from '@/services/colaDeCambios'
  * lo viera.
  */
 
-const reenviarLaCola = vi.fn()
+const enviarCambiosAprobados = vi.fn()
+const sinAprobar = new Set<number>()
 const reintentarCambio = vi.fn()
 const descartarCambio = vi.fn()
 const hayTokenDeSesion = vi.fn()
@@ -32,7 +33,9 @@ vi.mock('@/services/colaDeCambios', async () => {
     ...real,
     cambiosDeLaCola: () => cambios,
     alCambiarLaCola: () => () => {},
-    reenviarLaCola: (...a: unknown[]) => reenviarLaCola(...a),
+    enviarCambiosAprobados: (...a: unknown[]) => enviarCambiosAprobados(...a),
+    esperaAprobacion: (id: number) => sinAprobar.has(id),
+    hayCambiosSinAprobar: () => cambios.some((c) => c.estado === 'pendiente' && sinAprobar.has(c.id)),
     reintentarCambio: (...a: unknown[]) => reintentarCambio(...a),
     descartarCambio: (...a: unknown[]) => descartarCambio(...a),
   }
@@ -80,11 +83,12 @@ const rechazoDelServidor = (id: number): Cambio => ({
 describe('CambiosSinEnviar', () => {
   beforeEach(() => {
     cambios = []
-    reenviarLaCola.mockReset()
+    enviarCambiosAprobados.mockReset()
+    sinAprobar.clear()
     reintentarCambio.mockReset()
     descartarCambio.mockReset()
     hayTokenDeSesion.mockReset()
-    reenviarLaCola.mockResolvedValue({ enviados: 1, rechazados: 0, detenido: null })
+    enviarCambiosAprobados.mockResolvedValue({ enviados: 1, rechazados: 0, detenido: null })
     hayTokenDeSesion.mockReturnValue(true)
   })
 
@@ -104,14 +108,14 @@ describe('CambiosSinEnviar', () => {
     expect(screen.getByText(/2 cambios guardados en este equipo, pendientes de enviar/)).toBeInTheDocument()
   })
 
-  it('sin sesión con el servidor no ofrece «Enviar ahora»: explica qué falta', () => {
+  it('sin sesión con el servidor no ofrece «Enviar»: explica qué falta', () => {
     // Una sesión abierta sin red no lleva token (ADR-015, punto 4). Ofrecer el
     // botón ahí sería prometer algo que no puede ocurrir.
     hayTokenDeSesion.mockReturnValue(false)
     cambios = [pendiente(1)]
     render(<CambiosSinEnviar />)
 
-    expect(screen.queryByRole('button', { name: 'Enviar ahora' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Enviar \d/ })).not.toBeInTheDocument()
     expect(screen.getByText(/cuando vuelva a entrar con conexión/)).toBeInTheDocument()
   })
 
@@ -160,24 +164,53 @@ describe('CambiosSinEnviar', () => {
     expect(reintentarCambio).toHaveBeenCalledTimes(1)
   })
 
-  it('«Enviar ahora» reenvía la cola', async () => {
-    cambios = [pendiente(1)]
+  it('el botón dice cuántos envía, y aprueba exactamente los que se ven', async () => {
+    // Hallazgo M9: lo guardado de otra sesión ya no sale solo al entrar. Sale
+    // con este botón, que dice el número y pasa los que estaban a la vista.
+    cambios = [pendiente(1), pendiente(2), conflictoDeEntregas(3)]
     render(<CambiosSinEnviar />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar ahora' }))
-    await waitFor(() => expect(reenviarLaCola).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar 2 cambios' }))
+    await waitFor(() => expect(enviarCambiosAprobados).toHaveBeenCalledWith([1, 2]))
+  })
+
+  it('en singular: «Enviar 1 cambio»', () => {
+    cambios = [pendiente(1)]
+    render(<CambiosSinEnviar />)
+    expect(screen.getByRole('button', { name: 'Enviar 1 cambio' })).toBeInTheDocument()
+  })
+
+  it('lo que viene de otra sesión abre la lista, explica por qué no sale solo y deja descartarlo', () => {
+    sinAprobar.add(7)
+    cambios = [pendiente(7)]
+    render(<CambiosSinEnviar />)
+
+    expect(screen.getByText(/en otra sesión y no se envían solos/)).toBeInTheDocument()
+    // La lista ya está abierta: se aprueba lo que se ve, no un número.
+    expect(screen.getByRole('button', { name: 'Ocultar' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }))
+    expect(descartarCambio).toHaveBeenCalledWith(7)
+    expect(enviarCambiosAprobados).not.toHaveBeenCalled()
+  })
+
+  it('lo hecho en esta misma sesión no pide explicación ni ofrece descartarlo suelto', () => {
+    cambios = [pendiente(1)]
+    render(<CambiosSinEnviar />)
+    expect(screen.queryByText(/no se envían solos/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver cuáles' })).toBeInTheDocument()
   })
 
   it.each([
     ['sin-red', /Sigue sin haber conexión/],
     ['sin-sesion', /hay que entrar de nuevo con conexión/],
     ['servidor', /El servidor no respondió bien/],
+    ['sin-confirmar', /Apareció otro cambio guardado en otra sesión/],
   ])('si el reenvío se detiene por %s, lo dice con lo que hay que hacer', async (motivo, texto) => {
-    reenviarLaCola.mockResolvedValue({ enviados: 0, rechazados: 0, detenido: motivo })
+    enviarCambiosAprobados.mockResolvedValue({ enviados: 0, rechazados: 0, detenido: motivo })
     cambios = [pendiente(1)]
     render(<CambiosSinEnviar />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar ahora' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar 1 cambio' }))
     expect(await screen.findByText(texto)).toBeInTheDocument()
   })
 

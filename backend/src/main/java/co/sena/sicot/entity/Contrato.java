@@ -70,6 +70,23 @@ public class Contrato {
     @Column(name = "fecha_registro_presupuestal")
     private LocalDate fechaRegistroPresupuestal;
 
+    /**
+     * El plazo PACTADO, tal como lo escribe el contrato: «Tres (03) meses».
+     *
+     * <p>No es lo mismo que la diferencia entre {@code fechaInicio} y
+     * {@code fechaFin}: {@code RedactorDeDocumentos.plazo()} solo la deduce
+     * cuando es un número exacto de meses, porque un plazo de «dos meses» no
+     * siempre coincide con las fechas y SICOT no debe afirmar un plazo que no
+     * conoce. Esta columna guarda lo pactado; la deducción sigue siendo el
+     * respaldo cuando está vacía.
+     */
+    @Column(name = "plazo", length = 100)
+    private String plazo;
+
+    /** Cuándo aprobó la entidad las garantías que constituyó el contratista. */
+    @Column(name = "fecha_aprobacion_garantias")
+    private LocalDate fechaAprobacionGarantias;
+
     @Column(name = "centro_costo", length = 100)
     private String centroCosto;
 
@@ -148,6 +165,12 @@ public class Contrato {
 
     public LocalDate getFechaRegistroPresupuestal() { return fechaRegistroPresupuestal; }
     public void setFechaRegistroPresupuestal(LocalDate fechaRegistroPresupuestal) { this.fechaRegistroPresupuestal = fechaRegistroPresupuestal; }
+
+    public String getPlazo() { return plazo; }
+    public void setPlazo(String plazo) { this.plazo = plazo; }
+
+    public LocalDate getFechaAprobacionGarantias() { return fechaAprobacionGarantias; }
+    public void setFechaAprobacionGarantias(LocalDate fechaAprobacionGarantias) { this.fechaAprobacionGarantias = fechaAprobacionGarantias; }
 
     public String getCentroCosto() { return centroCosto; }
     public void setCentroCosto(String centroCosto) { this.centroCosto = centroCosto; }

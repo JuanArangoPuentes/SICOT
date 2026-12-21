@@ -33,6 +33,8 @@ export interface AuthResponse {
   nombre: string
   email: string
   rol: Rol
+  /** La contraseña la puso otra persona: el servidor no responde nada más hasta que se cambie. */
+  contrasenaTemporal?: boolean
 }
 
 // ─── Usuarios ────────────────────────────────────────────────────────────────
@@ -122,6 +124,14 @@ export interface CrearContratoRequest {
   numeroRegistroPresupuestal?: string | null
   fechaRegistroPresupuestal?: string | null
   centroCosto?: string | null
+  /**
+   * El plazo PACTADO, tal como lo escribe el acta («Tres (03) meses»): no es la
+   * diferencia entre las fechas. Y la fecha en que la entidad aprobó las
+   * garantías. Los dos los piden el Informe GCCON-F-031, el Acta GIL-F-010 y la
+   * certificación, que antes los pedían a mano en cada documento.
+   */
+  plazo?: string | null
+  fechaAprobacionGarantias?: string | null
   // Del acto de designación (GCCON-F-032) y del acta de inicio — opcionales
   enlaceSecop?: string | null
   apoyoSupervision?: string | null
@@ -156,6 +166,14 @@ export interface ActualizarContratoRequest {
   numeroRegistroPresupuestal?: string | null
   fechaRegistroPresupuestal?: string | null
   centroCosto?: string | null
+  /**
+   * El plazo PACTADO, tal como lo escribe el acta («Tres (03) meses»): no es la
+   * diferencia entre las fechas. Y la fecha en que la entidad aprobó las
+   * garantías. Los dos los piden el Informe GCCON-F-031, el Acta GIL-F-010 y la
+   * certificación, que antes los pedían a mano en cada documento.
+   */
+  plazo?: string | null
+  fechaAprobacionGarantias?: string | null
   // De la designación (GCCON-F-032) y del acta. El PUT reemplaza el contrato
   // entero: si no viajan, se guardan vacíos.
   enlaceSecop?: string | null
@@ -193,6 +211,8 @@ export interface ContratoResponse {
   numeroRegistroPresupuestal: string | null
   fechaRegistroPresupuestal: string | null
   centroCosto: string | null
+  plazo: string | null
+  fechaAprobacionGarantias: string | null
   enlaceSecop: string | null
   apoyoSupervision: string | null
   fechaDesignacion: string | null
@@ -296,6 +316,16 @@ export interface DocumentoResponse {
  */
 export type EstadoIntegridad = 'INTEGRO' | 'ALTERADO' | 'SIN_FIRMA' | 'NO_VERIFICABLE'
 
+/**
+ * Firma criptográfica de SICOT sobre el documento (V31). CLAVE_NO_RECONOCIDA:
+ * la firma corresponde, pero con una clave que el servidor no reconoce como de
+ * SICOT. INVALIDA ya viene con el documento en ALTERADO.
+ */
+export type EstadoFirmaCriptografica = 'VALIDA' | 'INVALIDA' | 'CLAVE_NO_RECONOCIDA' | 'SIN_FIRMA'
+
+/** Sello de tiempo RFC 3161 de una autoridad externa sobre esa firma (V31). */
+export type EstadoSelloDeTiempo = 'VALIDO' | 'INVALIDO' | 'SIN_SELLO'
+
 export interface VerificacionIntegridadResponse {
   documentoId: number
   nombre: string
@@ -306,6 +336,17 @@ export interface VerificacionIntegridadResponse {
   fechaFirma: string | null
   firmadoPorNombre: string | null
   mensaje: string
+  // Opcionales: un servidor anterior a V31 no los envía, y la app de
+  // escritorio y el APK pueden hablar con uno.
+  firmaCriptografica?: EstadoFirmaCriptografica
+  firmaAlgoritmo?: string | null
+  firma?: string | null
+  clavePublica?: string | null
+  huellaClave?: string | null
+  selloDeTiempo?: EstadoSelloDeTiempo
+  selloFecha?: string | null
+  selloAutoridad?: string | null
+  selloToken?: string | null
 }
 
 // ─── IA (Ollama local) ────────────────────────────────────────────────────────
@@ -329,6 +370,10 @@ export interface ExtraccionContratoResponse {
   correoContratista?: string | null
   /** Ningún documento del contrato lo trae: sale del registro de proveedores del SECOP II. */
   telefonoContratista?: string | null
+  /** El plazo PACTADO, como lo escribe el acta: «Tres (03) meses». */
+  plazo?: string | null
+  /** AAAA-MM-DD: cuándo aprobó la entidad las garantías (fila del acta de inicio). */
+  fechaAprobacionGarantias?: string | null
   /** Campos que el documento no traía y se tomaron de los datos abiertos del SECOP II. */
   completadoDesdeSecop?: string[]
 }
@@ -431,6 +476,11 @@ export interface GenerarDocumentoRequest {
    * tabla sin filas sale en el PDF como «[dato pendiente…]».
    */
   tablas?: TablasDelDocumento
+  /**
+   * Uno por documento que se pide, y el mismo en su reintento tras un corte: el
+   * servidor entrega el borrador del primer intento en vez de redactar otro.
+   */
+  idSolicitud?: string
 }
 
 /**
@@ -611,6 +661,8 @@ export interface ErrorResponse {
   message: string
   path: string
   fieldErrors: Record<string, string> | null
+  /** Motivo que el cliente necesita distinguir de otros con el mismo estado. */
+  codigo?: string
 }
 
 // ─── Seguimiento de supervisores (Administrador) ─────────────────────────────

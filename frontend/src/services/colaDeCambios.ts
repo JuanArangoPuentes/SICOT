@@ -183,6 +183,30 @@ function elAlmacen(): Almacen {
 let usuarioActual: string | null = null
 /** Los cambios de la cuenta que entró, en orden. Espejo del almacén para leer sin esperar. */
 let cambios: Cambio[] = []
+
+/**
+ * Los cambios que pueden salir solos hacia el servidor: los que el supervisor
+ * hizo en esta misma sesión, o los que aprobó a mano con «Enviar N cambios».
+ *
+ * <h2>Por qué no sale sola la cola entera al entrar</h2>
+ * Hasta el 15-12-2026, entrar con conexión enviaba en el acto todo lo que
+ * hubiera guardado en el equipo para esa cuenta (hallazgo M9 de la revisión de
+ * seguridad). Pero lo guardado puede venir de otra sesión —una abierta sin red
+ * con la contraseña recordada, días atrás, quizá por otra persona que conocía
+ * esa contraseña en el portátil compartido del Centro— y el expediente es un
+ * documento contractual: cerrar un sub-paso queda a nombre de quien entra
+ * ahora, que no necesariamente sabe que eso estaba esperando. Así que lo que
+ * llega de otra sesión se muestra con su número y su lista, y solo sale cuando
+ * quien está sentado delante lo aprueba.
+ *
+ * <h2>Por qué lo de esta misma sesión sí sigue saliendo solo</h2>
+ * Lo que el supervisor acaba de hacer, con la sesión abierta y delante de él,
+ * ya es su decisión: pedirle que lo confirme otra vez cada vez que la red va y
+ * viene en campo sería un trámite que acabaría pulsando sin leer. Por eso se
+ * guarda aquí, en memoria y nunca en el disco: una recarga, cerrar sesión o
+ * cambiar de cuenta lo olvida, y lo que quede vuelve a pedir aprobación.
+ */
+const confirmados = new Set<number>()
 let cargada: Promise<void> = Promise.resolve()
 
 const oyentes = new Set<(lista: readonly Cambio[]) => void>()
@@ -223,6 +247,10 @@ export function cambiosDeLaCola(): readonly Cambio[] {
  * entrar esa misma cuenta.
  */
 export function colaDe(usuario: string | null): Promise<void> {
+  // Otra cuenta, o ninguna, es otra sesión: lo aprobado en la anterior deja de
+  // contar (ver `confirmados`). La misma cuenta que se retoma —como al
+  // renovar el token tras cambiar la contraseña— conserva lo suyo.
+  if (usuario === null || usuario !== usuarioActual) confirmados.clear()
   usuarioActual = usuario
   cargada = (async () => {
     try {
@@ -354,6 +382,40 @@ async function encolar(intencion: Intencion): Promise<Cambio> {
     throw new Error('No hay una sesión con la que guardar el cambio en este equipo.')
   }
   const lectura = lecturaQueReemplaza(intencion)
+  // Dos ediciones seguidas sin red a LA MISMA lista (p. ej. agregar una fecha
+  // de entrega y, un minuto después, otra) no son dos cambios independientes:
+  // son la misma lista reemplazada dos veces. Guardarlas como dos cambios
+  // encolaba ambas con la base de antes de desconectarse; al reenviar, la
+  // primera se aplicaba y la segunda dejaba de coincidir con esa base — no
+  // porque alguien más la hubiera tocado, sino porque la primera ya se había
+  // aplicado — y se rechazaba como si fuera un conflicto con un tercero,
+  // perdiendo de la pantalla la edición más reciente del propio supervisor
+  // (revisión del 15-12-2026). Se actualiza el pendiente existente de esa
+  // misma lista en vez de apilar uno nuevo; la lectura y la pantalla ya
+  // trataban solo al último pendiente como el vigente (`ultimoPendiente`),
+  // así que la cola pasa a coincidir con lo que ya se mostraba.
+  if (lectura) {
+    const existente = cambios.find((c) => c.estado === 'pendiente' && lecturaQueReemplaza(c.intencion) === lectura)
+    if (existente) {
+      const actualizado: Cambio = {
+        ...existente,
+        intencion,
+        hechoEn: new Date().toISOString(),
+        estado: 'pendiente',
+        motivo: undefined,
+        enElServidor: undefined,
+        intentosFallidos: 0,
+      }
+      await elAlmacen().actualizar(actualizado)
+      // Lo que ahora dice ese pendiente lo acaba de escribir el supervisor en
+      // esta sesión, como un cambio nuevo: queda aprobado para salir solo al
+      // volver la red (ver `confirmados`).
+      confirmados.add(actualizado.id)
+      cambios = cambios.map((c) => (c.id === actualizado.id ? actualizado : c))
+      anunciar()
+      return actualizado
+    }
+  }
   const nuevo: CambioNuevo = {
     usuario: usuarioActual,
     intencion,
@@ -363,6 +425,9 @@ async function encolar(intencion: Intencion): Promise<Cambio> {
     intentosFallidos: 0,
   }
   const id = await elAlmacen().agregar(nuevo)
+  // Lo hizo el supervisor ahora, en esta sesión: puede salir solo al volver
+  // la red (ver `confirmados`).
+  confirmados.add(id)
   const cambio: Cambio = { ...nuevo, id }
   cambios = [...cambios, cambio]
   anunciar()
@@ -414,8 +479,12 @@ let reenvioEnCurso: Promise<ResultadoDelReenvio> | null = null
 export type ResultadoDelReenvio = {
   enviados: number
   rechazados: number
-  /** Por qué se detuvo antes de vaciar la cola, si se detuvo. */
-  detenido: 'sin-red' | 'sin-sesion' | 'servidor' | null
+  /**
+   * Por qué se detuvo antes de vaciar la cola, si se detuvo. `sin-confirmar`:
+   * el siguiente en el orden viene de otra sesión y espera a que el supervisor
+   * lo apruebe con {@link enviarCambiosAprobados}.
+   */
+  detenido: 'sin-red' | 'sin-sesion' | 'servidor' | 'sin-confirmar' | null
 }
 
 async function quitar(cambio: Cambio) {
@@ -462,6 +531,13 @@ async function reenviar(): Promise<ResultadoDelReenvio> {
     // supervisor descartó mientras tanto ya no sale.
     const cambio = cambios.find((c) => c.estado === 'pendiente' && !intentados.has(c.id))
     if (!cambio) break
+    // Uno sin aprobar detiene el envío entero, no se salta: mandar los que
+    // vienen detrás lo adelantaría a ellos, y el orden es lo que hizo el
+    // supervisor (cerrar el 2.3 antes que el 2.2 no es lo mismo).
+    if (!confirmados.has(cambio.id)) {
+      resultado.detenido = 'sin-confirmar'
+      break
+    }
     intentados.add(cambio.id)
     try {
       const comprobacion = await comprobarLaBase(cambio)
@@ -495,7 +571,10 @@ async function reenviar(): Promise<ResultadoDelReenvio> {
         resultado.detenido = 'sin-red'
         break
       }
-      if (e instanceof ApiError && e.esNoAutenticado) {
+      // Con la contraseña temporal sin cambiar el servidor no llegó a revisar el
+      // cambio: es trabajo hecho sin red que espera, no uno rechazado. Sale al
+      // cambiarla, que renueva la sesión.
+      if (e instanceof ApiError && (e.esNoAutenticado || e.detail?.codigo === 'CONTRASENA_TEMPORAL')) {
         resultado.detenido = 'sin-sesion'
         break
       }
@@ -545,6 +624,35 @@ export function reenviarLaCola(): Promise<ResultadoDelReenvio> {
   return reenvioEnCurso
 }
 
+/** ¿Este cambio pendiente espera a que el supervisor lo apruebe (viene de otra sesión)? */
+export function esperaAprobacion(id: number): boolean {
+  return cambios.some((c) => c.id === id && c.estado === 'pendiente') && !confirmados.has(id)
+}
+
+/** ¿Hay cambios pendientes que vienen de otra sesión y esperan a que el supervisor los apruebe? */
+export function hayCambiosSinAprobar(): boolean {
+  return cambios.some((c) => c.estado === 'pendiente' && !confirmados.has(c.id))
+}
+
+/**
+ * El supervisor pulsó «Enviar N cambios»: aprueba los que tenía a la vista
+ * (`ids`) y los envía, en orden, con los que ya estaban aprobados.
+ *
+ * Se aprueban solo los que se le mostraron, no «todo lo pendiente»: si entre
+ * pintar el botón y pulsarlo apareciera otro, ese no lo vio y no lo aprobó.
+ */
+export async function enviarCambiosAprobados(ids: readonly number[]): Promise<ResultadoDelReenvio> {
+  await cargada
+  for (const id of ids) {
+    if (cambios.some((c) => c.id === id && c.estado === 'pendiente')) confirmados.add(id)
+  }
+  anunciar()
+  // Un envío automático en curso pudo haberse detenido ya en el primero sin
+  // aprobar; se le deja terminar y se empieza otro que vea las aprobaciones.
+  if (reenvioEnCurso) await reenvioEnCurso.catch(() => undefined)
+  return reenviarLaCola()
+}
+
 /** El supervisor decide no enviar un cambio rechazado (o uno pendiente). */
 export async function descartarCambio(id: number): Promise<void> {
   const cambio = cambios.find((c) => c.id === id)
@@ -569,6 +677,8 @@ export async function reintentarCambio(id: number): Promise<void> {
     enElServidor: undefined,
     intentosFallidos: 0,
   })
+  // Pulsar «Volver a intentar» es aprobarlo: lo acaba de ver con su motivo.
+  confirmados.add(id)
   anunciar()
   void reenviarLaCola()
 }
@@ -663,16 +773,26 @@ const INTERVALO_DE_REINTENTO_MS = 30_000
 
 let vigilando = false
 
+/** ¿El siguiente en salir espera aprobación? Entonces reintentar solo no movería nada. */
+function primeroSinAprobar(): boolean {
+  const primero = cambios.find((c) => c.estado === 'pendiente')
+  return primero !== undefined && !confirmados.has(primero.id)
+}
+
 /**
- * Engancha los reintentos: al volver la red, cada medio minuto mientras quede
- * algo, y al entrar con conexión. Se llama una vez al arrancar la aplicación.
+ * Engancha los reintentos: al volver la red y cada medio minuto mientras quede
+ * algo. Se llama una vez al arrancar la aplicación.
+ *
+ * Al entrar con conexión ya no se envía nada solo (hallazgo M9): lo guardado
+ * de otra sesión espera a «Enviar N cambios». Estos reintentos, además, solo
+ * mueven lo aprobado (ver `confirmados`); con el primero sin aprobar se paran.
  */
 export function vigilarLaCola(): void {
   if (vigilando || typeof window === 'undefined') return
   vigilando = true
   window.addEventListener('online', () => void reenviarLaCola())
   window.setInterval(() => {
-    if (hayPendientes() && hayTokenDeSesion()) void reenviarLaCola()
+    if (hayPendientes() && !primeroSinAprobar() && hayTokenDeSesion()) void reenviarLaCola()
   }, INTERVALO_DE_REINTENTO_MS)
 }
 
@@ -681,6 +801,7 @@ export async function reiniciarLaColaParaPruebas(): Promise<void> {
   almacen = almacenEnMemoria()
   usuarioActual = null
   cambios = []
+  confirmados.clear()
   cargada = Promise.resolve()
   reenvioEnCurso = null
   oyentes.clear()

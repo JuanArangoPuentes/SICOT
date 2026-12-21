@@ -46,6 +46,15 @@ public class Usuario {
     @Column(name = "version_credenciales", nullable = false)
     private long versionCredenciales;
 
+    /**
+     * La contraseña la puso otra persona (el Administrador, o la invitación de
+     * Gestión) y todavía no se ha cambiado. Mientras sea verdadero, la sesión
+     * solo sirve para cambiarla: ver {@code ContrasenaTemporalFilter} y
+     * {@code V28__contrasena_temporal.sql}.
+     */
+    @Column(name = "contrasena_temporal", nullable = false)
+    private boolean contrasenaTemporal;
+
     @CreationTimestamp
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private Instant fechaCreacion;
@@ -83,6 +92,9 @@ public class Usuario {
      * contraseña y al desactivar la cuenta.
      */
     public void revocarSesiones() { this.versionCredenciales++; }
+
+    public boolean isContrasenaTemporal() { return contrasenaTemporal; }
+    public void setContrasenaTemporal(boolean contrasenaTemporal) { this.contrasenaTemporal = contrasenaTemporal; }
 
     public Instant getFechaCreacion() { return fechaCreacion; }
     public Instant getFechaActualizacion() { return fechaActualizacion; }

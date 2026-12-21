@@ -52,6 +52,14 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            // La compilación de pruebas se instala como OTRA aplicación
+            // («SICOT PRUEBAS», co.sena.ctma.sicot.pruebas). Con el mismo
+            // identificador que la oficial y otra firma, Android no dejaba pasar
+            // de una a la otra sin desinstalar, y un teléfono podía quedarse con
+            // la de pruebas —depurable y que acepta http://— creyendo que era la
+            // oficial. El nombre visible está en src/debug/res/values/strings.xml.
+            applicationIdSuffix = ".pruebas"
+            versionNameSuffix = "-pruebas"
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true

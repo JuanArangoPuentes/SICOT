@@ -18,10 +18,11 @@
 // Solo lo mínimo para no mentir y no perder trabajo: saber si la página pasó a
 // segundo plano mientras una petición estaba en curso, y esperar a que vuelva.
 // Qué hacer con eso lo decide quien llama, porque no es lo mismo en todas: una
-// pregunta al copiloto se puede repetir sin consecuencias, pero generar un
-// documento oficial dos veces crearía dos actas.
+// pregunta al copiloto o la generación de un borrador se pueden repetir, pero
+// firmar no, porque la firma pudo quedar registrada aunque la respuesta se
+// perdiera.
 //
-// Repetir una pregunta no cuesta otra inferencia: cada una lleva un
+// Repetirlas no cuesta otra inferencia: cada una lleva un
 // {@link idDeSolicitud} y el reintento manda el mismo, así que el servidor la
 // reconoce y devuelve la respuesta que sigue calculando —o la que ya calculó—
 // en vez de empezar otra. Antes el reintento competía por la CPU, y por uno de
@@ -57,9 +58,9 @@ export function idDeSolicitud(): string {
  * Con el apagado automático habitual de un teléfono (30 s o 1 min), la página
  * pasa a segundo plano a mitad de una pregunta que dura minutos, y Android le
  * corta la conexión igual que si el supervisor hubiera cambiado de aplicación;
- * generar un documento, que no se repite, fallaba siempre si nadie tocaba la
- * pantalla. Se usa la Screen Wake Lock API: el sistema suelta el pedido cada
- * vez que la página se oculta, así que al volver se pide otro mientras la
+ * generar un documento, que entonces no se repetía, fallaba siempre si nadie
+ * tocaba la pantalla. Se usa la Screen Wake Lock API: el sistema suelta el
+ * pedido cada vez que la página se oculta, así que al volver se pide otro mientras la
  * petición siga.
  *
  * Si el navegador o el WebView no la ofrecen, o el sistema la niega (ahorro de
@@ -167,7 +168,7 @@ export class CortadaPorSegundoPlano extends Error {
 
 /**
  * Hace una petición que se puede repetir sin consecuencias —una pregunta al
- * copiloto; generar un documento NO, porque crearía dos actas— y, si se corta
+ * copiloto, o generar un documento con su {@link idDeSolicitud}— y, si se corta
  * porque la página pasó a segundo plano, llama a `alCortarse`, espera a que el
  * supervisor vuelva y la repite una sola vez. Si el reintento también se corta
  * por lo mismo, lanza {@link CortadaPorSegundoPlano}, para que quien llama no

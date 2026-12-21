@@ -462,6 +462,26 @@ class ExtraccionContratoServiceTest {
                 .isEqualTo("CO1.PCCNTR.7986334");
     }
 
+    /**
+     * Revisión del 15-12-2026: con el presupuesto ya agotado, el corte del
+     * bucle del modelo pasaba ANTES de contar el archivo legible, así que
+     * «cuántos archivos sin texto» terminaba igualando «cuántos se
+     * procesaron» aunque hubiera otro archivo legible en el lote. Eso
+     * descartaba con un error lo que ya se había extraído de él en la
+     * primera fase (sin modelo), que es exactamente lo que este presupuesto
+     * no debía tocar.
+     */
+    @Test
+    void unArchivoSinTextoNoDescartaLoYaExtraidoDeOtroConElPresupuestoAgotado() {
+        ReflectionTestUtils.setField(servicio, "presupuestoSegundos", 0L);
+        given(pdfTextExtractor.extraerTexto(any())).willReturn("   ", "texto legible del documento CO1.PCCNTR.7986334");
+
+        ExtraccionContratoResponse resultado = servicio.extraer(List.of(pdf("escaneado.pdf"), pdf("acta.pdf")));
+
+        assertThat(resultado.idContrato()).isEqualTo("CO1.PCCNTR.7986334");
+        verify(ollamaClient, never()).generarConTope(anyString(), anyBoolean(), any());
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // La IA complementa: si falla, no se pierde lo leído del documento
     // ─────────────────────────────────────────────────────────────────────────

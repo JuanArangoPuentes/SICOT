@@ -177,7 +177,9 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .accessDeniedHandler(accessDeniedHandler()))
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // Después del JWT: necesita saber de quién es la sesión.
+                .addFilterAfter(new ContrasenaTemporalFilter(), JwtAuthenticationFilter.class);
         return http.build();
     }
 
@@ -280,6 +282,7 @@ public class SecurityConfig {
         // verían, y justo ahí el aviso importa más: son los clientes que no se
         // actualizan a la vez que el servidor.
         config.setExposedHeaders(List.of("Authorization", "Retry-After", "Content-Disposition", "X-SICOT-Integridad",
+                "X-SICOT-Firma", "X-SICOT-Sello",
                 co.sena.sicot.controller.ListadoTruncado.CABECERA_TRUNCADO,
                 co.sena.sicot.controller.ListadoTruncado.CABECERA_TOPE));
         config.setAllowCredentials(true);

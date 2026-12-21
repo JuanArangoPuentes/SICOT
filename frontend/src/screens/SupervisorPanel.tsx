@@ -41,6 +41,7 @@ import ContratoInfo from '@/components/supervisor/ContratoInfo'
 import VistaDocumentos from '@/components/supervisor/VistaDocumentos'
 import VistaAlertas from '@/components/supervisor/VistaAlertas'
 import { destinoDeAlerta, type DestinoDeAlerta } from '@/components/supervisor/destinoDeAlerta'
+import { datosQueYaSabeElContrato } from '@/components/supervisor/datosQueYaSabeElContrato'
 import PanelCopiloto, { type RevisionPaso } from '@/components/supervisor/PanelCopiloto'
 import {
   CargandoContratoState,
@@ -520,10 +521,11 @@ export default function SupervisorPanel({
     /**
      * firmar: el supervisor ya revisó ese borrador y lo firma tal cual, sin
      * regenerarlo; la huella es la del borrador que se le mostró, y va
-     * siempre, para que el servidor no firme otra versión. redactarConIa
+     * siempre, para que el servidor no firme otra versión. La contraseña es
+     * la reautenticación que escribió en «Revisar antes de firmar». redactarConIa
      * false: «Usar mis notas tal cual», se regenera sin pasar por el Copiloto.
      */
-    opciones?: { firmar?: { documentoId: number; huella: string }; redactarConIa?: boolean },
+    opciones?: { firmar?: { documentoId: number; huella: string; contrasena: string }; redactarConIa?: boolean },
   ) => {
     // Lo que pasa con un documento formal (falta la firma, «estoy armando…»,
     // el fallo al generar o firmar) se dice en el chat del Copiloto: si estaba
@@ -600,17 +602,37 @@ export default function SupervisorPanel({
                 text:
                   `Estoy armando «${doc.name}» y redactando sus observaciones: puede tardar varios minutos. ` +
                   'Mantenga SICOT abierto y en pantalla mientras tanto; en el teléfono, si cambia de aplicación, ' +
-                  'se corta la conexión. No se firmará nada sin que usted revise el borrador.',
+                  'recojo el borrador cuando vuelva. No se firmará nada sin que usted lo revise.',
               })
             }
-            const generado = await generarDocumento(contrato.id, {
-              tipo: doc.tipo,
-              subetapaId: sub?.apiId ?? null,
-              notas: notas ?? null,
-              datos: datos?.campos ?? {},
-              tablas: datos?.tablas ?? {},
-              redactarConIa: opciones?.redactarConIa ?? true,
-            })
+            // Creado fuera de la petición para que el reintento lleve el mismo:
+            // así el servidor entrega el borrador que ya hizo, o el que sigue
+            // haciendo, en vez de redactarlo otra vez.
+            const idSolicitud = idDeSolicitud()
+            const generado = await repetirSiSeCorta(
+              () =>
+                generarDocumento(contrato.id, {
+                  tipo: doc.tipo,
+                  subetapaId: sub?.apiId ?? null,
+                  notas: notas ?? null,
+                  datos: datos?.campos ?? {},
+                  tablas: datos?.tablas ?? {},
+                  redactarConIa: opciones?.redactarConIa ?? true,
+                  idSolicitud,
+                }),
+              {
+                alCortarsePorSegundoPlano: () =>
+                  agregarAlChat({
+                    role: 'ai',
+                    text: `Se cortó la conexión porque SICOT pasó a segundo plano. Recojo ahora el borrador de «${doc.name}», que el servidor siguió armando; mantenga SICOT en pantalla hasta que aparezca.`,
+                  }),
+                alCortarseLaConexion: () =>
+                  agregarAlChat({
+                    role: 'ai',
+                    text: `Se cortó la conexión con el servidor mientras armaba «${doc.name}». Lo recojo en cuanto vuelva a responder.`,
+                  }),
+              },
+            )
             // Nada se firma sin que el supervisor vea el borrador: queda sin
             // firmar y se le muestra, con sus observaciones si las lleva. Antes
             // solo se detenía cuando el Copiloto había redactado; en los demás
@@ -632,7 +654,7 @@ export default function SupervisorPanel({
             })
             return
           }
-          await firmarDocumento(contrato.id, firmar.documentoId, firmar.huella)
+          await firmarDocumento(contrato.id, firmar.documentoId, firmar.contrasena, firmar.huella)
           setBorradores((prev) => {
             const resto = { ...prev }
             delete resto[subStepId]
@@ -658,10 +680,10 @@ export default function SupervisorPanel({
         } catch (e) {
           setProcesandoFirma(null)
           if (revision) setRevisionPaso(revision)
-          // Aquí NO se reintenta, a diferencia del chat del copiloto: si la
-          // conexión se cortó, el servidor puede haber hecho su parte igualmente
-          // —así pasó al medirlo—. Lo honesto es decir qué se estaba haciendo y
-          // qué comprobar. Hasta el 02-10-2026 todo fallo sin respuesta del
+          // La firma NO se reintenta, a diferencia de la generación (que ya se
+          // repitió arriba antes de llegar aquí): si la conexión se cortó, el
+          // servidor puede haberla registrado igualmente. Lo honesto es decir
+          // qué se estaba haciendo y qué comprobar. Hasta el 02-10-2026 todo fallo sin respuesta del
           // servidor se atribuía al «Copiloto IA», también al firmar un
           // borrador ya revisado, donde el Copiloto no interviene.
           const motivo = e instanceof ApiError ? campoQueFalla(e) : null
@@ -1348,7 +1370,10 @@ export default function SupervisorPanel({
           avanceGlobal={avanceGlobal}
           items={itemsBandeja}
           errorAlertas={errorAlertas}
+          cronograma={cronograma}
+          registros={registros}
           onIrAContrato={() => setTab('contrato')}
+          onIrARegistros={() => setTab('registros')}
           onContinuarPaso={handleIniciarPaso}
         />
       )}
@@ -1370,14 +1395,21 @@ export default function SupervisorPanel({
 
             {/* Indicadores del contrato.
 
-                Eran cuatro y la primera era «Avance global», el mismo número que
-                la barra de arriba ya muestra en grande. Verlo dos veces seguidas
-                no lo refuerza: hace dudar de si son dos cifras distintas. Las
-                tres que quedan dicen cada una algo que la barra no dice. */}
+                Llegaron a ser cuatro y la primera era «Avance global», el
+                mismo número que la barra de arriba ya muestra en grande. Verlo
+                dos veces seguidas no lo refuerza: hace dudar de si son dos
+                cifras distintas, así que esa se quitó. Las cuatro que quedan
+                —incluido el Cronograma, que antes solo coloreaba un segmento
+                de la barra sin tener cifra propia aquí— dicen cada una algo
+                que la barra no dice. */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                // 170 y no 190: con el cuarto indicador (Cronograma) de vuelta,
+                // 190 dejaba tres por fila y el cuarto solo en la siguiente,
+                // ocupando el ancho de una sola columna con hueco vacío al
+                // lado. A 170 las cuatro caben en una fila en escritorio.
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
                 gap: 12,
                 marginBottom: 16,
               }}
@@ -1406,6 +1438,24 @@ export default function SupervisorPanel({
                       : `Termina el ${formatFecha(contrato.fechaFin)}`
                 }
                 tone={diasDeVigencia !== null && diasDeVigencia < 0 ? 'danger' : 'info'}
+                icon={<IconClock size={15} />}
+              />
+              {/* El cronograma lo calcula el backend (FR-002): hasta ahora solo
+                  coloreaba un segmento de la barra de arriba y alimentaba la
+                  bandeja — en esta vista no tenía una cifra propia. */}
+              <StatCard
+                label="Cronograma"
+                value={
+                  !cronograma || cronograma.semaforo === 'SIN_DATOS'
+                    ? '—'
+                    : cronograma.diasDeAtraso !== null && cronograma.diasDeAtraso > 0
+                      ? `${cronograma.diasDeAtraso} días`
+                      : 'Al día'
+                }
+                hint={cronograma?.mensaje ?? 'El contrato no tiene fechas suficientes para calcular el cronograma.'}
+                tone={
+                  cronograma?.semaforo === 'ROJO' ? 'danger' : cronograma?.semaforo === 'AMARILLO' ? 'warn' : 'info'
+                }
                 icon={<IconClock size={15} />}
               />
             </div>
@@ -1842,7 +1892,13 @@ export default function SupervisorPanel({
       {datosDocumento && (
         <DatosDelDocumento
           plantilla={datosDocumento.plantilla}
-          iniciales={{ ...datosRecordados, ...borradores[datosDocumento.subStepId] }}
+          // El contrato primero, lo escrito antes después: una corrección hecha
+          // a mano gana sobre lo que guarda el contrato, que puede ir retrasado.
+          iniciales={{
+            ...datosQueYaSabeElContrato(contrato),
+            ...datosRecordados,
+            ...borradores[datosDocumento.subStepId],
+          }}
           tablasIniciales={{ ...tablasRecordadas, ...borradoresTablas[datosDocumento.subStepId] }}
           onCancelar={(valores, tablas) => {
             const d = datosDocumento
@@ -1878,11 +1934,11 @@ export default function SupervisorPanel({
           observaciones={revisionBorrador.observaciones}
           redactadasConIa={revisionBorrador.redactadasConIa}
           motivoNotasTalCual={revisionBorrador.motivoNotasTalCual}
-          onFirmar={() => {
+          onFirmar={(contrasena) => {
             const r = revisionBorrador
             setRevisionBorrador(null)
             ejecutarAccionSubPaso(r.stepId, r.subStepId, r.notas, r.datos, r.revision, {
-              firmar: { documentoId: r.documentoId, huella: r.huella },
+              firmar: { documentoId: r.documentoId, huella: r.huella, contrasena },
             })
           }}
           onUsarNotas={() => {

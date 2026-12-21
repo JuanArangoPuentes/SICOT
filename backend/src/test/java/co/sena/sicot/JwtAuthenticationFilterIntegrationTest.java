@@ -91,6 +91,7 @@ class JwtAuthenticationFilterIntegrationTest extends PruebaDeIntegracion {
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+        darPorPropiasLasContrasenasAsignadas();
         long id = objectMapper.readTree(creado).get("id").asLong();
 
         String tokenDelSupervisor = login("por.desactivar@soy.sena.edu.co", "ClaveTest123");
@@ -131,6 +132,7 @@ class JwtAuthenticationFilterIntegrationTest extends PruebaDeIntegracion {
         String tokenAnterior = login("por.restablecer@soy.sena.edu.co", "ClaveTest123");
 
         actualizarSupervisor(tokenAdmin, id, "por.restablecer@soy.sena.edu.co", "\"ClaveNueva456\"");
+        darPorPropiasLasContrasenasAsignadas();
 
         mockMvc.perform(get("/api/contratos").header("Authorization", "Bearer " + tokenAnterior))
                 .andExpect(status().isUnauthorized());
@@ -212,6 +214,7 @@ class JwtAuthenticationFilterIntegrationTest extends PruebaDeIntegracion {
                                 """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+        darPorPropiasLasContrasenasAsignadas();
         return objectMapper.readTree(creado).get("id").asLong();
     }
 

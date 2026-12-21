@@ -278,7 +278,7 @@ class MotorDeAutomatizacionIntegrationTest extends PruebaDeIntegracion {
         mockMvc.perform(patch("/api/contratos/{id}/estado", contratoId)
                         .header("Authorization", "Bearer " + gestion)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"estado\":\"FINALIZADO\"}"))
+                        .content("{\"estado\":\"CANCELADO\"}"))
                 .andExpect(status().isOk());
 
         envejecerTodasLasTareas(Duration.ofDays(31));

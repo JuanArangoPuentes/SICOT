@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Nada de SICOT sale del teléfono por la copia de seguridad de Android ni por la
+  transferencia a un teléfono nuevo (Android 12 o superior). Para Android 11 y
+  anteriores lo dicen `allowBackup="false"` y `fullBackupContent="false"` en el
+  manifiesto; desde Android 12, `allowBackup="false"` ya no frena la
+  transferencia directa entre dispositivos, y por eso hace falta este fichero.
+  El porqué, en el comentario de `<application>` de AndroidManifest.xml.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>

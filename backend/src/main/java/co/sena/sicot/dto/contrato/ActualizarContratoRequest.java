@@ -72,6 +72,16 @@ public record ActualizarContratoRequest(
         @Size(max = 100, message = "El centro de costo no puede superar 100 caracteres.")
         String centroCosto,
 
+        // El plazo PACTADO, no la diferencia entre las fechas: el redactor solo
+        // la deduce cuando es un número exacto de meses. Y la fecha de
+        // aprobación de las garantías. Los dos vienen en el Acta de Inicio y los
+        // piden el Informe GCCON-F-031, el Acta GIL-F-010 y la certificación, que
+        // antes los pedían a mano CADA VEZ aunque son del contrato.
+        @Size(max = 100, message = "El plazo no puede superar 100 caracteres.")
+        String plazo,
+
+        LocalDate fechaAprobacionGarantias,
+
         // Lo que trae el acto de designación (GCCON-F-032). El enlace se valida
         // contra el dominio del SECOP porque el panel lo ofrece para abrir: un
         // enlace cualquiera salido de un PDF no debe llegar ahí.

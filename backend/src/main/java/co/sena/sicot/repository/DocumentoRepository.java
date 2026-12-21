@@ -5,9 +5,12 @@ import co.sena.sicot.dto.seguimiento.DocumentoResumen;
 import co.sena.sicot.entity.Documento;
 import co.sena.sicot.entity.enums.TipoDocumento;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -140,4 +143,29 @@ public interface DocumentoRepository extends JpaRepository<Documento, Long> {
             ORDER BY d.fechaSubida DESC
             """)
     List<DocumentoResumen> resumenPorContratos(@Param("contratoIds") Collection<Long> contratoIds);
+
+    /**
+     * Solo la firma criptográfica, sin traer el archivo: es lo único que hace
+     * falta para pedir el sello de tiempo (DocumentoService.sellarFirma).
+     */
+    @Query("SELECT d.firmaCripto FROM Documento d WHERE d.id = :id")
+    String firmaCriptograficaDe(@Param("id") Long id);
+
+    /**
+     * Guarda el sello de tiempo de una firma, en una transacción propia y
+     * corta: se llama después de la de la firma, cuando la autoridad ya
+     * respondió, para no retener una conexión mientras se espera por la red.
+     * Solo escribe sobre una firma criptográfica que todavía no tenga sello.
+     *
+     * @return filas actualizadas (0 si ya tenía sello o no tiene firma).
+     */
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("""
+            UPDATE Documento d
+               SET d.firmaSelloTiempo = :token, d.firmaSelloFecha = :fecha, d.firmaSelloTsa = :autoridad
+             WHERE d.id = :id AND d.firmaCripto IS NOT NULL AND d.firmaSelloTiempo IS NULL
+            """)
+    int guardarSelloDeTiempo(@Param("id") Long id, @Param("token") String token,
+                             @Param("fecha") Instant fecha, @Param("autoridad") String autoridad);
 }

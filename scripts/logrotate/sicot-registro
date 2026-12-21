@@ -1,0 +1,19 @@
+# Rotación de un registro de SICOT. Lo instala el script que crea ese registro
+# (instalar-respaldo.sh o instalar-auto-actualizacion.sh), que pone la ruta.
+#
+# Cada registro lleva la salida de `docker compose build` o la del respaldo
+# diario: sin rotar crecen para siempre, y un disco lleno tumba PostgreSQL.
+#
+# copytruncate, y no mover el archivo y crear otro: un despliegue a medias
+# tiene el registro abierto y seguiría escribiendo en el que ya se archivó. De
+# paso conserva el dueño y los permisos, que cada instalador fija a propósito.
+__SICOT_LOG__ {
+    monthly
+    maxsize 20M
+    rotate 12
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}

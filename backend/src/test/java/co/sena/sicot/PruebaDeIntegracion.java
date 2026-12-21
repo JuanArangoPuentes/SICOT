@@ -103,6 +103,19 @@ public abstract class PruebaDeIntegracion {
     }
 
     /**
+     * Deja las cuentas creadas por la API como si cada persona ya hubiera
+     * cambiado la contraseña que le asignaron. Es para las pruebas que crean una
+     * cuenta solo para tener a alguien más; las del propio cambio están en
+     * {@code ContrasenaTemporalIntegrationTest}.
+     */
+    protected void darPorPropiasLasContrasenasAsignadas() throws SQLException {
+        try (Connection conexion = dataSource.getConnection();
+             Statement sentencia = conexion.createStatement()) {
+            sentencia.executeUpdate("UPDATE usuarios SET contrasena_temporal = FALSE");
+        }
+    }
+
+    /**
      * Vacía cada tabla de la aplicación y reinicia sus secuencias, de modo que
      * cada prueba empieza con identificadores desde 1 y no hereda ninguna fila.
      *

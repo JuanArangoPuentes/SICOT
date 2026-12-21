@@ -7,6 +7,8 @@ public record AuthResponse(
         Long usuarioId,
         String nombre,
         String email,
-        Rol rol
+        Rol rol,
+        /** La contraseña es temporal: lo único que se puede hacer es cambiarla. */
+        boolean contrasenaTemporal
 ) {
 }

@@ -20,6 +20,7 @@
 # Para quitarlo:
 #   sudo systemctl disable --now sicot-respaldo.timer
 #   sudo rm /etc/systemd/system/sicot-respaldo.{service,timer}
+#   sudo rm -f /etc/logrotate.d/sicot-respaldo
 #   sudo systemctl daemon-reload
 # ═══════════════════════════════════════════════════════════════════════════
 set -euo pipefail
@@ -92,6 +93,16 @@ for unidad in sicot-respaldo.service sicot-respaldo.timer; do
       "$SICOT_DIR/scripts/systemd/$unidad" > "$UNIDADES/$unidad"
   echo "Instalada $UNIDADES/$unidad"
 done
+
+# Que el registro no crezca sin límite. En un servidor sin logrotate no se
+# instala nada, y se dice: el resto sirve igual.
+if [ -d /etc/logrotate.d ]; then
+  sed "s|__SICOT_LOG__|$SICOT_LOG|g" "$SICOT_DIR/scripts/logrotate/sicot-registro" > /etc/logrotate.d/sicot-respaldo
+  chmod 644 /etc/logrotate.d/sicot-respaldo
+  echo "Instalada /etc/logrotate.d/sicot-respaldo"
+else
+  echo "AVISO: no hay /etc/logrotate.d, así que $SICOT_LOG no se va a rotar."
+fi
 
 systemctl daemon-reload
 systemctl enable --now sicot-respaldo.timer

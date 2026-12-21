@@ -113,6 +113,7 @@ class CopilotoEnVivoIntegrationTest extends PruebaDeIntegracion {
                         {"nombre":"Supervisor Ajeno En Vivo","email":"ajeno.envivo@soy.sena.edu.co",
                          "password":"AjenoVivo123*","telefono":"3000000000","rol":"SUPERVISOR"}
                         """));
+        darPorPropiasLasContrasenasAsignadas();
         long contratoId = contratoDelSupervisor("CO1.PCCNTR.EN-VIVO-4");
 
         mockMvc.perform(post("/api/contratos/{id}/copiloto/chat/en-vivo", contratoId)

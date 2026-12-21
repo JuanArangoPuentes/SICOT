@@ -424,6 +424,8 @@ comportamiento correcto.
 | `V25__cierre_de_sesion_real.sql` | Tabla `sesiones_cerradas`: cerrar sesión invalida el token en el servidor y no solo en el cliente |
 | `V26__quien_actuo_fue_un_agente.sql` | `registros.origen = AGENTE` y `registros.agente`: una acción del servidor MCP deja de ser indistinguible de una de la persona |
 | `V27__rastro_de_accesos_seguridad_y_rendimiento.sql` | Tablas `ingresos`, `eventos_de_seguridad` y `muestras_de_rendimiento`: lo que hacía falta para que el informe semanal del servidor no tuviera que inventar nada |
+| `V28__contrasena_temporal.sql` | `usuarios.contrasena_temporal`: la contraseña que asigna otra persona hay que cambiarla al entrar |
+| `V29__plazo_y_garantias_del_contrato.sql` | `contratos.plazo` y `contratos.fecha_aprobacion_garantias`: dos datos que el acta de inicio trae y que los formatos pedían a mano en cada documento |
 
 El salto de `V1` a `V9` es intencional: las `V1`–`V8` originales se consolidaron
 en la `V1` actual y la `V9` se conservó porque ya estaba aplicada en bases

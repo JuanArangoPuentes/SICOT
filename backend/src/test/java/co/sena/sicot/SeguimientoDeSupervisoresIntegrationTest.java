@@ -220,6 +220,7 @@ class SeguimientoDeSupervisoresIntegrationTest extends PruebaDeIntegracion {
                                 """.formatted(nombre, email, PASSWORD)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+        darPorPropiasLasContrasenasAsignadas();
         return objectMapper.readTree(respuesta).get("id").asLong();
     }
 

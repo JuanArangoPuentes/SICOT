@@ -21,6 +21,10 @@ export type Rol = keyof typeof CUENTAS_DEV
 
 export async function loginComo(page: Page, rol: Rol) {
   const { email, password } = CUENTAS_DEV[rol]
+  await login(page, email, password)
+}
+
+export async function login(page: Page, email: string, password: string) {
   await page.goto('/')
   await page.getByPlaceholder('usuario@sena.edu.co').fill(email)
   await page.getByPlaceholder('••••••••••').fill(password)

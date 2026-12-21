@@ -115,6 +115,55 @@ public class Documento {
     private String firmaHashSha256;
 
     /**
+     * HMAC-SHA256 (hexadecimal, 64 caracteres) del mismo contenido, calculado
+     * con una llave que vive solo en el entorno del servidor — ver
+     * {@code V30__hmac_de_la_firma.sql} y {@link co.sena.sicot.service.FirmaHmacService}.
+     * A diferencia de {@link #firmaHashSha256}, quien solo tiene acceso de
+     * escritura a esta fila no puede fabricar uno válido para un contenido
+     * alterado. {@code null} en documentos sin firmar y en los firmados antes
+     * de que existiera esta columna.
+     */
+    @Column(name = "firma_hmac_sha256", length = 64)
+    private String firmaHmacSha256;
+
+    /**
+     * Firma criptográfica de SICOT sobre el contenido, en Base64 — ver
+     * {@code V31__firma_criptografica_y_sello_de_tiempo.sql} y
+     * {@link co.sena.sicot.service.FirmaCriptograficaService}. A diferencia del
+     * HMAC, la comprueba cualquiera con la clave pública, sin SICOT. Las cuatro
+     * columnas firma_cripto* van juntas: todas o ninguna. {@code null} si el
+     * servidor no tenía clave configurada al firmar, y en lo firmado antes.
+     */
+    @Column(name = "firma_cripto", columnDefinition = "TEXT")
+    private String firmaCripto;
+
+    @Column(name = "firma_cripto_algoritmo", length = 40)
+    private String firmaCriptoAlgoritmo;
+
+    /** Clave pública con la que se firmó (SubjectPublicKeyInfo DER en Base64). */
+    @Column(name = "firma_cripto_clave_publica", columnDefinition = "TEXT")
+    private String firmaCriptoClavePublica;
+
+    /** SHA-256 en hexadecimal de esa clave pública. */
+    @Column(name = "firma_cripto_huella_clave", length = 64)
+    private String firmaCriptoHuellaClave;
+
+    /**
+     * Token de sello de tiempo RFC 3161 sobre la firma criptográfica, en
+     * Base64. {@code null} si no hay autoridad configurada o no respondió.
+     */
+    @Column(name = "firma_sello_tiempo", columnDefinition = "TEXT")
+    private String firmaSelloTiempo;
+
+    /** Fecha y hora que certifica la autoridad de sellado de tiempo. */
+    @Column(name = "firma_sello_fecha")
+    private Instant firmaSelloFecha;
+
+    /** Dirección de la autoridad que emitió el sello. */
+    @Column(name = "firma_sello_tsa", length = 500)
+    private String firmaSelloTsa;
+
+    /**
      * Quién firmó, como clave foránea y no como texto dentro de un registro de
      * auditoría. Distinto de {@link #subidoPor}: quien carga un documento no
      * es necesariamente quien lo firma.
@@ -191,6 +240,30 @@ public class Documento {
 
     public String getFirmaHashSha256() { return firmaHashSha256; }
     public void setFirmaHashSha256(String firmaHashSha256) { this.firmaHashSha256 = firmaHashSha256; }
+
+    public String getFirmaHmacSha256() { return firmaHmacSha256; }
+    public void setFirmaHmacSha256(String firmaHmacSha256) { this.firmaHmacSha256 = firmaHmacSha256; }
+
+    public String getFirmaCripto() { return firmaCripto; }
+    public void setFirmaCripto(String firmaCripto) { this.firmaCripto = firmaCripto; }
+
+    public String getFirmaCriptoAlgoritmo() { return firmaCriptoAlgoritmo; }
+    public void setFirmaCriptoAlgoritmo(String firmaCriptoAlgoritmo) { this.firmaCriptoAlgoritmo = firmaCriptoAlgoritmo; }
+
+    public String getFirmaCriptoClavePublica() { return firmaCriptoClavePublica; }
+    public void setFirmaCriptoClavePublica(String firmaCriptoClavePublica) { this.firmaCriptoClavePublica = firmaCriptoClavePublica; }
+
+    public String getFirmaCriptoHuellaClave() { return firmaCriptoHuellaClave; }
+    public void setFirmaCriptoHuellaClave(String firmaCriptoHuellaClave) { this.firmaCriptoHuellaClave = firmaCriptoHuellaClave; }
+
+    public String getFirmaSelloTiempo() { return firmaSelloTiempo; }
+    public void setFirmaSelloTiempo(String firmaSelloTiempo) { this.firmaSelloTiempo = firmaSelloTiempo; }
+
+    public Instant getFirmaSelloFecha() { return firmaSelloFecha; }
+    public void setFirmaSelloFecha(Instant firmaSelloFecha) { this.firmaSelloFecha = firmaSelloFecha; }
+
+    public String getFirmaSelloTsa() { return firmaSelloTsa; }
+    public void setFirmaSelloTsa(String firmaSelloTsa) { this.firmaSelloTsa = firmaSelloTsa; }
 
     public Usuario getFirmadoPor() { return firmadoPor; }
     public void setFirmadoPor(Usuario firmadoPor) { this.firmadoPor = firmadoPor; }

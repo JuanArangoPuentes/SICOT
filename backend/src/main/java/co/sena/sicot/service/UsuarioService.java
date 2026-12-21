@@ -16,6 +16,7 @@ import co.sena.sicot.repository.ContratoRepository;
 import co.sena.sicot.repository.UsuarioRepository;
 import co.sena.sicot.security.LimiteDeBcrypt;
 import co.sena.sicot.security.PoliticaDeContrasena;
+import co.sena.sicot.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -96,9 +97,12 @@ public class UsuarioService {
         Usuario existente = usuarioRepository.findByEmail(correo).orElse(null);
         if (existente != null) {
             if (existente.getRol() != Rol.SUPERVISOR) {
-                throw new BusinessException("El correo " + correo + " ya es de una cuenta de "
-                        + existente.getRol() + " en SICOT, no de un supervisor. Revise el correo; si de verdad esa"
-                        + " persona va a supervisar, el cambio de rol lo hace el Administrador.");
+                // Sin decir qué rol tiene: quien invita es Gestión, y el mensaje
+                // anterior («ya es de una cuenta de ADMINISTRADOR») le servía
+                // para averiguar el rol de cualquier correo escribiéndolo aquí.
+                throw new BusinessException("El correo " + correo + " no se puede usar como supervisor: ya "
+                        + "pertenece a otra cuenta de SICOT. Revise el correo; si de verdad esa persona va a "
+                        + "supervisar, el Administrador puede revisar su cuenta.");
             }
             if (!existente.isActivo()) {
                 throw new BusinessException("La cuenta de " + correo + " está inactiva. Pídale al Administrador"
@@ -112,6 +116,7 @@ public class UsuarioService {
         usuario.setNombre(nombre.trim());
         usuario.setEmail(correo);
         usuario.setPassword(passwordEncoder.encode(clave));
+        usuario.setContrasenaTemporal(true);
         usuario.setTelefono(telefono.trim());
         usuario.setRol(Rol.SUPERVISOR);
         usuario.setActivo(true);
@@ -161,6 +166,7 @@ public class UsuarioService {
         usuario.setNombre(request.nombre().trim());
         usuario.setEmail(email);
         usuario.setPassword(passwordEncoder.encode(request.password()));
+        usuario.setContrasenaTemporal(true);
         usuario.setTelefono(request.telefono().trim());
         usuario.setRol(request.rol());
         usuario.setActivo(true);
@@ -196,8 +202,16 @@ public class UsuarioService {
             // se sospecha comprometida: los tokens emitidos con la anterior
             // tienen que dejar de valer ya, no dentro de ocho horas.
             usuario.revocarSesiones();
+            // La eligió otra persona, así que es temporal. Si el administrador
+            // se la puso a sí mismo, ya es la suya y no hay nada que cambiar.
+            usuario.setContrasenaTemporal(!esLaCuentaDeLaSesion(usuario));
         }
         return UsuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
+    private static boolean esLaCuentaDeLaSesion(Usuario usuario) {
+        Usuario actual = SecurityUtils.currentUsuario();
+        return actual != null && usuario.getId().equals(actual.getId());
     }
 
     @Transactional
@@ -317,6 +331,19 @@ public class UsuarioService {
      */
     public EnviarCredencialesResponse enviarCredenciales(Long id, EnviarCredencialesRequest request) {
         Usuario usuario = buscar(id);
+        // Solo se mandan credenciales recién asignadas por un administrador
+        // (contraseña temporal, que el supervisor debe cambiar al entrar). Si la
+        // cuenta ya tiene la contraseña que su dueño eligió, este endpoint
+        // servía para probar contraseñas contra ella sin pasar por el límite de
+        // intentos del login, y para mandarla en claro por correo si se
+        // acertaba. Ninguna de las dos cosas tiene un uso legítimo.
+        if (!usuario.isContrasenaTemporal()) {
+            log.warn("No se enviaron credenciales a {}: la cuenta no tiene una contraseña temporal.",
+                    usuario.getEmail());
+            return new EnviarCredencialesResponse(false,
+                    "No se envió el correo: la cuenta ya tiene una contraseña elegida por su dueño. "
+                            + "Si hay que darle una nueva, restablézcala y envíe la que quede asignada.");
+        }
         // El cuerpo trae la contraseña en claro y nada garantizaba que fuera la
         // guardada: un error al escribirla, o dos administradores restableciendo
         // la misma cuenta a la vez, mandaban por correo una contraseña que no

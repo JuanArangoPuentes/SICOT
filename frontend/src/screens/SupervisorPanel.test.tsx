@@ -446,8 +446,11 @@ describe('SupervisorPanel', () => {
       1,
       expect.objectContaining({ tipo: 'CERTIFICACION_CUMPLIMIENTO', datos: { cedulaSupervisor: '98.587.121' } }),
     )
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), {
+      target: { value: 'Supervisor123*' },
+    })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
-    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'huella-del-borrador')
+    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'Supervisor123*', 'huella-del-borrador')
     expect(etapas.cambiarEstadoSubetapa).toHaveBeenCalledWith(1, { id: 53, codigo: '5.3' }, 'COMPLETADA')
     expect(screen.queryByText(/no pude completar la firma/i)).not.toBeInTheDocument()
   })
@@ -543,12 +546,15 @@ describe('SupervisorPanel', () => {
     expect(documentos.firmarDocumento).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Revisando el borrador…' })).toBeDisabled()
 
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), {
+      target: { value: 'Supervisor123*' },
+    })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
 
     // Se firma el mismo borrador que se mostró, sin regenerarlo, y con su
     // huella: si otra pestaña lo regeneró entre medias, el servidor no firma.
     expect(documentos.generarDocumento).toHaveBeenCalledTimes(1)
-    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'huella-del-borrador')
+    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'Supervisor123*', 'huella-del-borrador')
     expect(etapas.cambiarEstadoSubetapa).toHaveBeenCalledWith(1, { id: 53, codigo: '5.3' }, 'COMPLETADA')
   })
 
@@ -576,8 +582,11 @@ describe('SupervisorPanel', () => {
     // con el Copiloto entre medias hacía firmar una redacción que nadie leyó.
     expect(documentos.firmarDocumento).not.toHaveBeenCalled()
     expect(screen.getByTestId('observaciones-tal-cual')).toHaveTextContent('se devolvieron al contratista 3 monitores')
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), {
+      target: { value: 'Supervisor123*' },
+    })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
-    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'huella-de-las-notas')
+    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'Supervisor123*', 'huella-de-las-notas')
   })
 
   // ── Los fallos se cuentan por lo que se estaba haciendo ─────────────────
@@ -593,6 +602,9 @@ describe('SupervisorPanel', () => {
     await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
 
     await firmarActa()
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), {
+      target: { value: 'Supervisor123*' },
+    })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
 
     const aviso = screen.getByText(/no sé si la firma de «Certificación de cumplimiento» llegó a registrarse/i)
@@ -606,13 +618,54 @@ describe('SupervisorPanel', () => {
     documentos.generarDocumento.mockRejectedValue(new TypeError('Failed to fetch'))
     await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
 
-    await firmarActa()
+    // Sin servidor al alcance se reintenta dos veces (3 s y 10 s) y se dice.
+    vi.useFakeTimers()
+    try {
+      await firmarActa()
+      await act(async () => vi.advanceTimersByTimeAsync(13_000))
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(documentos.generarDocumento).toHaveBeenCalledTimes(3)
 
     const aviso = screen.getByText(/no pude generar «Certificación de cumplimiento»/i)
     expect(aviso).toHaveTextContent(/no hubo respuesta del servidor de SICOT/i)
     expect(aviso).toHaveTextContent(/no se firmó nada/i)
     expect(screen.queryByText(/copiloto ia/i)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Firmar documento' })).toBeEnabled()
+  })
+
+  // MDL-187: el servidor terminaba el borrador aunque el teléfono cortara la
+  // conexión, pero nadie lo recogía y había que redactarlo otra vez.
+  it('si el teléfono corta la conexión al generar, al volver recoge el mismo borrador y no firma nada', async () => {
+    const { documentos } = await prepararRedaccion()
+    const visibilidad = (estado: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => estado })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    let cortar!: (e: unknown) => void
+    documentos.generarDocumento
+      .mockReturnValueOnce(new Promise((_, rechazar) => (cortar = rechazar)))
+      .mockResolvedValueOnce(generado({ observaciones: 'Texto redactado.', observacionesRedactadasConIa: true }))
+    await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+
+    try {
+      await firmarActa()
+      await act(async () => visibilidad('hidden'))
+      await act(async () => cortar(new TypeError('Failed to fetch')))
+      // Fuera de SICOT no se repite nada: la conexión se volvería a cortar.
+      expect(documentos.generarDocumento).toHaveBeenCalledTimes(1)
+      await act(async () => visibilidad('visible'))
+    } finally {
+      visibilidad('visible')
+    }
+
+    expect(documentos.generarDocumento).toHaveBeenCalledTimes(2)
+    const [primera, repetida] = documentos.generarDocumento.mock.calls.map((c) => c[1].idSolicitud)
+    expect(primera).toBeTruthy()
+    expect(repetida).toBe(primera)
+    expect(screen.getByRole('dialog')).toHaveTextContent(/revisar antes de firmar/i)
+    expect(documentos.firmarDocumento).not.toHaveBeenCalled()
   })
 
   it('si el servidor rechaza un dato, dice cuál y no el «Error de validación» genérico', async () => {
@@ -671,8 +724,11 @@ describe('SupervisorPanel', () => {
     expect(screen.queryByText('Usar mis notas tal cual')).not.toBeInTheDocument()
     expect(documentos.firmarDocumento).not.toHaveBeenCalled()
 
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), {
+      target: { value: 'Supervisor123*' },
+    })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
-    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'huella-del-borrador')
+    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'Supervisor123*', 'huella-del-borrador')
   })
 
   // Hasta el 02-10-2026 un documento sin observaciones redactadas se firmaba
@@ -694,8 +750,11 @@ describe('SupervisorPanel', () => {
     expect(documentos.verBorrador).toHaveBeenCalledWith(1, 9, 'Certificación de cumplimiento — CTMA-2026-0184')
     expect(documentos.firmarDocumento).not.toHaveBeenCalled()
 
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), {
+      target: { value: 'Supervisor123*' },
+    })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
-    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'huella-del-borrador')
+    expect(documentos.firmarDocumento).toHaveBeenCalledWith(1, 9, 'Supervisor123*', 'huella-del-borrador')
     // Y le dice lo que sigue: cargarlo en el SECOP II, con los pasos en Documentos.
     expect(screen.getByText(/firmé «Certificación de cumplimiento» tal como lo revisó/i)).toHaveTextContent(
       'cárguelo en el SECOP II, en «Ejecución del contrato»',

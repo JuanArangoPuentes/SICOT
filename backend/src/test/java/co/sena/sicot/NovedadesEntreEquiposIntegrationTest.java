@@ -144,6 +144,7 @@ class NovedadesEntreEquiposIntegrationTest extends PruebaDeIntegracion {
                                  "telefono":"3000000000","rol":"SUPERVISOR"}
                                 """.formatted(EMAIL_OTRO, PASSWORD_OTRO)))
                 .andExpect(status().isCreated());
+        darPorPropiasLasContrasenasAsignadas();
         String ajeno = login(EMAIL_OTRO, PASSWORD_OTRO);
 
         // Tiene que cerrarse por la misma puerta que el expediente: un «sí,

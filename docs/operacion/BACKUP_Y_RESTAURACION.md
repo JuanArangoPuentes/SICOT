@@ -61,6 +61,36 @@ cubre el único irreversible**: que ese disco no vuelva. ADR-002 acepta
 explícitamente perder el trabajo del día; no decía qué pasa si no hay disco al
 que volver.
 
+### Cómo llegan estas variables al respaldo
+
+Las `SICOT_RESPALDO_*` se escriben en el **`.env` del proyecto**
+(`/home/medialab/sicot/.env` en el servidor del Centro) y el propio
+`scripts/respaldo-sicot.sh` las lee de ahí.
+
+Esto no fue siempre así, y conviene saberlo porque el fallo era silencioso:
+hasta el 02-12-2026 este documento decía lo mismo, pero no era verdad. La unidad
+que corre el respaldo —`scripts/systemd/sicot-respaldo.service`— pasa sus
+variables con líneas `Environment=`, y ninguna unidad del proyecto usa
+`EnvironmentFile`, así que esas líneas del `.env` nunca llegaban al script.
+Quien seguía estas instrucciones importaba su clave pública, escribía la
+variable y se quedaba con los respaldos **sin cifrar creyendo que estaban
+cifrados**; el aviso existía, pero iba al log del servicio, que nadie lee a
+diario.
+
+Dos reglas que se derivan de cómo se arregló:
+
+- **Solo se leen las variables que empiezan por `SICOT_RESPALDO_`.** El `.env`
+  no puede, por tanto, redefinir `PATH` ni nada ajeno al respaldo.
+- **El entorno manda sobre el archivo.** Un `Environment=` de la unidad o un
+  `VAR=x ./scripts/respaldo-sicot.sh` siguen ganando, así que se puede probar
+  una configuración distinta sin tocar el `.env`.
+
+Se hizo en el script y no con `EnvironmentFile=` en la unidad para que una
+corrida a mano y una del temporizador hagan lo mismo —si no, lanzarlo a mano
+para comprobar el cifrado habría dejado un volcado en claro— y para que
+`JWT_SECRET` y `DB_PASSWORD` no entren en el entorno de la unidad, donde
+`systemctl show` los mostraría.
+
 ### Cifrado: con clave pública (recomendado)
 
 En el servidor queda solo la clave **pública**, así que quien se lleve el disco

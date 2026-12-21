@@ -81,6 +81,7 @@ public class EtapaService {
         Subetapa subetapa = subetapaRepository.findById(subetapaId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Subetapa", subetapaId));
         SecurityUtils.verificarAccesoAlContrato(subetapa.getEtapa().getContrato());
+        TransicionesDeEstado.exigirQueAdmitaCambios(subetapa.getEtapa().getContrato());
 
         EstadoSubetapa anterior = subetapa.getEstado();
         // Antes esto era un setEstado directo: cualquier destino pasaba, y una

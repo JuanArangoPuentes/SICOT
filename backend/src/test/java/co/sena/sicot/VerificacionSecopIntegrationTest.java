@@ -121,6 +121,7 @@ class VerificacionSecopIntegrationTest extends PruebaDeIntegracion {
                         {"nombre":"Supervisor Ajeno Secop","email":"ajeno.secop@soy.sena.edu.co",
                          "password":"AjenoDelLote4*","telefono":"3000000000","rol":"SUPERVISOR"}
                         """));
+        darPorPropiasLasContrasenasAsignadas();
         String ajeno = login("ajeno.secop@soy.sena.edu.co", "AjenoDelLote4*");
 
         mockMvc.perform(get("/api/contratos/{id}/secop", contratoId).header("Authorization", "Bearer " + ajeno))
