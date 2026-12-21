@@ -435,6 +435,17 @@ export default function GestionPanel({
     setErrorContratos('')
   }
 
+  // Después de un cambio que el servidor ya aceptó (crear, corregir, activar,
+  // asignar, invitar), la tabla se recarga, pero un fallo de esa recarga no
+  // deshace lo hecho y no puede contarse como fallo del cambio. Hasta el
+  // 21-12-2026 caía en el mismo `catch`: un contrato creado se anunciaba como
+  // «No se pudo crear el contrato» (y al reintentar se duplicaba o chocaba con
+  // el número), y en una invitación cuyo correo no salió se perdía la clave,
+  // que solo viaja en esa respuesta, dejando una cuenta con la que nadie puede
+  // entrar. La tabla se pone al día en la siguiente recarga.
+  const recargarTrasUnCambio = () =>
+    recargarContratos().catch((err) => console.debug('No se pudo refrescar la tabla de contratos:', err))
+
   // Al volver a la ventana, la tabla se pone al día: un contrato que el otro
   // equipo creó, activó o reasignó aparece sin recargar la página. Un fallo de
   // fondo no toca lo que ya se ve ni enciende el aviso de error: la tabla buena
@@ -468,6 +479,11 @@ export default function GestionPanel({
     setRepresentanteLegal('')
     setLugarEjecucion('')
     setRegistroPresupuestal('')
+    // El plazo y la fecha de las garantías se añadieron el 09-12-2026 y no
+    // entraron en esta lista: el contrato siguiente los heredaba del anterior
+    // si su ficha no los traía o se llenaba a mano.
+    setPlazo('')
+    setFechaAprobacionGarantias('')
     setEnlaceSecop('')
     setApoyoSupervision('')
     setFechaDesignacion('')
@@ -631,7 +647,7 @@ export default function GestionPanel({
       setUploadState('done')
       const sup = supervisores.find((s) => String(s.id) === supervisor)
       setLastProcessedContract({ id: creado.numeroContrato, supervisor: sup?.nombre ?? '— Sin asignar —' })
-      await recargarContratos()
+      await recargarTrasUnCambio()
       // La designación nombra a alguien que todavía no tiene cuenta: el paso
       // siguiente es invitarlo, así que se abre la invitación con su nombre en
       // vez de dejar a Gestión buscando «Asignar supervisor» en la tabla. Si
@@ -729,7 +745,7 @@ export default function GestionPanel({
         correoContratista: cambio(edicion.correoContratista, contratoEnEdicion.correoContratista),
         telefonoContratista: cambio(edicion.telefonoContratista, contratoEnEdicion.telefonoContratista),
       })
-      await recargarContratos()
+      await recargarTrasUnCambio()
       cerrarEdicion()
     } catch (e) {
       setErrorEditar(motivoDelServidor(e, 'No se pudo guardar el contrato.'))
@@ -777,7 +793,7 @@ export default function GestionPanel({
     setErrorAsignar('')
     try {
       alAsignarSupervisor(await asignarSupervisor(contratoParaAsignar.id, Number(supervisorElegido)))
-      await recargarContratos()
+      await recargarTrasUnCambio()
       setContratoParaAsignar(null)
     } catch (e) {
       setErrorAsignar(motivoDelServidor(e, 'No se pudo asignar el supervisor.'))
@@ -811,7 +827,7 @@ export default function GestionPanel({
     try {
       const hecho = await invitarSupervisor(contratoParaAsignar.id, datos)
       alAsignarSupervisor(hecho.contrato)
-      await recargarContratos()
+      await recargarTrasUnCambio()
       // La cuenta nueva tiene que aparecer en la lista para la próxima
       // asignación; si falla, no es motivo para dar por mala la invitación.
       await recargarSupervisores().catch(() => {})
@@ -831,7 +847,7 @@ export default function GestionPanel({
     setErrorActivar('')
     try {
       await cambiarEstadoContrato(contratoParaActivar.id, 'ACTIVO')
-      await recargarContratos()
+      await recargarTrasUnCambio()
       setContratoParaActivar(null)
     } catch (e) {
       setErrorActivar(e instanceof ApiError ? e.message : 'No se pudo activar el contrato.')
