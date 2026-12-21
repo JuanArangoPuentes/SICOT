@@ -372,10 +372,17 @@ Los avisos de plazo solo corren con el contrato **Activo**.
   GCCON-F-031, GIL-F-010, ESUCON y GCCON-F-030): las contesta el propio sistema
   con los datos del contrato, en menos de un segundo, y se marcan como
   **Respuesta del sistema**.
+- **Preguntas comunes**: el saludo y el «gracias», el avance en porcentaje, los
+  documentos del contrato, la fecha, qué es un término («¿qué es el CDP?») y
+  cómo se hace algo en SICOT («¿cómo subo las fotos?», «¿dónde descargo el
+  acta?»). También las contesta el sistema, al instante.
 - **Órdenes**: «llévame al paso 3», abrir alertas o documentos. Las atiende sin
   el modelo.
-- **Preguntas abiertas**: van al modelo de IA del servidor y tardan más. La
-  respuesta se escribe en pantalla mientras se genera.
+- **Preguntas abiertas**: las que piden criterio sobre un caso («el contratista
+  entregó incompleto, ¿qué hago?») van al modelo de IA del servidor y tardan
+  más. La respuesta se escribe en pantalla mientras se genera. Si un mensaje
+  mezcla una pregunta común y un caso, la común se contesta con los datos del
+  sistema y solo el caso va al modelo.
 - **Tutorial** recorre con usted los sub-pasos del paso activo.
 
 En **Configuración → Mi Copiloto IA** puede cambiarle el nombre y el avatar, y

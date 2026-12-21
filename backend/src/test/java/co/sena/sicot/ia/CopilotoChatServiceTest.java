@@ -212,7 +212,9 @@ class CopilotoChatServiceTest {
      */
     @Test
     void elPromptDiceQueEn31Y32SiSeCarganLasFotosDeLaEntrega() {
-        servicio.responder(1L, "¿dónde subo la foto de la entrega?", null);
+        // «¿Dónde subo la foto de la entrega?» ya no llega al modelo desde el
+        // 21-12-2026 (la contesta OrdenDelSupervisor, ADR-023); esta sí.
+        servicio.responder(1L, "el contratista mandó las fotos por WhatsApp, ¿sirven igual?", null);
 
         // Y desde el 15-10-2026 también se carga algo en el 2.1: el acta firmada
         // y la evidencia de su envío. Decir que 3.1 y 3.2 eran los únicos
@@ -329,7 +331,7 @@ class CopilotoChatServiceTest {
     void unContratoSinContratistaSeDeclaraSinRegistrarEnVezDeQuedarEnBlanco() {
         contrato.setContratista(null);
 
-        servicio.responder(1L, "hola", null);
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", null);
 
         assertThat(promptCapturado()).contains("Contratista: sin registrar");
     }
@@ -400,7 +402,7 @@ class CopilotoChatServiceTest {
 
     @Test
     void unHistorialVacioNoAnadeUnBloqueDeConversacionPrevia() {
-        servicio.responder(1L, "hola", List.of());
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", List.of());
 
         assertThat(promptCapturado()).doesNotContain("CONVERSACIÓN PREVIA");
     }
@@ -411,7 +413,7 @@ class CopilotoChatServiceTest {
                 new ChatTurno("user", "   "),
                 new ChatTurno("ai", null));
 
-        servicio.responder(1L, "hola", historial);
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", historial);
 
         assertThat(promptCapturado()).doesNotContain("CONVERSACIÓN PREVIA");
     }
@@ -457,7 +459,7 @@ class CopilotoChatServiceTest {
 
     @Test
     void seLePideTextoLibreAlModeloYNoJson() {
-        servicio.responder(1L, "hola", null);
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", null);
 
         verify(ollamaClient).generar(anyString(), org.mockito.ArgumentMatchers.eq(false));
     }
@@ -785,14 +787,140 @@ class CopilotoChatServiceTest {
         verify(ollamaClient, never()).generar(anyString(), anyBoolean());
     }
 
+    /**
+     * Hasta el 21-12-2026 se le pedía que la preguntara aparte, y eso costaba
+     * la misma inferencia y una vuelta más (ADR-023). Ahora la parte exacta
+     * sale del atajo y solo el resto va al modelo.
+     */
     @Test
-    @DisplayName("si ningún atajo contesta la segunda mitad, se pide que la pregunte aparte")
-    void laSegundaMitadSinAtajoSeAvisa() {
-        String r = servicio.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null).respuesta();
+    @DisplayName("si ningún atajo contesta la segunda mitad, va al modelo ella sola")
+    void laSegundaMitadSinAtajoVaAlModeloElla() {
+        ChatResponse r = servicio.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null);
 
-        assertThat(r).startsWith("Acta de Inicio (GCCON-F-018).")
-                .endsWith("Sobre «dónde consigo la póliza»: pregúntemelo por separado y se lo respondo.");
+        assertThat(r.respuesta()).startsWith("Acta de Inicio (GCCON-F-018).")
+                .endsWith("\n\nTodavía no, le falta 4.2.")
+                .doesNotContain("pregúntemelo por separado");
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.MODELO);
+        String pregunta = bloqueDeLaPregunta(promptCapturado());
+        assertThat(pregunta).contains("dónde consigo la póliza").doesNotContain("acta de inicio");
+    }
+
+    @Test
+    @DisplayName("un caso contado después de una pregunta común no se pierde: va al modelo")
+    void elCasoDespuesDeUnaPreguntaComunNoSePierde() {
+        ChatResponse r = servicio.responder(1L,
+                "¿Cuánto vale el contrato? Y el contratista entregó incompleto, ¿qué hago?", null);
+
+        assertThat(r.respuesta()).startsWith("Valor del contrato: $10.000.000,00")
+                .endsWith("Todavía no, le falta 4.2.");
+        assertThat(bloqueDeLaPregunta(promptCapturado()))
+                .contains("el contratista entregó incompleto")
+                .doesNotContain("Cuánto vale");
+    }
+
+    /**
+     * La parte exacta no se adelanta como trozo: con el primer trozo dejan de
+     * salir los avisos de espera, y un proxy cortaría mientras el modelo lee.
+     */
+    @Test
+    @DisplayName("en vivo, los trozos son solo del modelo y la respuesta final une las dos partes")
+    void enVivoLosTrozosSonDelModeloYLaFinalLasUne() {
+        given(ollamaClient.generarEnVivo(anyString(), org.mockito.ArgumentMatchers.any())).willAnswer(i -> {
+            java.util.function.Consumer<String> alEscribir = i.getArgument(1);
+            alEscribir.accept("Revise la póliza ");
+            alEscribir.accept("en el SECOP II.");
+            return "Revise la póliza en el SECOP II.";
+        });
+        List<String> trozos = new ArrayList<>();
+
+        ChatResponse r = servicio.atender(1L, new ChatRequest("¿Qué es el acta de inicio y dónde consigo la póliza?",
+                null, null, null), trozos::add);
+
+        assertThat(trozos).containsExactly("Revise la póliza ", "en el SECOP II.");
+        assertThat(r.respuesta()).startsWith("Acta de Inicio (GCCON-F-018).")
+                .endsWith("\n\nRevise la póliza en el SECOP II.");
+    }
+
+    @Test
+    @DisplayName("si el modelo no está, la parte exacta de un mensaje mixto no se pierde")
+    void siElModeloNoEstaLaParteExactaNoSePierde() {
+        given(ollamaClient.generar(anyString(), anyBoolean()))
+                .willThrow(new IaNoDisponibleException("Ollama no responde"));
+
+        ChatResponse r = servicio.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null);
+
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.SISTEMA);
+        assertThat(r.respuesta()).startsWith("Acta de Inicio (GCCON-F-018).")
+                .endsWith("Sobre «dónde consigo la póliza»: el modelo de IA no está disponible en este momento. "
+                        + "Vuelva a preguntármelo en unos minutos.");
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ADR-023: lo común sin IA, y cada mensaje anota su camino
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @ParameterizedTest(name = "«{0}» no toca el modelo")
+    @ValueSource(strings = {"hola", "gracias", "¿quién eres?", "¿qué porcentaje llevo?", "¿qué documentos tengo?",
+            "¿cómo firmo el informe de supervisión?", "¿cómo cambio mi contraseña?", "¿qué es el RUT?",
+            "¿qué hora es?"})
+    @DisplayName("las preguntas comunes medidas el 21-12-2026 se contestan sin modelo")
+    void lasPreguntasComunesNoTocanElModelo(String pregunta) {
+        ChatResponse r = servicio.responder(1L, pregunta, null);
+
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.SISTEMA);
         verify(ollamaClient, never()).generar(anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("cada mensaje anota por qué camino se contestó, y la revisión cuenta como IA")
+    void cadaMensajeAnotaSuCamino() {
+        RegistroDeRutas registro = new RegistroDeRutas();
+        CopilotoChatService conRegistro = new CopilotoChatService(contratoService, etapaService, ollamaClient,
+                new GuiaDelPasoActual(), new FichaDeDocumentoFormal(), new FichaDelContrato(reloj),
+                new OrdenDelSupervisor(), cronogramaService, documentoService, reloj,
+                new RespuestasFrecuentes(reloj, new GuiaDelPasoActual()), registro, 5);
+
+        conRegistro.responder(1L, "hola", null);
+        conRegistro.responder(1L, "¿en qué paso voy?", null);
+        conRegistro.responder(1L, "¿qué porcentaje llevo?", null);
+        conRegistro.responder(1L, "¿qué riesgos ve en este contrato?", null);
+        conRegistro.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null);
+
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.CONVERSACION)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.GUIA_DEL_PASO)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.FRECUENTE)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.MODELO)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.MIXTA)).isEqualTo(1);
+        assertThat(registro.proporcionSinIa()).isEqualTo(3.0 / 5);
+    }
+
+    /**
+     * El precalentado mandaba «hola» por responder(); desde que «hola» lo
+     * contesta RespuestasFrecuentes, eso habría dejado el precalentado sin
+     * calentar nada. Tiene que seguir llegando al modelo, con el prefijo del
+     * contrato, y sin contarse como una pregunta del supervisor.
+     */
+    @Test
+    @DisplayName("el precalentado sigue llegando al modelo aunque «hola» ya no lo necesite")
+    void elPrecalentadoSigueLlegandoAlModelo() {
+        RegistroDeRutas registro = new RegistroDeRutas();
+        CopilotoChatService conRegistro = new CopilotoChatService(contratoService, etapaService, ollamaClient,
+                new GuiaDelPasoActual(), new FichaDeDocumentoFormal(), new FichaDelContrato(reloj),
+                new OrdenDelSupervisor(), cronogramaService, documentoService, reloj,
+                new RespuestasFrecuentes(reloj, new GuiaDelPasoActual()), registro, 5);
+
+        conRegistro.precalentar(1L);
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(ollamaClient, timeout(5_000)).generar(prompt.capture(), anyBoolean());
+        assertThat(prompt.getValue()).contains("CO1.PCCNTR.7986334").contains("hola");
+        assertThat(registro.proporcionSinIa()).isZero();
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.MODELO)).isZero();
+    }
+
+    private static String bloqueDeLaPregunta(String prompt) {
+        int desde = prompt.indexOf("PREGUNTA DEL SUPERVISOR");
+        return prompt.substring(desde, prompt.indexOf("Recuerde:", desde));
     }
 
     // ─────────────────────────────────────────────────────────────────────────

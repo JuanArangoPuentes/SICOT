@@ -257,4 +257,64 @@ class OrdenDelSupervisorTest {
         assertThat(orden.interpretar("llévame al paso 3", List.of(), List::of, Optional::empty)).isEmpty();
         assertThat(orden.interpretar(null, null, List::of, Optional::empty)).isEmpty();
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ADR-023: la orden dicha como pregunta («¿cómo subo las fotos?»)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @ParameterizedTest(name = "«{0}» → {1} {2}")
+    @CsvSource(delimiter = '|', textBlock = """
+            ¿Cómo subo las fotos de la entrega?          | ABRIR_EVIDENCIA     | 3.2
+            ¿cómo tomo la foto?                          | ABRIR_EVIDENCIA     | 3.2
+            ¿Cómo firmo el informe de supervisión?       | ABRIR_DOCUMENTO     | 3.4
+            ¿cómo genero el acta de recibo?              | ABRIR_DOCUMENTO     | 4.3
+            ¿Cómo puedo descargar el acta de inicio?     | DESCARGAR_DOCUMENTO | 2.1
+            ¿dónde descargo el acta de inicio?           | DESCARGAR_DOCUMENTO | 2.1
+            ¿cómo marco un sub-paso como completado?     | ABRIR_EVIDENCIA     | 3.2
+            ¿dónde veo las alertas?                      | MOSTRAR_ALERTAS     |
+            ¿cómo hago para abrir el paso 4?             | IR_A_PASO           |
+            """)
+    @DisplayName("«¿cómo subo…?», «¿dónde descargo…?»: la misma pantalla que la orden")
+    void laOrdenDichaComoPreguntaAbreLaMismaPantalla(String pregunta, TipoAccion tipo, String subpaso) {
+        ChatResponse r = interpretar(pregunta).orElseThrow();
+
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.SISTEMA);
+        assertThat(r.accion().tipo()).as(pregunta).isEqualTo(tipo);
+        assertThat(r.accion().subpaso()).as(pregunta).isEqualTo(subpaso);
+    }
+
+    @ParameterizedTest(name = "«{0}» no es una orden")
+    @ValueSource(strings = {
+            // Tercera persona: pregunta por otro, no por el botón.
+            "¿Cómo firma el contratista el acta?",
+            // La contesta la ficha del documento, con su ficha completa.
+            "¿Cómo se firma el informe de supervisión?",
+            // La contesta FichaDelInsumo, que además dice dónde se consigue.
+            "¿Dónde subo la factura?",
+            // Un caso: va al modelo.
+            "¿cómo subo las fotos si el contratista no me dejó entrar a la bodega?",
+            "¿cómo hago?"})
+    @DisplayName("lo que no pregunta por el botón no se toma por una orden")
+    void loQueNoPreguntaPorElBotonNoEsOrden(String pregunta) {
+        assertThat(interpretar(pregunta)).as(pregunta).isEmpty();
+    }
+
+    @Test
+    @DisplayName("«¿cómo cambio mi contraseña?» dice dónde está, sin cambiarla")
+    void cambiarLaContrasenaDiceDondeEsta() {
+        ChatResponse r = interpretar("¿Cómo cambio mi contraseña?").orElseThrow();
+
+        assertThat(r.respuesta()).startsWith("Yo no puedo cambiar su contraseña")
+                .contains("«Cambiar contraseña»")
+                .contains("al menos 12 caracteres");
+        assertThat(r.accion()).isNull();
+    }
+
+    @Test
+    void comoHagoLaOrdenSacaElVerbo() {
+        assertThat(OrdenDelSupervisor.comoHagoLaOrden("como subo las fotos")).contains("subir las fotos");
+        assertThat(OrdenDelSupervisor.comoHagoLaOrden("como puedo descargar el acta")).contains("descargar el acta");
+        assertThat(OrdenDelSupervisor.comoHagoLaOrden("como firma el contratista")).isEmpty();
+        assertThat(OrdenDelSupervisor.comoHagoLaOrden("que es el acta")).isEmpty();
+    }
 }
