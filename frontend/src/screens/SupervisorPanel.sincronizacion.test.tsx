@@ -84,7 +84,7 @@ function pasos(): Step[] {
   ]
 }
 
-async function montar(vista: Tab = 'contrato') {
+async function montar(vista: Tab = 'contrato', pasosIniciales: Step[] = pasos()) {
   const setSteps = vi.fn()
   const onRefreshRegistros = vi.fn().mockResolvedValue(undefined)
   const onContratoActualizado = vi.fn()
@@ -93,7 +93,7 @@ async function montar(vista: Tab = 'contrato') {
       <SupervisorPanel
         vista={vista}
         onCambiarVista={vi.fn()}
-        steps={pasos()}
+        steps={pasosIniciales}
         setSteps={setSteps}
         usuario={sesionSupervisor()}
         contrato={contrato()}
@@ -143,6 +143,85 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+/**
+ * El paso 1 con un solo sub-paso (el último) y el paso 2 detrás. `segundoCerrado`
+ * dice si el 2.1 ya está cerrado: se llega a él desde Documentos o desde el
+ * Copiloto, así que puede cerrarse antes que el paso 1.
+ */
+function pasosConElSiguiente(segundoCerrado: boolean): Step[] {
+  return [
+    {
+      id: 1,
+      title: 'INICIO — Estudios y Suscripción',
+      status: 'active',
+      subSteps: [
+        {
+          id: '1.1',
+          label: 'Revisar estudios previos',
+          responsible: 'Supervisor',
+          document: 'Ficha',
+          completed: false,
+          apiId: 11,
+        },
+      ],
+    },
+    {
+      id: 2,
+      title: 'ACTA DE INICIO',
+      status: segundoCerrado ? 'active' : 'pending',
+      subSteps: [
+        {
+          id: '2.1',
+          label: 'Recibir el acta',
+          responsible: 'Supervisor',
+          document: 'Acta',
+          completed: segundoCerrado,
+          apiId: 21,
+        },
+        {
+          id: '2.2',
+          label: 'Contactos SST',
+          responsible: 'Supervisor',
+          document: 'Correo',
+          completed: false,
+          apiId: 22,
+        },
+      ],
+    },
+  ]
+}
+
+/** Cierra el 1.1, que es el último del paso 1, confirmando sin la revisión del Copiloto. */
+async function cerrarElPasoUno() {
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /iniciar paso 1/i })))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /marcar completado/i })))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /confirmar paso 1 .*sin revisión/i })))
+}
+
+describe('SupervisorPanel — cerrar el último sub-paso de un paso', () => {
+  it('pone en curso el primer sub-paso del paso siguiente', async () => {
+    vi.mocked(cambiarEstadoSubetapa).mockResolvedValue({ id: 11, estado: 'COMPLETADA' } as never)
+    await montar('contrato', pasosConElSiguiente(false))
+
+    await cerrarElPasoUno()
+
+    expect(cambiarEstadoSubetapa).toHaveBeenCalledWith(1, { id: 11, codigo: '1.1' }, 'COMPLETADA')
+    expect(cambiarEstadoSubetapa).toHaveBeenCalledWith(1, { id: 21, codigo: '2.1' }, 'EN_CURSO')
+  })
+
+  it('no reabre el primer sub-paso del paso siguiente si ya estaba cerrado', async () => {
+    // Hasta el 21-12-2026 se mandaba EN_CURSO igual, y el servidor lo tomaba
+    // como un retroceso: el 2.1 cerrado volvía a quedar abierto.
+    vi.mocked(cambiarEstadoSubetapa).mockResolvedValue({ id: 11, estado: 'COMPLETADA' } as never)
+    await montar('contrato', pasosConElSiguiente(true))
+
+    await cerrarElPasoUno()
+
+    expect(cambiarEstadoSubetapa).toHaveBeenCalledWith(1, { id: 11, codigo: '1.1' }, 'COMPLETADA')
+    expect(cambiarEstadoSubetapa).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('SupervisorPanel — cerrar un sub-paso', () => {
