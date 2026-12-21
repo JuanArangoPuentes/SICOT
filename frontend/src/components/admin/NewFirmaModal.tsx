@@ -50,8 +50,14 @@ export function NewFirmaModal({
     onCreate(mapFirma(creada))
   }
 
+  // Una vez asignada, la firma ya existe en el servidor: cerrar con la X, con
+  // Escape o pulsando fuera es lo mismo que «Aceptar». Hasta el 21-12-2026
+  // cerrar así la dejaba fuera de la tabla y el avance seguía diciendo «Sin
+  // firma electrónica» hasta recargar. Es lo que ya hacía NewUserModal.
+  const cerrar = () => (creada ? confirmar() : onClose())
+
   return (
-    <Modal title="Asignar firma electrónica" onClose={onClose} width={480}>
+    <Modal title="Asignar firma electrónica" onClose={cerrar} width={480}>
       {phase === 'form' && (
         <>
           {activos.length === 0 ? (
