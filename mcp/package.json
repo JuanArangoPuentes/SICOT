@@ -1,6 +1,6 @@
 {
   "name": "sicot-mcp",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "private": true,
   "author": "Juan Santiago Arango Puentes",
   "type": "module",
@@ -9,7 +9,8 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "test": "tsc -p tsconfig.test.json && node --test \"dist-test/**/*.test.js\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

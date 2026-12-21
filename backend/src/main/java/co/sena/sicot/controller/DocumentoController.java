@@ -2,11 +2,14 @@ package co.sena.sicot.controller;
 
 import co.sena.sicot.exception.BusinessException;
 import co.sena.sicot.dto.documento.DocumentoResponse;
+import co.sena.sicot.dto.documento.FirmarDocumentoRequest;
 import co.sena.sicot.dto.documento.VerificacionIntegridadResponse;
 import co.sena.sicot.dto.ia.GenerarDocumentoRequest;
 import co.sena.sicot.entity.Documento;
 import co.sena.sicot.ia.GeneracionRepetible;
+import co.sena.sicot.security.SecurityUtils;
 import co.sena.sicot.service.ArchivoValidator;
+import co.sena.sicot.service.AuthService;
 import co.sena.sicot.service.DocumentoService;
 import co.sena.sicot.service.LimitadorDeArchivos;
 import co.sena.sicot.service.NombreDeDescarga;
@@ -17,6 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -43,6 +47,12 @@ public class DocumentoController {
     /** Estado de integridad del documento que acompaña a cada descarga. */
     static final String CABECERA_INTEGRIDAD = "X-SICOT-Integridad";
 
+    /** Estado de la firma criptográfica de SICOT en la descarga (V31). */
+    static final String CABECERA_FIRMA = "X-SICOT-Firma";
+
+    /** Estado del sello de tiempo RFC 3161 en la descarga (V31). */
+    static final String CABECERA_SELLO = "X-SICOT-Sello";
+
     private final DocumentoService documentoService;
     private final GeneracionRepetible generacionRepetible;
 
@@ -54,12 +64,21 @@ public class DocumentoController {
      */
     private final LimitadorDeArchivos limitadorDeArchivos;
 
+    /**
+     * Reautenticación al firmar. Va en el controlador y no en
+     * {@code DocumentoService.firmar} por lo mismo que {@code AuthService.login}
+     * no es {@code @Transactional}: la comparación con BCrypt tarda ~100 ms de
+     * CPU y no debe retener una conexión del pool.
+     */
+    private final AuthService authService;
+
     public DocumentoController(DocumentoService documentoService,
                                GeneracionRepetible generacionRepetible,
-                               LimitadorDeArchivos limitadorDeArchivos) {
+                               LimitadorDeArchivos limitadorDeArchivos, AuthService authService) {
         this.documentoService = documentoService;
         this.generacionRepetible = generacionRepetible;
         this.limitadorDeArchivos = limitadorDeArchivos;
+        this.authService = authService;
     }
 
     @Operation(summary = "Listar documentos de un contrato")
@@ -184,6 +203,8 @@ public class DocumentoController {
                 // petición. La verificación legible para una persona está en
                 // GET /{id}/verificacion.
                 .header(CABECERA_INTEGRIDAD, integridad.name())
+                .header(CABECERA_FIRMA, documentoService.estadoDeFirmaCriptografica(documento).name())
+                .header(CABECERA_SELLO, documentoService.estadoDelSello(documento).name())
                 // mediaTypeSeguro y no parseMediaType: esta cadena viene de la
                 // base, y las filas anteriores a la corrección del Content-Type
                 // pueden contener un valor que parseMediaType rechaza — lo que
@@ -194,7 +215,9 @@ public class DocumentoController {
 
     @Operation(summary = "Verificar que un documento firmado no cambió desde que se firmó",
             description = "Recalcula el SHA-256 del contenido almacenado y lo compara con la huella "
-                    + "registrada en el momento de la firma.")
+                    + "registrada en el momento de la firma. Si el documento tiene firma criptográfica de SICOT "
+                    + "y sello de tiempo RFC 3161, también dice si son válidos y devuelve la firma, la clave "
+                    + "pública y el token para comprobarlos fuera de SICOT.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Resultado de la verificación",
                     content = @Content(schema = @Schema(implementation = VerificacionIntegridadResponse.class))),
@@ -253,22 +276,27 @@ public class DocumentoController {
     }
 
     @Operation(summary = "Firmar un documento con la firma electrónica de la cuenta actual",
-            description = "Solo lo firma el supervisor asignado al contrato. Un documento generado por SICOT exige "
-                    + "?huellaRevisada= (la huellaDelBorrador que devolvió la generación): solo se firma si el "
-                    + "borrador sigue siendo el que el supervisor revisó; sin ella o con otra, 400. En un documento "
-                    + "cargado es opcional.")
+            description = "Solo lo firma el supervisor asignado al contrato, y debe reescribir su contraseña en el "
+                    + "cuerpo: la sesión abierta demuestra quién entró hace hasta 8 horas, no quién está frente al "
+                    + "teclado ahora. Un documento generado por SICOT exige además huellaRevisada (la "
+                    + "huellaDelBorrador que devolvió la generación): solo se firma si el borrador sigue siendo el "
+                    + "que el supervisor revisó; sin ella o con otra, 400. En un documento cargado es opcional.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Documento firmado",
                     content = @Content(schema = @Schema(implementation = DocumentoResponse.class))),
-            @ApiResponse(responseCode = "400", description = "No se puede firmar: ya está firmado o sin contenido, "
-                    + "falta la huella del borrador revisado o ya no es ese, quien firma no es el supervisor del "
-                    + "contrato, no tiene firma electrónica activa o no se pudo poner la firma visible",
+            @ApiResponse(responseCode = "400", description = "No se puede firmar: la contraseña no es correcta, ya "
+                    + "está firmado o sin contenido, falta la huella del borrador revisado o ya no es ese, quien "
+                    + "firma no es el supervisor del contrato, no tiene firma electrónica activa o no se pudo poner "
+                    + "la firma visible",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "401", description = "No autenticado",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "403", description = "Sin rol SUPERVISOR",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "404", description = "Documento no encontrado, o de un contrato que no es el asignado a este supervisor",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "429", description = "Demasiados intentos con la contraseña equivocada; "
+                    + "reintente más tarde (la cabecera Retry-After indica cuántos segundos)",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "500", description = "Error interno del servidor",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class)))
@@ -279,10 +307,21 @@ public class DocumentoController {
     // vuelve a comprobar contra el contrato (auditoría del 02-10-2026).
     @PreAuthorize("hasRole('SUPERVISOR')")
     public ResponseEntity<DocumentoResponse> firmar(@PathVariable Long contratoId, @PathVariable Long id,
-                                                    @RequestParam(required = false) String huellaRevisada) {
+                                                    @Valid @RequestBody FirmarDocumentoRequest request,
+                                                    HttpServletRequest peticion) {
+        // Antes de cualquier otra cosa, y fuera de cualquier transacción: ver
+        // el comentario del campo authService más arriba.
+        authService.confirmarContrasena(SecurityUtils.currentUsuario(), request.contrasena(),
+                peticion.getRemoteAddr());
         // Firmar es la operación más cara en memoria de las tres: estampar la
         // firma visible produce un segundo PDF completo junto al original.
-        return ResponseEntity.ok(limitadorDeArchivos.ejecutar("firmar documento",
-                () -> documentoService.firmar(contratoId, id, huellaRevisada)));
+        DocumentoResponse firmado = limitadorDeArchivos.ejecutar("firmar documento",
+                () -> documentoService.firmar(contratoId, id, request.huellaRevisada()));
+        // El sello de tiempo va después y fuera del limitador: la firma ya está
+        // guardada, y lo que queda es esperar a una autoridad externa, que no
+        // gasta memoria ni debe retener una conexión. Si no responde, el
+        // documento queda firmado sin sello (DocumentoService.sellarFirma).
+        documentoService.sellarFirma(id);
+        return ResponseEntity.ok(firmado);
     }
 }

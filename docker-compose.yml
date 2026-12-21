@@ -137,6 +137,9 @@ services:
       # servidor, todo comando tiene que cargar ese archivo (COMPOSE_FILE en el
       # .env, ver .env.example): un `up` con solo este deja el backend sin
       # secreto, o en "dev" con el secreto publicado.
+      #
+      # FIRMA_HMAC_SECRET: mismo trato, por el mismo motivo. Tampoco se define
+      # aquí; el perfil "dev" trae su propio valor de conveniencia.
       # Solo los orígenes del navegador. Los de la aplicación de escritorio y del
       # APK (http://tauri.localhost, tauri://localhost) los añade SecurityConfig
       # siempre: no dependen del despliegue, y cuando vivían aquí un
@@ -242,8 +245,14 @@ services:
       SICOT_VIGILANCIA_HABILITADA:
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # Solo en este equipo (127.0.0.1). Antes se publicaba en todas las
+    # interfaces: con el perfil "dev" y su clave JWT publicada, cualquiera en el
+    # Wi-Fi podía hablarle a la API directo y en claro. Desde otro equipo se
+    # entra por el 8443 del frontend, que ya pasa /api al backend; el 8080 solo
+    # lo usan, en este mismo equipo, Vite y la aplicación de escritorio en
+    # desarrollo (http://localhost:8080).
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
       interval: 10s
@@ -300,8 +309,15 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    # Por defecto solo en este equipo. Para la prueba desde otros equipos de la
+    # red, «Prender SICOT.bat» (scripts/servidor/prender-sicot.ps1) pone
+    # SICOT_ESCUCHA_WEB=0.0.0.0 a propósito y propone la regla del cortafuegos
+    # limitada a la subred local. Así un `docker compose up` suelto, en este
+    # portátil o por error en el servidor, no deja la pila de desarrollo
+    # abierta en la red. En producción este puerto no se publica (ver
+    # docker-compose.prod.yml): se entra por el proxy con TLS.
     ports:
-      - "8443:8443"
+      - "${SICOT_ESCUCHA_WEB:-127.0.0.1}:8443:8443"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8443/"]
       interval: 10s

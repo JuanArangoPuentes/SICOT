@@ -13,6 +13,9 @@ const transport = new StdioClientTransport({
     SICOT_API_URL: process.env.SICOT_API_URL ?? "http://localhost:8080",
     SICOT_EMAIL: process.env.SICOT_EMAIL ?? "",
     SICOT_PASSWORD: process.env.SICOT_PASSWORD ?? "",
+    // Se pasa tal cual para poder probar los dos modos; sin ella el servidor
+    // arranca en solo lectura y la lista no trae las herramientas de escritura.
+    ...(process.env.SICOT_MCP_SOLO_LECTURA ? { SICOT_MCP_SOLO_LECTURA: process.env.SICOT_MCP_SOLO_LECTURA } : {}),
   },
 });
 

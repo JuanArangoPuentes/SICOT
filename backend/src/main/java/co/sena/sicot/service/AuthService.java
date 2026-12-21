@@ -20,6 +20,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.UUID;
+
 @Service
 public class AuthService {
 
@@ -36,14 +38,14 @@ public class AuthService {
      * es medible desde fuera y convierte el login en un verificador de qué
      * correos institucionales tienen cuenta — precisamente lo que el mensaje
      * de error idéntico trataba de ocultar.
+     *
+     * <p>Se genera al arrancar con el mismo codificador que guarda las
+     * contraseñas, y no como una constante: antes era un hash fijo de costo 10,
+     * y si se subía {@code sicot.security.bcrypt-fuerza} las cuentas reales
+     * tardaban más que el señuelo y la diferencia volvía a delatar los correos.
+     * La contraseña de origen es aleatoria y no se guarda en ninguna parte.
      */
-    // Semgrep marca esta constante como "hash BCrypt filtrado". No lo es: es un
-    // hash señuelo cuyo texto original no es la contraseña de ninguna cuenta y
-    // contra el que nunca se autentica a nadie (ver arriba). Se silencia por
-    // regla y no por archivo para que un hash de verdad pegado aquí sí salte.
-    private static final String HASH_SEÑUELO =
-            // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
-            "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+    private final String hashSeñuelo;
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
@@ -58,6 +60,7 @@ public class AuthService {
                        RastroDeIngresos rastro, AvisoDeSeguridad seguridad) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
+        this.hashSeñuelo = passwordEncoder.encode(UUID.randomUUID().toString());
         this.jwtService = jwtService;
         this.loginAttemptService = loginAttemptService;
         this.rastro = rastro;
@@ -66,8 +69,8 @@ public class AuthService {
 
     /**
      * <h2>Por qué no es {@code @Transactional}</h2>
-     * BCrypt tarda deliberadamente unos 100 ms de CPU (el doble si la
-     * contraseña trae espacios). Con todo el método en una transacción, la
+     * BCrypt tarda deliberadamente unos 100 ms de CPU, y cada inicio de
+     * sesión hace dos comparaciones (ver {@code coincide}). Con todo el método en una transacción, la
      * conexión de Hikari que tomó {@code findByEmail} quedaba retenida mientras
      * tanto: una ráfaga de logins sin autenticar ocupaba las diez conexiones del
      * pool esperando turno de CPU, y el resto de la API respondía con timeouts.
@@ -100,7 +103,7 @@ public class AuthService {
             usuario = usuarioRepository.findByEmail(email).orElse(null);
             // Se compara siempre, exista el usuario o no: contra su hash real o
             // contra el señuelo. Es lo que iguala los tiempos de respuesta.
-            String hash = usuario != null ? usuario.getPassword() : HASH_SEÑUELO;
+            String hash = usuario != null ? usuario.getPassword() : hashSeñuelo;
             passwordCorrecta = coincide(request.password(), hash);
         } catch (RuntimeException e) {
             // No se llegó a saber si las credenciales eran buenas (la base no
@@ -127,11 +130,16 @@ public class AuthService {
             // También cuenta como fallo: si no, una cuenta desactivada sería un
             // objetivo con intentos ilimitados para adivinar su contraseña, que
             // seguirá siendo válida el día que se reactive.
+            //
+            // Y responde lo mismo que una contraseña equivocada: este mensaje
+            // solo se ve cuando la contraseña es la correcta, así que uno propio
+            // («la cuenta está inactiva») le confirmaba la contraseña a quien la
+            // estuviera adivinando. El motivo real queda en el registro y en la
+            // vigilancia, que es donde el administrador lo busca.
             log.warn("Login rechazado: la cuenta {} está inactiva.", email);
             seguridad.anotar(TipoEventoDeSeguridad.CUENTA_INACTIVA, origen, email,
                     "Alguien conoce esta cuenta e intentó entrar después de desactivarla.");
-            throw new CredencialesInvalidasException(
-                    "El usuario está inactivo. Contacte al administrador.");
+            throw new CredencialesInvalidasException("Credenciales inválidas.");
         }
         loginAttemptService.registrarExito(email, origen);
         String token = jwtService.generateToken(usuario);
@@ -213,10 +221,43 @@ public class AuthService {
                 guardado.getEmail(), guardado.getRol(), guardado.isContrasenaTemporal());
     }
 
-    private boolean coincide(String password, String hash) {
-        if (passwordEncoder.matches(password, hash)) {
-            return true;
+    /**
+     * Confirma que esa contraseña es la de esa cuenta, sin cambiar nada.
+     *
+     * <p>Es la reautenticación que exige firmar un documento (revisión del
+     * 16-12-2026, a pedido de Juan): la sesión abierta demuestra quién entró
+     * hace hasta 8 horas, no quién está frente al teclado en este instante. Un
+     * equipo con la sesión abierta y sin bloquear dejaba firmar a cualquiera a
+     * nombre del supervisor, sin que nada lo distinguiera de una firma
+     * legítima.
+     *
+     * <p>Mismo límite de intentos que el login y el cambio de contraseña
+     * ({@link LoginAttemptService}): sin él, «firmar» sería una forma más de
+     * adivinar la contraseña sin que nada la frene.
+     *
+     * @param origen dirección de red de la petición, para el límite por IP
+     * @throws BusinessException si la contraseña no es correcta. 400 y no 401:
+     *         la sesión sigue siendo válida, lo que falla es un dato del
+     *         formulario, y un 401 haría que la aplicación cerrara la sesión.
+     */
+    public void confirmarContrasena(Usuario usuario, String contrasena, String origen) {
+        String correo = usuario.getEmail();
+        loginAttemptService.reservarIntento(correo, origen);
+        boolean correcta;
+        try {
+            correcta = coincide(contrasena, usuario.getPassword());
+        } catch (RuntimeException e) {
+            loginAttemptService.liberarIntento(correo, origen);
+            throw e;
         }
+        if (!correcta) {
+            log.warn("Reautenticación para firmar rechazada para {}: la contraseña no coincide.", correo);
+            throw new BusinessException("La contraseña no es correcta: no se firmó.");
+        }
+        loginAttemptService.registrarExito(correo, origen);
+    }
+
+    private boolean coincide(String password, String hash) {
         // Una contraseña pegada desde el correo de credenciales (o desde un
         // chat) suele arrastrar un espacio al final, que no se ve en el campo.
         // El 25-09-2026 eso dejó fuera al supervisor de prueba en el escritorio
@@ -225,10 +266,17 @@ public class AuthService {
         // empezar ni terminar en espacio (ver CrearUsuarioRequest), así que
         // quitarlos solo puede recuperar lo que la persona quiso escribir.
         // Se prueba primero tal cual, por si una cuenta anterior tuviera uno de
-        // verdad, y la segunda comparación también va contra el señuelo cuando
-        // el usuario no existe, para no delatar por el tiempo qué correos hay.
+        // verdad.
+        //
+        // Se hacen SIEMPRE dos comparaciones, haya espacios o no y acierte o no
+        // la primera: antes la segunda solo corría a veces, y el tiempo de
+        // respuesta (una o dos veces BCrypt) contaba qué había pasado. Cuando no
+        // hay nada que recortar, la segunda va contra el señuelo y no cuenta.
+        boolean talCual = passwordEncoder.matches(password, hash);
         String sinEspacios = password.strip();
-        return !sinEspacios.isEmpty() && !sinEspacios.equals(password)
-                && passwordEncoder.matches(sinEspacios, hash);
+        boolean hayQueRecortar = !sinEspacios.isEmpty() && !sinEspacios.equals(password);
+        boolean recortada = passwordEncoder.matches(hayQueRecortar ? sinEspacios : password,
+                hayQueRecortar ? hash : hashSeñuelo);
+        return talCual || (hayQueRecortar && recortada);
     }
 }

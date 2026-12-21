@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CLAVE_SERVIDOR } from './api/client'
+import { cambiosDeLaCola, enviarOEncolar, reiniciarLaColaParaPruebas } from './colaDeCambios'
 import { clearSession, getSession, olvidarSesionVencida, saveSession } from './session'
 import type { AuthResponse } from './api/types'
 
@@ -68,6 +70,48 @@ describe('session', () => {
     // La comprobación local es solo una optimización de experiencia de uso; la
     // autoridad sobre la validez del token siempre es el backend.
     expect(getSession()).not.toBeNull()
+  })
+
+  /**
+   * Revisión del 15-12-2026: la cola de cambios sin enviar se guardaba solo
+   * por `usuarioId`. SICOT permite apuntar la misma instalación a otro
+   * Centro sin cerrar sesión primero (ADR-016; `Settings` cierra la sesión
+   * pero conserva la cola, que es trabajo sin enviar). Si luego entraba una
+   * cuenta con el mismo id en el servidor nuevo, esa cola se reenviaba contra
+   * el servidor equivocado. La cola tiene que verse solo con el servidor con
+   * el que se hizo, y seguir intacta — sin perderse — cuando se vuelve a él.
+   */
+  describe('la cola de cambios sin enviar es de cada servidor, no solo de cada cuenta', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('no se mezcla entre servidores y sigue intacta al volver al suyo', async () => {
+      await reiniciarLaColaParaPruebas()
+      // Sin red hacia ninguna parte: todo lo que se intente enviar se encola.
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+      )
+
+      saveSession(sesion(tokenQueExpiraEn(3600))) // servidor A: el de compilación
+      await enviarOEncolar({
+        tipo: 'estado-subetapa',
+        contratoId: 1,
+        subetapaId: 22,
+        codigo: '2.2',
+        estado: 'COMPLETADA',
+      })
+      await vi.waitFor(() => expect(cambiosDeLaCola()).toHaveLength(1))
+
+      localStorage.setItem(CLAVE_SERVIDOR, 'https://otro-centro.example.org')
+      saveSession(sesion(tokenQueExpiraEn(3600))) // mismo usuarioId, servidor B
+      await vi.waitFor(() => expect(cambiosDeLaCola()).toHaveLength(0))
+
+      localStorage.removeItem(CLAVE_SERVIDOR)
+      saveSession(sesion(tokenQueExpiraEn(3600))) // de vuelta al servidor A
+      await vi.waitFor(() => expect(cambiosDeLaCola()).toHaveLength(1))
+    })
   })
 
   it('cerrar sesión la borra de localStorage', () => {

@@ -128,7 +128,7 @@ class AuthIntegrationTest extends PruebaDeIntegracion {
                                 {"email":"inactivo@soy.sena.edu.co","password":"ClaveTest123"}
                                 """))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("El usuario está inactivo. Contacte al administrador."));
+                .andExpect(jsonPath("$.message").value("Credenciales inválidas."));
     }
 
     private String login(String email, String password) throws Exception {

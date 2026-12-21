@@ -6,7 +6,10 @@ import {
   cambiosDeLaCola,
   colaDe,
   descartarCambio,
+  enviarCambiosAprobados,
   enviarOEncolar,
+  esperaAprobacion,
+  hayCambiosSinAprobar,
   reenviarLaCola,
   reiniciarLaColaParaPruebas,
   reintentarCambio,
@@ -279,6 +282,35 @@ describe('colaDeCambios', () => {
       expect(servidor.estado.entregas).toEqual([{ numero: 1, ...PRIMERA }])
     })
 
+    /**
+     * Revisión del 15-12-2026: dos ediciones del propio supervisor, una tras
+     * otra sin red, quedaban como dos cambios con la misma base. Al reenviar,
+     * la primera se aplicaba y la segunda dejaba de coincidir con esa base
+     * —porque la primera ya se había aplicado, no porque alguien más la
+     * hubiera tocado— y se rechazaba como un conflicto con un tercero,
+     * perdiendo de la pantalla la edición más reciente.
+     */
+    it('dos ediciones propias seguidas a la misma lista no se confunden entre sí con un conflicto', async () => {
+      await obtenerEntregasAcordadas(1) // la base: vacía
+      servidor.estado.conectado = false
+      await guardarEntregasAcordadas(1, [PRIMERA])
+      const SEGUNDA = { fecha: '2026-11-22', descripcion: 'Segunda entrega' }
+      await guardarEntregasAcordadas(1, [PRIMERA, SEGUNDA])
+
+      // Las dos ediciones a la misma lista quedan como un solo pendiente.
+      expect(cambiosDeLaCola()).toHaveLength(1)
+
+      servidor.estado.conectado = true
+      const r = await reenviarLaCola()
+
+      expect(r).toEqual({ enviados: 1, rechazados: 0, detenido: null })
+      expect(enviadas(servidor.estado)).toEqual(['PUT /api/contratos/1/entregas-acordadas'])
+      expect(servidor.estado.entregas).toEqual([
+        { numero: 1, ...PRIMERA },
+        { numero: 2, ...SEGUNDA },
+      ])
+    })
+
     it('si el servidor ya tiene exactamente lo suyo, se da por enviado sin volver a mandarlo', async () => {
       await obtenerEntregasAcordadas(1)
       servidor.estado.conectado = false
@@ -330,6 +362,86 @@ describe('colaDeCambios', () => {
     expect(cambiosDeLaCola()).toHaveLength(0)
     await colaDe('42') // vuelve el dueño
     expect(cambiosDeLaCola()).toHaveLength(1)
+  })
+
+  describe('lo guardado en otra sesión espera a que el supervisor lo apruebe (hallazgo M9)', () => {
+    /** Deja dos cierres en la cola, hechos en una sesión que luego se cerró. */
+    async function guardadosEnOtraSesion() {
+      servidor.estado.conectado = false
+      await cerrar(22, '2.2')
+      await cerrar(23, '2.3')
+      await colaDe(null) // cierre de sesión (o recarga: la memoria se pierde)
+      await colaDe('42') // vuelve a entrar, ya con red
+      servidor.estado.conectado = true
+    }
+
+    it('el reenvío automático no los manda: se detiene y lo dice', async () => {
+      await guardadosEnOtraSesion()
+
+      expect(hayCambiosSinAprobar()).toBe(true)
+      const r = await reenviarLaCola()
+
+      expect(r).toEqual({ enviados: 0, rechazados: 0, detenido: 'sin-confirmar' })
+      expect(enviadas(servidor.estado)).toEqual([])
+      expect(cambiosDeLaCola()).toHaveLength(2)
+    })
+
+    it('«Enviar N cambios» los aprueba y salen en orden', async () => {
+      await guardadosEnOtraSesion()
+      const ids = cambiosDeLaCola().map((c) => c.id)
+
+      const r = await enviarCambiosAprobados(ids)
+
+      expect(r).toEqual({ enviados: 2, rechazados: 0, detenido: null })
+      expect(enviadas(servidor.estado)).toEqual(['PATCH /api/subetapas/22/estado', 'PATCH /api/subetapas/23/estado'])
+      expect(hayCambiosSinAprobar()).toBe(false)
+    })
+
+    it('se aprueba solo lo que se vio: uno sin aprobar delante detiene a los de detrás', async () => {
+      await guardadosEnOtraSesion()
+      const [primero, segundo] = cambiosDeLaCola()
+
+      const r = await enviarCambiosAprobados([segundo.id])
+
+      // El 2.3 no adelanta al 2.2: el orden es lo que hizo el supervisor.
+      expect(r.detenido).toBe('sin-confirmar')
+      expect(enviadas(servidor.estado)).toEqual([])
+      expect(esperaAprobacion(primero.id)).toBe(true)
+      expect(esperaAprobacion(segundo.id)).toBe(false)
+    })
+
+    it('un cambio nuevo de esta sesión no arrastra a los de otra: va detrás y espera con ellos', async () => {
+      await guardadosEnOtraSesion()
+
+      const r = await cerrar(24, '2.4')
+      await reenviarLaCola()
+
+      expect(r.enCola).toBe(true)
+      expect(enviadas(servidor.estado)).toEqual([])
+      const nuevo = cambiosDeLaCola()[2]
+      expect(esperaAprobacion(nuevo.id)).toBe(false)
+    })
+
+    it('lo hecho en esta misma sesión sí sale solo al volver la red', async () => {
+      servidor.estado.conectado = false
+      await cerrar(22, '2.2')
+      await colaDe('42') // la misma cuenta, retomada: p. ej. al renovar el token
+      servidor.estado.conectado = true
+
+      const r = await reenviarLaCola()
+
+      expect(r).toEqual({ enviados: 1, rechazados: 0, detenido: null })
+    })
+
+    it('otra cuenta en el mismo equipo no hereda lo aprobado', async () => {
+      servidor.estado.conectado = false
+      await cerrar(22, '2.2')
+      await colaDe('43')
+      await colaDe('42')
+      servidor.estado.conectado = true
+
+      expect((await reenviarLaCola()).detenido).toBe('sin-confirmar')
+    })
   })
 
   it('descartar quita el cambio y la copia vuelve a mostrar lo del servidor', async () => {

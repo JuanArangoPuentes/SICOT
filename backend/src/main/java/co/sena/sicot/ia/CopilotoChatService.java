@@ -351,8 +351,8 @@ public class CopilotoChatService {
         // computeIfAbsent, y no submit a secas: abrir dos veces la ficha del
         // mismo contrato encolaba dos precalentados idénticos, y el segundo solo
         // servía para hacer esperar al primero.
-        precalentadosEnVuelo.computeIfAbsent(contratoId, id -> {
-            CompletableFuture<Void> tarea = CompletableFuture.runAsync(() -> {
+        CompletableFuture<Void> enVuelo = precalentadosEnVuelo.computeIfAbsent(contratoId, id ->
+            CompletableFuture.runAsync(() -> {
                 // Se mira al arrancar y no al encolar: entre una cosa y otra
                 // puede haber empezado una pregunta. Ver preguntasEnCurso.
                 if (preguntasEnCurso.get() > 0) {
@@ -387,13 +387,19 @@ public class CopilotoChatService {
                             + "El copiloto seguirá funcionando, solo que la primera pregunta será lenta.",
                             id, e.getMessage());
                 }
-            }, precalentador);
-            // remove(id, tarea) y no remove(id): si mientras esta terminaba ya se
-            // registró otro precalentado del mismo contrato, borrar por clave se
-            // llevaría por delante al nuevo y nadie lo esperaría.
-            tarea.whenComplete((sinValor, fallo) -> precalentadosEnVuelo.remove(id, tarea));
-            return tarea;
-        });
+            }, precalentador));
+        // remove(id, tarea) y no remove(id): si mientras esta terminaba ya se
+        // registró otro precalentado del mismo contrato, borrar por clave se
+        // llevaría por delante al nuevo y nadie lo esperaría.
+        //
+        // Se registra FUERA de computeIfAbsent. Dentro, una tarea que ya había
+        // terminado (el pool la corrió al instante, o la rechazó) ejecutaba el
+        // remove en el mismo hilo, en mitad de computeIfAbsent sobre el mismo
+        // mapa: ConcurrentHashMap lanza «Recursive update», o el remove no
+        // encontraba la entrada aún sin insertar y el future quedaba en el mapa
+        // para siempre, y ese contrato no se volvía a precalentar (barrido del
+        // 15-12-2026). Repetirlo para una tarea que ya estaba no hace daño.
+        enVuelo.whenComplete((sinValor, fallo) -> precalentadosEnVuelo.remove(contratoId, enVuelo));
     }
 
     /**

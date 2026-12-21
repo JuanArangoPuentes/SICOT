@@ -249,6 +249,28 @@ mv "$PARCIAL" "$ARCHIVO"
 TAMANIO="$(du -h "$ARCHIVO" | cut -f1)"
 log "Respaldo verificado: $ARCHIVO ($TAMANIO)"
 
+# Rotación: se conservan los N más recientes por fecha de nombre.
+# Se listan los dos patrones: los `.dump` de antes del cifrado y los `.dump.gpg`
+# de después. Sin `.dump.gpg` en la rotación, los cifrados se acumularían para
+# siempre y el disco se llenaría en silencio — justo lo que la rotación evita.
+#
+# Es una función porque también se llama antes de salir por un fallo del
+# cifrado (5) o de la copia remota (6). En esos casos el volcado local YA está
+# hecho y verificado; si la salida se saltara la rotación, cada noche con el
+# rsync roto sumaría un respaldo más hasta llenar el disco, y con el disco
+# lleno deja de funcionar la base, no solo el respaldo.
+rotar() {
+    local sobrantes
+    sobrantes="$(ls -1t "$DESTINO"/sicot-*.dump "$DESTINO"/sicot-*.dump.gpg 2>/dev/null \
+        | tail -n "+$((CONSERVAR + 1))" || true)"
+    if [[ -n "$sobrantes" ]]; then
+        echo "$sobrantes" | while read -r viejo; do
+            log "Rotando (eliminando) respaldo antiguo: $viejo"
+            rm -f "$viejo"
+        done
+    fi
+}
+
 # ── Cifrado ────────────────────────────────────────────────────────────────
 #
 # AQUÍ Y NO ANTES, y el orden no es un detalle: la verificación necesita LEER
@@ -263,6 +285,7 @@ if [[ -n "$GPG_DESTINATARIO" || -n "$GPG_CLAVE_ARCHIVO" ]]; then
     if ! command -v gpg >/dev/null 2>&1; then
         error "Se pidió cifrar el respaldo pero no hay gpg instalado (apt-get install -y gnupg)."
         error "El respaldo quedó SIN CIFRAR en $ARCHIVO."
+        rotar
         exit 5
     fi
     CIFRADO="$ARCHIVO.gpg"
@@ -279,6 +302,7 @@ if [[ -n "$GPG_DESTINATARIO" || -n "$GPG_CLAVE_ARCHIVO" ]]; then
         if [[ ! -r "$GPG_CLAVE_ARCHIVO" ]]; then
             error "No se puede leer la frase de paso en $GPG_CLAVE_ARCHIVO."
             error "El respaldo quedó SIN CIFRAR en $ARCHIVO."
+            rotar
             exit 5
         fi
         cifrar() {
@@ -289,11 +313,13 @@ if [[ -n "$GPG_DESTINATARIO" || -n "$GPG_CLAVE_ARCHIVO" ]]; then
     if ! cifrar; then
         error "El cifrado falló. El respaldo queda SIN CIFRAR en $ARCHIVO (no se borra: vale más que su secreto)."
         rm -f "$CIFRADO"
+        rotar
         exit 5
     fi
     if [[ ! -s "$CIFRADO" ]]; then
         error "El cifrado produjo un archivo vacío. Se conserva el original SIN CIFRAR en $ARCHIVO."
         rm -f "$CIFRADO"
+        rotar
         exit 5
     fi
     rm -f "$ARCHIVO"
@@ -318,6 +344,7 @@ if [[ -n "$DESTINO_REMOTO" ]]; then
     if ! command -v rsync >/dev/null 2>&1; then
         error "Se pidió copiar el respaldo fuera del servidor pero no hay rsync (apt-get install -y rsync)."
         error "El respaldo local está bien, en $ARCHIVO; lo que falta es la copia remota."
+        rotar
         exit 6
     fi
     log "Copiando a $DESTINO_REMOTO…"
@@ -327,6 +354,7 @@ if [[ -n "$DESTINO_REMOTO" ]]; then
     if ! rsync --archive --partial --chmod=F600 "$ARCHIVO" "$DESTINO_REMOTO"; then
         error "La copia a $DESTINO_REMOTO falló. El respaldo local está bien, en $ARCHIVO."
         error "Mientras esto no funcione, un disco perdido se lleva todo: revise la ruta, la red y la clave SSH."
+        rotar
         exit 6
     fi
     log "Copia fuera del servidor: hecha."
@@ -336,17 +364,6 @@ else
     log "       SICOT_RESPALDO_DESTINO_REMOTO (otro disco montado o un destino SSH)."
 fi
 
-# Rotación: se conservan los N más recientes por fecha de nombre.
-# Se listan los dos patrones: los `.dump` de antes del cifrado y los `.dump.gpg`
-# de después. Sin `.dump.gpg` en la rotación, los cifrados se acumularían para
-# siempre y el disco se llenaría en silencio — justo lo que la rotación evita.
-sobrantes="$(ls -1t "$DESTINO"/sicot-*.dump "$DESTINO"/sicot-*.dump.gpg 2>/dev/null \
-    | tail -n "+$((CONSERVAR + 1))" || true)"
-if [[ -n "$sobrantes" ]]; then
-    echo "$sobrantes" | while read -r viejo; do
-        log "Rotando (eliminando) respaldo antiguo: $viejo"
-        rm -f "$viejo"
-    done
-fi
+rotar
 
 log "Listo. Respaldos conservados: $(ls -1 "$DESTINO"/sicot-*.dump "$DESTINO"/sicot-*.dump.gpg 2>/dev/null | wc -l)"

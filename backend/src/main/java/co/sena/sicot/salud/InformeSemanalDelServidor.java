@@ -84,11 +84,11 @@ public class InformeSemanalDelServidor {
     private static final int MAX_PERSONAS = 20;
 
     private static final DateTimeFormatter DIA =
-            DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", new Locale("es", "CO"));
+            DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", Locale.of("es", "CO"));
     private static final DateTimeFormatter DIA_SIN_ANIO =
-            DateTimeFormatter.ofPattern("d 'de' MMMM", new Locale("es", "CO"));
+            DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.of("es", "CO"));
     private static final DateTimeFormatter DIA_Y_HORA =
-            DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, HH:mm", new Locale("es", "CO"));
+            DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, HH:mm", Locale.of("es", "CO"));
     private static final DateTimeFormatter FECHA_DE_ARCHIVO =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 

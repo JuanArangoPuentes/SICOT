@@ -182,6 +182,54 @@ class ContratoServiceTest {
         verify(registroService).registrar(any(), eq("ESTADO_CAMBIADO"), contains("FINALIZADO → ACTIVO"));
     }
 
+    @Test
+    void finalizarConPasosSinCompletarSeRechazaYDiceCuales() {
+        co.sena.sicot.entity.Contrato contrato = contratoEnEstado(EstadoContrato.ACTIVO);
+        when(contratoRepository.findById(1L)).thenReturn(java.util.Optional.of(contrato));
+        when(etapaRepository.findByContratoIdOrderByNumeroAsc(1L)).thenReturn(java.util.List.of(
+                etapa(1, co.sena.sicot.entity.enums.EstadoEtapa.COMPLETADA),
+                etapa(2, co.sena.sicot.entity.enums.EstadoEtapa.EN_CURSO),
+                etapa(3, co.sena.sicot.entity.enums.EstadoEtapa.PENDIENTE)));
+
+        assertThatThrownBy(() -> contratoService.cambiarEstado(1L,
+                new CambiarEstadoContratoRequest(EstadoContrato.FINALIZADO)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("faltan los pasos 2, 3");
+        verify(contratoRepository, never()).save(any());
+    }
+
+    @Test
+    void finalizarConTodasLasEtapasCompletasSePermite() {
+        co.sena.sicot.entity.Contrato contrato = contratoEnEstado(EstadoContrato.ACTIVO);
+        when(contratoRepository.findById(1L)).thenReturn(java.util.Optional.of(contrato));
+        when(contratoRepository.save(any(co.sena.sicot.entity.Contrato.class))).thenReturn(contrato);
+        when(etapaRepository.findByContratoIdOrderByNumeroAsc(1L)).thenReturn(java.util.List.of(
+                etapa(1, co.sena.sicot.entity.enums.EstadoEtapa.COMPLETADA),
+                etapa(2, co.sena.sicot.entity.enums.EstadoEtapa.COMPLETADA)));
+
+        contratoService.cambiarEstado(1L, new CambiarEstadoContratoRequest(EstadoContrato.FINALIZADO));
+
+        assertThat(contrato.getEstado()).isEqualTo(EstadoContrato.FINALIZADO);
+    }
+
+    @Test
+    void editarUnContratoFinalizadoSeRechaza() {
+        when(contratoRepository.findById(1L)).thenReturn(java.util.Optional.of(contratoEnEstado(EstadoContrato.FINALIZADO)));
+
+        // La petición no llega a leerse: el cierre se comprueba antes que nada.
+        assertThatThrownBy(() -> contratoService.actualizar(1L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("expediente quedó cerrado");
+        verify(contratoRepository, never()).save(any());
+    }
+
+    private co.sena.sicot.entity.Etapa etapa(int numero, co.sena.sicot.entity.enums.EstadoEtapa estado) {
+        co.sena.sicot.entity.Etapa etapa = new co.sena.sicot.entity.Etapa();
+        etapa.setNumero(numero);
+        etapa.setEstado(estado);
+        return etapa;
+    }
+
     /** /api/usuarios lista también a los inactivos: elegir uno dejaba el contrato a cargo de nadie. */
     @Test
     void asignarUnSupervisorDesactivadoSeRechaza() {

@@ -465,6 +465,128 @@ class AccionesDeAutomatizacionTest {
         assertThat(resultado.motivoDeDescarte()).contains("ya no existe");
     }
 
+    /** Una tarea de resumen sin contrato se descarta: no hay de qué hablar. */
+    @Test
+    void unaTareaDeResumenSinContratoSeDescarta() {
+        TareaEnEjecucion sinContrato = new TareaEnEjecucion(2L, "resumen-semanal",
+                TipoTareaAutomatizada.REDACTAR_RESUMEN, null,
+                payloadJson.escribir(new PayloadDeTarea.RedactarResumen(7)));
+
+        ResultadoDeAccion resultado = redaccionDeResumen.ejecutar(sinContrato);
+
+        assertThat(resultado.ejecutada()).isFalse();
+        assertThat(resultado.motivoDeDescarte()).contains("no tiene contrato");
+        verify(alertaService, never()).crearDelSistema(anyLong(), any(), any(), anyString());
+    }
+
+    /**
+     * Solo cuenta como completada la subetapa que llegó a COMPLETADA y trae su
+     * número. Pasar a EN_CURSO no es completar, y una descripción que no se
+     * puede leer no se traduce en una subetapa inventada.
+     */
+    @Test
+    void soloCuentaComoCompletadaLaSubetapaQueLlegoACompletada() {
+        when(lectorDeContratos.porId(7L)).thenReturn(Optional.of(contrato()));
+        when(registroRepository.findByContratoIdOrderByFechaDesc(eq(7L), any(Pageable.class)))
+                .thenReturn(List.of(
+                        registro("SUBETAPA_AVANZADA", "Subetapa 3.1 (Inspección) avanzó de PENDIENTE a EN_CURSO."),
+                        registro("SUBETAPA_AVANZADA", "Avance registrado a COMPLETADA sin número."),
+                        registro("SUBETAPA_AVANZADA", null),
+                        registro("DOCUMENTO_FIRMADO", "Acta firmada.")));
+
+        redaccionDeResumen.ejecutar(tareaDeResumen());
+
+        ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+        verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
+        assertThat(texto.getValue())
+                .contains("se firmó un documento")
+                .doesNotContain("subetapa 3.1")
+                .doesNotContain("se completó");
+    }
+
+    /** Singular y plural en cada categoría, sin «1 subetapas» ni «se cargaron 1». */
+    @Test
+    void cadaCategoriaConcuerdaEnNumero() {
+        when(lectorDeContratos.porId(7L)).thenReturn(Optional.of(contrato()));
+        when(registroRepository.findByContratoIdOrderByFechaDesc(eq(7L), any(Pageable.class)))
+                .thenReturn(List.of(
+                        registro("SUBETAPA_REVERTIDA", "Subetapa 2.2 revertida."),
+                        registro("DOCUMENTO_CARGADO", "Póliza cargada.")));
+
+        redaccionDeResumen.ejecutar(tareaDeResumen());
+
+        ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+        verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
+        assertThat(texto.getValue())
+                .contains("se revirtió una subetapa")
+                .contains("se cargó un documento");
+    }
+
+    @Test
+    void variosMovimientosDeUnaCategoriaSeCuentanEnPlural() {
+        when(lectorDeContratos.porId(7L)).thenReturn(Optional.of(contrato()));
+        when(registroRepository.findByContratoIdOrderByFechaDesc(eq(7L), any(Pageable.class)))
+                .thenReturn(List.of(
+                        registro("SUBETAPA_REVERTIDA", "Subetapa 2.2 revertida."),
+                        registro("SUBETAPA_REVERTIDA", "Subetapa 2.3 revertida."),
+                        registro("DOCUMENTO_GENERADO", "Informe de Supervisión generado por SICOT."),
+                        registro("DOCUMENTO_GENERADO", "Acta de Recibo generada por SICOT."),
+                        registro("DOCUMENTO_FIRMADO", "Informe firmado."),
+                        registro("DOCUMENTO_FIRMADO", "Acta firmada."),
+                        registro("DOCUMENTO_CARGADO", "Póliza cargada."),
+                        registro("DOCUMENTO_CARGADO", "Evidencia cargada."),
+                        registro("DOCUMENTO_CARGADO", "Foto cargada.")));
+
+        redaccionDeResumen.ejecutar(tareaDeResumen());
+
+        ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+        verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
+        assertThat(texto.getValue())
+                .contains("se revirtieron 2 subetapas")
+                .contains("se generaron 2 documentos en SICOT")
+                .contains("se firmaron 2 documentos")
+                .contains("se cargaron 3 documentos");
+    }
+
+    /**
+     * Un cambio de estado cuya descripción no tiene la forma «A → B» no se
+     * narra: inventar de qué estado a cuál pasó sería peor que callarlo.
+     */
+    @Test
+    void unCambioDeEstadoQueNoSePuedeLeerNoSeNarra() {
+        when(lectorDeContratos.porId(7L)).thenReturn(Optional.of(contrato()));
+        when(registroRepository.findByContratoIdOrderByFechaDesc(eq(7L), any(Pageable.class)))
+                .thenReturn(List.of(
+                        registro("DOCUMENTO_FIRMADO", "Acta firmada."),
+                        registro("ESTADO_CAMBIADO", "Se actualizó el estado.")));
+
+        redaccionDeResumen.ejecutar(tareaDeResumen());
+
+        ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+        verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
+        assertThat(texto.getValue()).doesNotContain("el contrato pasó de");
+    }
+
+    /** Sin las dos fechas del plazo, el resumen no pinta «(plazo del null al …)». */
+    @Test
+    void sinFechasDelPlazoNoLoMenciona() {
+        FotoDelContrato sinFechas = new FotoDelContrato(7L, "CT-2026-001", "Suministro de mobiliario",
+                LocalDate.now().minusDays(50), null,
+                EstadoContrato.ACTIVO, "Ana Gómez", "ana@soy.sena.edu.co", 27, 13, 3, 6);
+        when(lectorDeContratos.porId(7L)).thenReturn(Optional.of(sinFechas));
+        when(registroRepository.findByContratoIdOrderByFechaDesc(eq(7L), any(Pageable.class)))
+                .thenReturn(List.of(registro("DOCUMENTO_FIRMADO", "Acta firmada.")));
+
+        redaccionDeResumen.ejecutar(tareaDeResumen());
+
+        ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+        verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
+        assertThat(texto.getValue())
+                .contains("En el contrato CT-2026-001, durante el periodo")
+                .doesNotContain("plazo del")
+                .doesNotContain("null");
+    }
+
     // ── Utilidades ─────────────────────────────────────────────────────────
 
     private TareaEnEjecucion tareaDeCorreo() {

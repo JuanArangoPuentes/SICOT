@@ -180,7 +180,18 @@ Titulo "4 de 5 · SICOT"
 
 Push-Location $raiz
 Paso "Levantando la base de datos, la API y la aplicación web…"
-docker compose up -d 2>&1 | ForEach-Object { if ($_ -match "Error|error") { Write-Host "      $_" -ForegroundColor DarkYellow } }
+# La aplicación web se publica en la red a propósito: es para la prueba desde
+# otros equipos. docker-compose.yml la deja solo en este equipo si no se pide.
+$env:SICOT_ESCUCHA_WEB = "0.0.0.0"
+# --build: sin él, después de traer cambios con git se levantaban las imágenes
+# viejas y la prueba se hacía sobre una versión que ya no era la del código.
+docker compose up -d --build 2>&1 | ForEach-Object { if ($_ -match "Error|error") { Write-Host "      $_" -ForegroundColor DarkYellow } }
+if ($LASTEXITCODE -ne 0) {
+  Mal "Docker no pudo levantar SICOT (código $LASTEXITCODE). Lea los errores de arriba."
+  Pop-Location
+  Read-Host "  Pulse Intro para cerrar"
+  exit 1
+}
 
 Paso "Esperando a que la API responda (hasta 2 minutos)…"
 $apiViva = $false
@@ -294,15 +305,23 @@ if ($ip) {
     Write-Host ""
     Aviso "En esta red, que Windows tiene marcada como $($cf.Red), ninguna"
     Aviso "regla del cortafuegos deja entrar por el puerto ${puertoWeb}: desde otro"
-    Aviso "computador la página no va a cargar. Para permitirlo, abra"
-    Aviso "PowerShell COMO ADMINISTRADOR y pegue esta línea:"
-    Write-Host ""
-    Write-Host "      New-NetFirewallRule -DisplayName `"SICOT web ($puertoWeb)`" -Direction Inbound -Protocol TCP -LocalPort $puertoWeb -Profile $($cf.Perfil) -Action Allow" -ForegroundColor Gray
+    Aviso "computador la página no va a cargar."
     Write-Host ""
     if ($cf.Perfil -match "Public") {
-      Write-Host "  (Windows tiene esta red marcada como pública: ábralo solo si es" -ForegroundColor DarkGray
-      Write-Host "   una red de confianza.)" -ForegroundColor DarkGray
+      # No se propone abrir el puerto en una red pública: esta es la pila de
+      # desarrollo, con usuarios de prueba y sin TLS. Antes se ofrecía la regla
+      # igual, con una advertencia que es fácil pasar por alto.
+      Aviso "Windows tiene esta red marcada como pública, y en una red pública"
+      Aviso "no conviene abrir SICOT de prueba. Si es una red de confianza,"
+      Aviso "márquela como privada (Configuración > Red e Internet > la red >"
+      Aviso "Perfil de red: Privada) y vuelva a prender SICOT."
+    } else {
+      Aviso "Para permitirlo solo desde equipos de esta misma red, abra"
+      Aviso "PowerShell COMO ADMINISTRADOR y pegue esta línea:"
+      Write-Host ""
+      Write-Host "      New-NetFirewallRule -DisplayName `"SICOT web ($puertoWeb)`" -Direction Inbound -Protocol TCP -LocalPort $puertoWeb -Profile $($cf.Perfil) -RemoteAddress LocalSubnet -Action Allow" -ForegroundColor Gray
     }
+    Write-Host ""
     Write-Host "  (Desde ESTE equipo se entra igual, sin tocar nada.)" -ForegroundColor DarkGray
   }
 } else {

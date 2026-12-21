@@ -10,7 +10,7 @@ package co.sena.sicot.ia;
  * hay): márgenes del {@code pgMar} de Word, posición del logo en el
  * encabezado, líneas base del pie. El pie con el código y la versión se copia
  * letra por letra, con la puntuación que trae cada formato («GCCON-F-018
- * V.04», «GCCON-F-031 V04»), porque es lo que dice qué versión se diligenció.
+ * V.04», «GCCON-F-031 V05»), porque es lo que dice qué versión se diligenció.
  * Todas las coordenadas van en puntos; las verticales se miden desde el borde
  * superior de la hoja, como en Word, y {@link PdfInstitucional} las convierte.
  *

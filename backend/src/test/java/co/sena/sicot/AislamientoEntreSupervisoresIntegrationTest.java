@@ -282,7 +282,9 @@ class AislamientoEntreSupervisoresIntegrationTest extends PruebaDeIntegracion {
     @Test
     void supervisorNoPuedeFirmarUnDocumentoDeOtroContrato() throws Exception {
         mockMvc.perform(post("/api/contratos/{contratoId}/documentos/{id}/firmar", contratoAId, docAPendienteId)
-                        .header("Authorization", "Bearer " + tokenB))
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().is4xxClientError());
         assertThat(documentoRepository.findById(docAPendienteId).orElseThrow().getFirmaId())
                 .as("el documento del contrato ajeno no debe quedar firmado")
@@ -570,11 +572,15 @@ class AislamientoEntreSupervisoresIntegrationTest extends PruebaDeIntegracion {
     void firmarUnDocumentoAjenoNoDebeRevelarSiYaEstaFirmado() throws Exception {
         String mensajePendiente = mensajeDeError(mockMvc.perform(
                         post("/api/contratos/{contratoId}/documentos/{id}/firmar", contratoAId, docAPendienteId)
-                                .header("Authorization", "Bearer " + tokenB))
+                                .header("Authorization", "Bearer " + tokenB)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"contrasena\":\"" + PASSWORD + "\"}"))
                 .andReturn().getResponse().getContentAsString());
         String mensajeFirmado = mensajeDeError(mockMvc.perform(
                         post("/api/contratos/{contratoId}/documentos/{id}/firmar", contratoAId, docAFirmadoId)
-                                .header("Authorization", "Bearer " + tokenB))
+                                .header("Authorization", "Bearer " + tokenB)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"contrasena\":\"" + PASSWORD + "\"}"))
                 .andReturn().getResponse().getContentAsString());
         assertThat(mensajeFirmado)
                 .as("la respuesta para un documento ajeno no debe depender de si ya está firmado")

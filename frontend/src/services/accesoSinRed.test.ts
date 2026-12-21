@@ -54,6 +54,28 @@ describe('accesoSinRed', () => {
     expect(JSON.parse(guardado)).toMatchObject({ iteraciones: 600_000 })
   })
 
+  // Hallazgo B16: las iteraciones las fija el código, no lo guardado. Un
+  // registro rebajado a 1 iteración (y su huella recalculada con 1) no abre.
+  it('un registro con menos iteraciones no abre la sesión, y se borra', async () => {
+    await recordarAcceso(SUPERVISOR.email, CLAVE, SUPERVISOR, AHORA)
+    const guardado = JSON.parse(localStorage.getItem('sicot.acceso-sin-red') ?? '{}')
+    const sal = Uint8Array.from(atob(guardado.sal), (c) => c.charCodeAt(0))
+    const clave = await crypto.subtle.importKey('raw', new TextEncoder().encode(CLAVE), 'PBKDF2', false, ['deriveBits'])
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 1 },
+      clave,
+      256,
+    )
+    const huellaBarata = btoa(String.fromCharCode(...new Uint8Array(bits)))
+    localStorage.setItem('sicot.acceso-sin-red', JSON.stringify({ ...guardado, iteraciones: 1, huella: huellaBarata }))
+
+    const r = await entrarSinRed(SUPERVISOR.email, CLAVE, AHORA)
+
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.motivo).toMatch(/no es válido/)
+    expect(localStorage.getItem('sicot.acceso-sin-red')).toBeNull()
+  })
+
   it('con otra contraseña no entra', async () => {
     await recordarAcceso(SUPERVISOR.email, CLAVE, SUPERVISOR, AHORA)
 

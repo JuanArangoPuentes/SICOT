@@ -521,10 +521,11 @@ export default function SupervisorPanel({
     /**
      * firmar: el supervisor ya revisó ese borrador y lo firma tal cual, sin
      * regenerarlo; la huella es la del borrador que se le mostró, y va
-     * siempre, para que el servidor no firme otra versión. redactarConIa
+     * siempre, para que el servidor no firme otra versión. La contraseña es
+     * la reautenticación que escribió en «Revisar antes de firmar». redactarConIa
      * false: «Usar mis notas tal cual», se regenera sin pasar por el Copiloto.
      */
-    opciones?: { firmar?: { documentoId: number; huella: string }; redactarConIa?: boolean },
+    opciones?: { firmar?: { documentoId: number; huella: string; contrasena: string }; redactarConIa?: boolean },
   ) => {
     // Lo que pasa con un documento formal (falta la firma, «estoy armando…»,
     // el fallo al generar o firmar) se dice en el chat del Copiloto: si estaba
@@ -653,7 +654,7 @@ export default function SupervisorPanel({
             })
             return
           }
-          await firmarDocumento(contrato.id, firmar.documentoId, firmar.huella)
+          await firmarDocumento(contrato.id, firmar.documentoId, firmar.contrasena, firmar.huella)
           setBorradores((prev) => {
             const resto = { ...prev }
             delete resto[subStepId]
@@ -1369,7 +1370,10 @@ export default function SupervisorPanel({
           avanceGlobal={avanceGlobal}
           items={itemsBandeja}
           errorAlertas={errorAlertas}
+          cronograma={cronograma}
+          registros={registros}
           onIrAContrato={() => setTab('contrato')}
+          onIrARegistros={() => setTab('registros')}
           onContinuarPaso={handleIniciarPaso}
         />
       )}
@@ -1391,14 +1395,21 @@ export default function SupervisorPanel({
 
             {/* Indicadores del contrato.
 
-                Eran cuatro y la primera era «Avance global», el mismo número que
-                la barra de arriba ya muestra en grande. Verlo dos veces seguidas
-                no lo refuerza: hace dudar de si son dos cifras distintas. Las
-                tres que quedan dicen cada una algo que la barra no dice. */}
+                Llegaron a ser cuatro y la primera era «Avance global», el
+                mismo número que la barra de arriba ya muestra en grande. Verlo
+                dos veces seguidas no lo refuerza: hace dudar de si son dos
+                cifras distintas, así que esa se quitó. Las cuatro que quedan
+                —incluido el Cronograma, que antes solo coloreaba un segmento
+                de la barra sin tener cifra propia aquí— dicen cada una algo
+                que la barra no dice. */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                // 170 y no 190: con el cuarto indicador (Cronograma) de vuelta,
+                // 190 dejaba tres por fila y el cuarto solo en la siguiente,
+                // ocupando el ancho de una sola columna con hueco vacío al
+                // lado. A 170 las cuatro caben en una fila en escritorio.
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
                 gap: 12,
                 marginBottom: 16,
               }}
@@ -1427,6 +1438,24 @@ export default function SupervisorPanel({
                       : `Termina el ${formatFecha(contrato.fechaFin)}`
                 }
                 tone={diasDeVigencia !== null && diasDeVigencia < 0 ? 'danger' : 'info'}
+                icon={<IconClock size={15} />}
+              />
+              {/* El cronograma lo calcula el backend (FR-002): hasta ahora solo
+                  coloreaba un segmento de la barra de arriba y alimentaba la
+                  bandeja — en esta vista no tenía una cifra propia. */}
+              <StatCard
+                label="Cronograma"
+                value={
+                  !cronograma || cronograma.semaforo === 'SIN_DATOS'
+                    ? '—'
+                    : cronograma.diasDeAtraso !== null && cronograma.diasDeAtraso > 0
+                      ? `${cronograma.diasDeAtraso} días`
+                      : 'Al día'
+                }
+                hint={cronograma?.mensaje ?? 'El contrato no tiene fechas suficientes para calcular el cronograma.'}
+                tone={
+                  cronograma?.semaforo === 'ROJO' ? 'danger' : cronograma?.semaforo === 'AMARILLO' ? 'warn' : 'info'
+                }
                 icon={<IconClock size={15} />}
               />
             </div>
@@ -1905,11 +1934,11 @@ export default function SupervisorPanel({
           observaciones={revisionBorrador.observaciones}
           redactadasConIa={revisionBorrador.redactadasConIa}
           motivoNotasTalCual={revisionBorrador.motivoNotasTalCual}
-          onFirmar={() => {
+          onFirmar={(contrasena) => {
             const r = revisionBorrador
             setRevisionBorrador(null)
             ejecutarAccionSubPaso(r.stepId, r.subStepId, r.notas, r.datos, r.revision, {
-              firmar: { documentoId: r.documentoId, huella: r.huella },
+              firmar: { documentoId: r.documentoId, huella: r.huella, contrasena },
             })
           }}
           onUsarNotas={() => {
