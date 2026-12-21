@@ -27,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -304,7 +305,10 @@ public class DocumentoService {
                 .orElseThrow(() -> new BusinessException(
                         "No tiene una firma electrónica activa asignada. Solicítela al Administrador."));
 
-        Instant ahora = Instant.now();
+        // PostgreSQL guarda la fecha con microsegundos: se recorta aquí para
+        // que la respuesta de la firma, la estampa del PDF y lo que se lee
+        // después de la base digan exactamente la misma fecha.
+        Instant ahora = Instant.now().truncatedTo(ChronoUnit.MICROS);
         // Los documentos que genera SICOT llevan la firma visible: se estampa
         // en el hueco que el PDF reservó para ella ANTES de calcular la
         // huella, así que lo que queda registrado como firmado es el PDF con
