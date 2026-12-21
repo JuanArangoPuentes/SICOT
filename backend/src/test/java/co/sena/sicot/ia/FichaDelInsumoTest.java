@@ -93,7 +93,7 @@ class FichaDelInsumoTest {
                 .orElseThrow().respuesta();
 
         assertThat(r).startsWith("Las cantidades, las especificaciones y los valores del contrato se verifican en "
-                        + "el SECOP II, entrando al proceso con su enlace.")
+                        + "el SECOP II, entrando al contrato con su usuario.")
                 .contains("Es el sub-paso 2.3")
                 .contains("la oferta económica y el estudio previo")
                 .doesNotContain("Qué revisar en detalle no lo trae SICOT");

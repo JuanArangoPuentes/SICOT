@@ -93,4 +93,26 @@ class GcconP010PlantillaTest {
         assertThat(GcconP010Plantilla.completarDesignacion(List.of(vieja, segunda))).isFalse();
         assertThat(vieja.getEstado()).isEqualTo(EstadoEtapa.EN_CURSO);
     }
+
+    @Test
+    @DisplayName("el 2.3 no manda a un enlace del proceso, y V32 pone el mismo texto en los contratos que ya existen")
+    void elDosTresNoMandaAlEnlaceDelProceso() throws java.io.IOException {
+        Subetapa verificacion = GcconP010Plantilla.crearEtapas(conSupervisor()).get(1).getSubEtapas().get(2);
+
+        assertThat(verificacion.getDescripcion())
+                .startsWith("Entrando al contrato en el SECOP II con su usuario")
+                .doesNotContain("enlace");
+
+        // La migración arma el texto con «||» en tres trozos: se juntan para
+        // compararlo con el de la plantilla.
+        String sql;
+        try (var in = getClass().getResourceAsStream(
+                "/db/migration/V32__verificacion_en_secop_sin_enlace_del_proceso.sql")) {
+            sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        String set = sql.substring(sql.indexOf("SET descripcion ="), sql.indexOf(" WHERE "));
+        String nuevo = String.join("", java.util.regex.Pattern.compile("'([^']*)'").matcher(set).results()
+                .map(m -> m.group(1)).toList());
+        assertThat(nuevo).isEqualTo(verificacion.getDescripcion());
+    }
 }

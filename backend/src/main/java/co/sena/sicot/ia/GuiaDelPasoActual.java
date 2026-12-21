@@ -780,13 +780,13 @@ public class GuiaDelPasoActual {
         if (nombre.equals("Verificación de especificaciones en SECOP II")) {
             return "En SICOT: debajo de este sub-paso verá lo que el SECOP II publica del contrato y lo que no "
                     + "coincide con lo registrado en SICOT. Las cantidades y las especificaciones no vienen en esos "
-                    + "datos: abra el proceso en el SECOP II con el enlace del sub-paso y revíselas en la oferta "
-                    + "económica y el estudio previo del expediente; cuando esté todo revisado, márquelo como "
-                    + "completado.";
+                    + "datos: " + CargaEnSecop.PARA_ABRIR_EL_CONTRATO + " (los pasos, con capturas, están debajo "
+                    + "de este sub-paso), y revíselas en la oferta económica y el estudio previo; cuando esté todo "
+                    + "revisado, márquelo como completado.";
         }
         if (nombre.equals("Aviso a los profesionales SST y ambiental")) {
             return "En SICOT: registre debajo a los profesionales de SST y ambiental —sus correos están en el "
-                    + "estudio previo, que se abre entrando al proceso en el SECOP II; si lo carga, SICOT le propone "
+                    + "estudio previo, que se abre entrando al contrato en el SECOP II con su usuario; si lo carga, SICOT le propone "
                     + "los correos que encuentre en él—. Después abra el borrador del correo, que ya sale dirigido a "
                     + "ellos, y envíelo desde su correo. Cuando lo haya enviado, márquelo como completado.";
         }

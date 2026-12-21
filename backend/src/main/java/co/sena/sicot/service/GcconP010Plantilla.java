@@ -87,7 +87,7 @@ final class GcconP010Plantilla {
                                     + " o actividades según las obligaciones del contrato.",
                             "Supervisor"),
                     new SubetapaDef("2.3", "Verificación de especificaciones en SECOP II",
-                            "Con el enlace del proceso, verifique en el SECOP II las cantidades, especificaciones"
+                            "Entrando al contrato en el SECOP II con su usuario, verifique las cantidades, especificaciones"
                                     + " y valores del contrato. SICOT le muestra lo que publica el SECOP y le señala"
                                     + " lo que no coincide con lo registrado.",
                             "Supervisor"),

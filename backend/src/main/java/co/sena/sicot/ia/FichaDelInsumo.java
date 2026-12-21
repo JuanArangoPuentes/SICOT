@@ -70,7 +70,7 @@ final class FichaDelInsumo {
             // (visto en vivo el 18-10-2026, la respuesta caía en el 1.1).
             new Insumo(Pattern.compile("\\bsecop\\b"),
                     "Las cantidades, las especificaciones y los valores del contrato se verifican en el SECOP II, "
-                            + "entrando al proceso con su enlace.", "especificaciones en secop", false));
+                            + "entrando al contrato con su usuario.", "especificaciones en secop", false));
 
     /** Lo que pregunta cómo o dónde, sin traer un caso concreto. */
     private static final Pattern COMO_O_DONDE = Pattern.compile(

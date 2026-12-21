@@ -5,6 +5,7 @@ import co.sena.sicot.entity.Contrato;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -58,6 +59,14 @@ final class CargaEnSecop {
      */
     static final String DESPUES_DE_FIRMAR = "Ya firmado, descárguelo en Documentos y cárguelo en el SECOP II, en "
             + "«Ejecución del contrato»: los pasos están en Documentos.";
+
+    /**
+     * Cómo se llega al contrato dentro del SECOP II, para los textos que antes
+     * decían «con el enlace del proceso» (21-12-2026): ese enlace abría el
+     * aviso público del proceso de selección, de meses antes, y no el contrato.
+     */
+    static final String PARA_ABRIR_EL_CONTRATO = "entre al SECOP II con su usuario, haga clic en «Contratos», "
+            + "busque el número del contrato y haga clic en «Detalle»";
 
     /** Los pasos para el prompt del modelo, en una línea. */
     static final String EN_UNA_LINEA = "entrar al SECOP II con su usuario y contraseña → «Contratos» → buscar el "
@@ -117,20 +126,48 @@ final class CargaEnSecop {
         return Optional.of(ChatResponse.delSistema(componer(contrato), AccionesDelCopiloto.mostrarDocumentos()));
     }
 
-    /** Los ocho pasos de Alex, con el número del contrato en el tercero. */
+    private static final Pattern NUMERO_SECOP = Pattern.compile("(?i)^CO1\\.PCCNTR\\.(\\d+)$");
+
+    /**
+     * Lo que se escribe en «Buscar contrato». En la captura del paso 3 Alex
+     * escribió solo la parte de números (sin «CO1.PCCNTR.») y el SECOP encontró
+     * el contrato. Un número con otra forma va tal cual. Es la misma regla que
+     * {@code numeroParaBuscar} en CargaEnSecop.tsx.
+     */
+    static String numeroParaBuscar(String numeroContrato) {
+        String limpio = numeroContrato.strip();
+        Matcher m = NUMERO_SECOP.matcher(limpio);
+        return m.matches() ? m.group(1) : limpio;
+    }
+
+    /**
+     * Los ocho pasos de Alex, dichos sobre su captura (dónde está cada botón en
+     * la pantalla), con el número del contrato en el tercero. Son los textos de
+     * CargaEnSecop.tsx: si uno cambia, el otro también.
+     */
     static List<String> pasos(String numeroContrato) {
-        String numero = numeroContrato == null || numeroContrato.isBlank()
-                ? "el número del contrato"
-                : "el número del contrato, " + numeroContrato.strip();
+        String numero;
+        if (numeroContrato == null || numeroContrato.isBlank()) {
+            numero = "el número del contrato";
+        } else if (numeroParaBuscar(numeroContrato).equals(numeroContrato.strip())) {
+            numero = "el número del contrato, " + numeroContrato.strip() + ",";
+        } else {
+            numero = numeroParaBuscar(numeroContrato) + ", la parte de números del contrato "
+                    + numeroContrato.strip() + ",";
+        }
         return List.of(
-                "Entre al SECOP II con su usuario y contraseña: " + INGRESO,
-                "Haga clic en «Contratos».",
-                "Escriba en la caja de búsqueda " + numero + ".",
-                "Haga clic en «Detalle».",
-                "Haga clic en «Ejecución del contrato».",
-                "Haga clic en «Cargar nuevo».",
-                "Haga clic en «Buscar documento» y elija el archivo.",
-                "Haga clic en «Anexar».");
+                "Abra la página de ingreso del SECOP II: " + INGRESO + ". Arriba a la derecha, en el recuadro "
+                        + "«Entrar», escriba su usuario y su contraseña y haga clic en el botón azul «Entrar».",
+                "En la barra oscura de arriba, haga clic en «Contratos», el segundo botón.",
+                "En la caja «Buscar contrato» escriba " + numero + " y haga clic en el botón azul «Buscar».",
+                "En la fila del contrato que aparece debajo, al final a la derecha, haga clic en «Detalle».",
+                "Se abre el contrato. En el menú numerado de la izquierda, haga clic en «Ejecución del contrato» (el número 7).",
+                "Baje hasta «Documentos de ejecución del contrato» y, debajo de la lista, a la derecha, haga clic "
+                        + "en «Cargar nuevo».",
+                "Se abre la ventana «Anexar documento». Haga clic en «Buscar documento», arriba a la izquierda, y "
+                        + "elija el PDF que descargó de SICOT.",
+                "El archivo aparece en la tabla como «Pendiente anexar». Haga clic en «Anexar», a la derecha, junto "
+                        + "a «Cerrar».");
     }
 
     private static String componer(Contrato contrato) {

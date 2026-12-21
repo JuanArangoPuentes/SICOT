@@ -8,7 +8,7 @@
 import { Chip, type ChipType } from '@/components/ui'
 import type { ContratoResponse, EstadoContrato } from '@/services/api/types'
 import { formatCOP, formatFecha } from '@/services/format'
-import { EnlaceExterno } from './enlacesExternos'
+import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
 
 const ESTADO_CHIP: Record<EstadoContrato, { label: string; type: ChipType }> = {
   ACTIVO: { label: 'Activo', type: 'vigente' },
@@ -188,26 +188,13 @@ export default function ContratoInfo({ contrato }: { contrato: ContratoResponse 
           value={contrato.fechaCreacion ? formatFecha(contrato.fechaCreacion.slice(0, 10)) : null}
           mono
         />
+        {/* Aquí iba «Abrir el proceso en el SECOP II», con el enlace que trae la
+            designación. Ese enlace abre el aviso público del proceso de
+            selección, de meses antes, y no el contrato: el supervisor no hace
+            nada ahí (21-12-2026). Lo que sí le sirve es llegar al contrato con
+            su usuario, y eso son los primeros pasos de Alex. */}
         <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
-          <div
-            style={{
-              fontSize: 10,
-              fontWeight: 700,
-              letterSpacing: '0.09em',
-              textTransform: 'uppercase',
-              color: 'var(--text-muted)',
-              marginBottom: 3,
-            }}
-          >
-            Proceso en el SECOP II
-          </div>
-          {contrato.enlaceSecop ? (
-            <div style={{ fontSize: 13 }}>
-              <EnlaceExterno href={contrato.enlaceSecop}>Abrir el proceso en el SECOP II</EnlaceExterno>
-            </div>
-          ) : (
-            <div style={{ fontSize: 13, color: 'var(--text-muted)', fontStyle: 'italic' }}>No registrado</div>
-          )}
+          <ComoAbrirElContratoEnSecop numeroContrato={contrato.numeroContrato} />
         </div>
       </div>
     </div>
