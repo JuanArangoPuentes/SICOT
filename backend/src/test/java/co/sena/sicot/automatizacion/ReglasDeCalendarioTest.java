@@ -3,6 +3,7 @@ package co.sena.sicot.automatizacion;
 import co.sena.sicot.automatizacion.reglas.AvisoDeContratoVencido;
 import co.sena.sicot.automatizacion.reglas.AvisoDeCronogramaAtrasado;
 import co.sena.sicot.automatizacion.reglas.AvisoDeVencimientoProximo;
+import co.sena.sicot.automatizacion.reglas.ResumenSemanal;
 import co.sena.sicot.entity.enums.EstadoContrato;
 import co.sena.sicot.entity.enums.PrioridadAlerta;
 import co.sena.sicot.entity.enums.TipoAlerta;
@@ -13,6 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Las reglas de calendario, probadas sin Spring, sin base de datos y sin reloj.
@@ -170,6 +172,113 @@ class ReglasDeCalendarioTest {
 
         assertThat(regla.evaluar(moderado, HOY).getFirst().claveIdempotencia())
                 .isNotEqualTo(regla.evaluar(grave, HOY).getFirst().claveIdempotencia());
+    }
+
+    @Test
+    void sinFechaDeFinNoAfirmaQueElContratoEsteVencido() {
+        AvisoDeContratoVencido regla = new AvisoDeContratoVencido();
+
+        assertThat(regla.evaluar(contrato(HOY.minusDays(100), null), HOY)).isEmpty();
+    }
+
+    @Test
+    void elAvisoDeVencidoSinSubetapasNoInventaUnAvance() {
+        AvisoDeContratoVencido regla = new AvisoDeContratoVencido();
+        FotoDelContrato sinSubetapas = new FotoDelContrato(1L, "CT-001", "Suministro",
+                HOY.minusDays(100), HOY.minusDays(3), EstadoContrato.ACTIVO, "Ana Gómez",
+                "ana@soy.sena.edu.co", 0, 0, null, 6);
+
+        PayloadDeTarea.CrearAlerta alerta =
+                (PayloadDeTarea.CrearAlerta) regla.evaluar(sinSubetapas, HOY).getFirst().payload();
+
+        assertThat(alerta.mensaje()).contains("sin subetapas registradas").doesNotContain("0 de 0");
+    }
+
+    // ── ResumenSemanal ─────────────────────────────────────────────────────
+
+    /**
+     * La regla del resumen solo decide «toca resumir este contrato esta
+     * semana». Hasta el 18-12-2026 ninguna prueba unitaria pasaba por el caso
+     * con supervisor: JaCoCo la medía a la mitad.
+     */
+    @Test
+    void pideUnResumenPorContratoYSemanaConElPeriodoConfigurado() {
+        ResumenSemanal regla = new ResumenSemanal(propiedades);
+
+        List<TareaSolicitada> tareas = regla.evaluar(contrato(HOY.minusDays(30), HOY.plusDays(30)), HOY);
+
+        assertThat(tareas).hasSize(1);
+        TareaSolicitada tarea = tareas.getFirst();
+        assertThat(tarea.regla()).isEqualTo(ResumenSemanal.CODIGO);
+        assertThat(tarea.contratoId()).isEqualTo(1L);
+        // 15-03-2026 es domingo: cierra la semana ISO 11.
+        assertThat(tarea.claveIdempotencia()).isEqualTo("resumen-semanal:contrato=1:semana=2026-W11");
+        assertThat(((PayloadDeTarea.RedactarResumen) tarea.payload()).diasDelPeriodo()).isEqualTo(7);
+    }
+
+    @Test
+    void evaluarloVariasVecesEnLaMismaSemanaNoPideOtroResumen() {
+        ResumenSemanal regla = new ResumenSemanal(propiedades);
+        FotoDelContrato contrato = contrato(HOY.minusDays(30), HOY.plusDays(30));
+
+        String lunes = regla.evaluar(contrato, LocalDate.of(2026, 3, 9)).getFirst().claveIdempotencia();
+        String domingo = regla.evaluar(contrato, LocalDate.of(2026, 3, 15)).getFirst().claveIdempotencia();
+        String siguienteLunes = regla.evaluar(contrato, LocalDate.of(2026, 3, 16)).getFirst().claveIdempotencia();
+
+        assertThat(lunes).isEqualTo(domingo);
+        assertThat(siguienteLunes).isNotEqualTo(domingo).endsWith("2026-W12");
+    }
+
+    /**
+     * La semana es la ISO, con su propio año. El 1 de enero de 2027 es viernes
+     * y pertenece a la semana 53 de 2026: con el año del calendario la clave
+     * sería «2027-W53», una semana que no existe, y el resumen de esos días
+     * saldría dos veces.
+     */
+    @Test
+    void laSemanaQueCruzaElAnoNuevoUsaElAnoDeLaSemanaIso() {
+        ResumenSemanal regla = new ResumenSemanal(propiedades);
+        FotoDelContrato contrato = contrato(HOY.minusDays(30), LocalDate.of(2027, 6, 30));
+
+        String jueves = regla.evaluar(contrato, LocalDate.of(2026, 12, 31)).getFirst().claveIdempotencia();
+        String viernes = regla.evaluar(contrato, LocalDate.of(2027, 1, 1)).getFirst().claveIdempotencia();
+        String lunes = regla.evaluar(contrato, LocalDate.of(2027, 1, 4)).getFirst().claveIdempotencia();
+
+        assertThat(jueves).endsWith("semana=2026-W53").isEqualTo(viernes);
+        assertThat(lunes).endsWith("semana=2027-W01");
+    }
+
+    @Test
+    void sinSupervisorNoPideResumen() {
+        ResumenSemanal regla = new ResumenSemanal(propiedades);
+        FotoDelContrato sinSupervisor = new FotoDelContrato(1L, "CT-001", "Suministro",
+                HOY.minusDays(30), HOY.plusDays(30), EstadoContrato.ACTIVO, null, null, 27, 5, 2, 6);
+
+        assertThat(regla.evaluar(sinSupervisor, HOY)).isEmpty();
+    }
+
+    // ── Piezas del motor ───────────────────────────────────────────────────
+
+    @Test
+    void unaClaveDeIdempotenciaMasLargaQueLaColumnaSeRechazaEnVezDeTruncarse() {
+        String clave = "x".repeat(201);
+
+        assertThatThrownBy(() -> TareaSolicitada.ahora("regla", clave, 1L,
+                new PayloadDeTarea.RedactarResumen(7)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("200");
+        assertThat(TareaSolicitada.ahora("regla", "x".repeat(200), 1L, new PayloadDeTarea.RedactarResumen(7)))
+                .isNotNull();
+    }
+
+    @Test
+    void unaFotoSinEntregasLasTieneVaciasYUnCorreoEnBlancoNoEsUnCorreo() {
+        FotoDelContrato foto = new FotoDelContrato(1L, "CT-001", "Suministro", HOY, HOY.plusDays(10),
+                EstadoContrato.ACTIVO, "Ana Gómez", "   ", 0, 0, null, 6, null);
+
+        assertThat(foto.entregas()).isEmpty();
+        assertThat(foto.tieneSupervisorConCorreo()).isFalse();
+        assertThat(contrato(HOY, HOY.plusDays(1)).tieneSupervisorConCorreo()).isTrue();
     }
 
     private FotoDelContrato contrato(LocalDate inicio, LocalDate fin) {

@@ -34,6 +34,10 @@ public class DocumentoService {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentoService.class);
 
+    private static final java.time.format.DateTimeFormatter FECHA_DEL_SELLO =
+            java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss")
+                    .withZone(java.time.ZoneId.of("America/Bogota"));
+
     private final DocumentoRepository documentoRepository;
     private final ContratoService contratoService;
     private final SubetapaRepository subetapaRepository;
@@ -44,13 +48,16 @@ public class DocumentoService {
     private final LectorDeCaptura lectorDeCaptura;
     private final EstampaDeFirma estampaDeFirma;
     private final FirmaHmacService firmaHmacService;
+    private final FirmaCriptograficaService firmaCriptografica;
+    private final SelloDeTiempoService selloDeTiempo;
 
     public DocumentoService(DocumentoRepository documentoRepository, ContratoService contratoService,
                              SubetapaRepository subetapaRepository, FirmaElectronicaRepository firmaElectronicaRepository,
                              FormatoDocumentalRepository formatoDocumentalRepository,
                              RegistroService registroService, ArchivoValidator archivoValidator,
                              LectorDeCaptura lectorDeCaptura, EstampaDeFirma estampaDeFirma,
-                             FirmaHmacService firmaHmacService) {
+                             FirmaHmacService firmaHmacService, FirmaCriptograficaService firmaCriptografica,
+                             SelloDeTiempoService selloDeTiempo) {
         this.documentoRepository = documentoRepository;
         this.contratoService = contratoService;
         this.subetapaRepository = subetapaRepository;
@@ -61,6 +68,8 @@ public class DocumentoService {
         this.lectorDeCaptura = lectorDeCaptura;
         this.estampaDeFirma = estampaDeFirma;
         this.firmaHmacService = firmaHmacService;
+        this.firmaCriptografica = firmaCriptografica;
+        this.selloDeTiempo = selloDeTiempo;
     }
 
     /**
@@ -315,6 +324,19 @@ public class DocumentoService {
         // arriba sigue siendo la pública, la que se muestra abajo y la que
         // cualquiera puede recalcular a mano.
         String hmac = firmaHmacService.calcular(documento.getContenido());
+        // Tercer candado, el único que un tercero puede comprobar sin SICOT: la
+        // firma criptográfica con la clave de SICOT (V31 y
+        // FirmaCriptograficaService). Opcional: sin clave configurada no hay.
+        // El sello de tiempo NO se pide aquí, sino en sellarFirma, después de
+        // esta transacción: esperar a una autoridad externa con una conexión
+        // del pool abierta podría agotarla.
+        var firmaDeSicot = firmaCriptografica.firmar(documento.getContenido());
+        firmaDeSicot.ifPresent(f -> {
+            documento.setFirmaCripto(f.firmaBase64());
+            documento.setFirmaCriptoAlgoritmo(f.algoritmo());
+            documento.setFirmaCriptoClavePublica(f.clavePublicaBase64());
+            documento.setFirmaCriptoHuellaClave(f.huellaClave());
+        });
 
         documento.setFirmaId(firma.getFirmaId());
         documento.setFirmaHashSha256(huella);
@@ -326,8 +348,66 @@ public class DocumentoService {
 
         registroService.registrar(documento.getContrato(), "DOCUMENTO_FIRMADO",
                 documento.getNombre() + " firmado por " + usuario.getNombre() + " (" + firma.getFirmaId()
-                        + "). Huella SHA-256: " + huella + ".");
+                        + "). Huella SHA-256: " + huella + "."
+                        + firmaDeSicot.map(f -> " Firma criptográfica de SICOT (" + f.algoritmo()
+                                + ", clave " + f.huellaClave() + ").").orElse(""));
         return DocumentoMapper.toResponse(guardado);
+    }
+
+    /**
+     * Pide el sello de tiempo de la firma criptográfica de un documento ya
+     * firmado y lo guarda.
+     *
+     * <p>Va aparte de {@link #firmar} y sin transacción a propósito: la
+     * autoridad de sellado es un servicio externo que puede tardar hasta el
+     * tiempo de espera configurado, y durante esa espera no debe quedar ninguna
+     * conexión de la base retenida. La firma ya está guardada cuando se llama;
+     * si la autoridad no responde, el documento se queda firmado y sin sello,
+     * que es exactamente lo que dirá su verificación.
+     *
+     * @return {@code true} si quedó sellado.
+     */
+    public boolean sellarFirma(Long documentoId) {
+        if (!selloDeTiempo.habilitado()) {
+            return false;
+        }
+        String firma = documentoRepository.firmaCriptograficaDe(documentoId);
+        if (firma == null) {
+            return false;
+        }
+        try {
+            return selloDeTiempo.sellar(java.util.Base64.getDecoder().decode(firma))
+                    .map(sello -> documentoRepository.guardarSelloDeTiempo(documentoId, sello.tokenBase64(),
+                            sello.fecha(), sello.autoridad()) == 1)
+                    .orElse(false);
+        } catch (RuntimeException e) {
+            // La firma ya quedó guardada: un fallo al guardar el sello no puede
+            // convertir una firma hecha en un error para quien firmó.
+            log.warn("No se pudo guardar el sello de tiempo del documento {}: {}", documentoId, e.getMessage());
+            return false;
+        }
+    }
+
+    /** Estado de la firma criptográfica de SICOT sobre el contenido actual. Sin efectos. */
+    public FirmaCriptograficaService.Estado estadoDeFirmaCriptografica(Documento documento) {
+        return firmaCriptografica.verificar(documento.getContenido(), documento.getFirmaCripto(),
+                documento.getFirmaCriptoAlgoritmo(), documento.getFirmaCriptoClavePublica(),
+                documento.getFirmaCriptoHuellaClave());
+    }
+
+    /** Estado del sello de tiempo sobre la firma criptográfica. Sin efectos. */
+    public SelloDeTiempoService.Estado estadoDelSello(Documento documento) {
+        if (documento.getFirmaSelloTiempo() == null) {
+            return SelloDeTiempoService.Estado.SIN_SELLO;
+        }
+        byte[] firma;
+        try {
+            firma = documento.getFirmaCripto() == null ? null
+                    : java.util.Base64.getDecoder().decode(documento.getFirmaCripto());
+        } catch (IllegalArgumentException e) {
+            return SelloDeTiempoService.Estado.INVALIDO;
+        }
+        return selloDeTiempo.verificar(firma, documento.getFirmaSelloTiempo());
     }
 
     /**
@@ -347,6 +427,13 @@ public class DocumentoService {
     public VerificacionIntegridadResponse.Estado estadoDeIntegridad(Documento documento) {
         if (documento.getFirmaId() == null) {
             return VerificacionIntegridadResponse.Estado.SIN_FIRMA;
+        }
+        // Una firma criptográfica que ya no corresponde al contenido es otra
+        // prueba de lo mismo: los bytes no son los que se firmaron. Una clave
+        // no reconocida, en cambio, no dice nada de los bytes; eso lo cuenta
+        // verificarIntegridad aparte.
+        if (estadoDeFirmaCriptografica(documento) == FirmaCriptograficaService.Estado.INVALIDA) {
+            return VerificacionIntegridadResponse.Estado.ALTERADO;
         }
         if (documento.getFirmaHmacSha256() != null) {
             return firmaHmacService.coincide(documento.getFirmaHmacSha256(),
@@ -389,6 +476,29 @@ public class DocumentoService {
             case ALTERADO -> "ATENCIÓN: el contenido de este documento cambió después de haber sido "
                     + "firmado. No lo dé por válido y avise al área de sistemas.";
         };
+        FirmaCriptograficaService.Estado firmaDeSicot = estadoDeFirmaCriptografica(documento);
+        SelloDeTiempoService.Estado sello = estadoDelSello(documento);
+        if (estado != VerificacionIntegridadResponse.Estado.SIN_FIRMA) {
+            mensaje += switch (firmaDeSicot) {
+                case VALIDA -> " Lleva la firma criptográfica de SICOT, que se puede comprobar sin SICOT.";
+                case CLAVE_NO_RECONOCIDA -> " ATENCIÓN: su firma criptográfica se hizo con una clave que este "
+                        + "servidor no reconoce como de SICOT. Avise al área de sistemas.";
+                case INVALIDA -> " Su firma criptográfica no corresponde al contenido actual.";
+                case SIN_FIRMA -> "";
+            };
+            mensaje += switch (sello) {
+                case VALIDO -> " Sello de tiempo de " + documento.getFirmaSelloTsa() + ": "
+                        + FECHA_DEL_SELLO.format(documento.getFirmaSelloFecha()) + " (hora de Colombia).";
+                case INVALIDO -> " ATENCIÓN: su sello de tiempo no es válido para esta firma.";
+                case SIN_SELLO -> firmaDeSicot == FirmaCriptograficaService.Estado.SIN_FIRMA ? ""
+                        : " No tiene sello de tiempo de una autoridad externa.";
+            };
+        }
+        if (firmaDeSicot == FirmaCriptograficaService.Estado.CLAVE_NO_RECONOCIDA
+                || sello == SelloDeTiempoService.Estado.INVALIDO) {
+            log.warn("FIRMA: el documento {} del contrato {} tiene firma criptográfica {} y sello {}.",
+                    documento.getId(), documento.getContrato().getId(), firmaDeSicot, sello);
+        }
 
         if (estado == VerificacionIntegridadResponse.Estado.ALTERADO) {
             log.error("INTEGRIDAD: el documento {} ('{}') del contrato {} NO coincide con la huella "
@@ -402,7 +512,10 @@ public class DocumentoService {
 
         return new VerificacionIntegridadResponse(documento.getId(), documento.getNombre(), estado,
                 documento.getFirmaHashSha256(), hashActual, documento.getFirmaId(),
-                documento.getFechaFirma(), firmadoPor, mensaje);
+                documento.getFechaFirma(), firmadoPor, mensaje,
+                firmaDeSicot, documento.getFirmaCriptoAlgoritmo(), documento.getFirmaCripto(),
+                documento.getFirmaCriptoClavePublica(), documento.getFirmaCriptoHuellaClave(),
+                sello, documento.getFirmaSelloFecha(), documento.getFirmaSelloTsa(), documento.getFirmaSelloTiempo());
     }
 
     private Subetapa buscarSubetapaDelContrato(Long subetapaId, Contrato contrato) {
