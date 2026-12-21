@@ -194,6 +194,7 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String huella = objectMapper.readTree(primera).get("firmaHashSha256").asText();
+        String fecha = objectMapper.readTree(primera).get("fechaFirma").asText();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
                         .header("Authorization", "Bearer " + supervisor)
@@ -210,7 +211,8 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
                         .header("Authorization", "Bearer " + supervisor))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == " + id + ")].firmaHashSha256").value(huella))
-                .andExpect(jsonPath("$[?(@.id == " + id + ")].firmadoPorNombre").value("Alex Fernando Zapata"));
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].firmadoPorNombre").value("Alex Fernando Zapata"))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].fechaFirma").value(fecha));
     }
 
     /**
