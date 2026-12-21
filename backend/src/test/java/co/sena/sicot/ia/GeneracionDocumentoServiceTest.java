@@ -197,6 +197,26 @@ class GeneracionDocumentoServiceTest {
         assertThat(registro()).contains("se redactaron con el copiloto");
     }
 
+    /** ADR-023: «ninguna» no espera minutos al modelo para que escriba lo mismo. */
+    @Test
+    void lasNotasDeSiempreNoPasanPorElModelo() {
+        servicio.generar(1L, null, "ACTA_RECIBO", "Ninguna.");
+
+        assertThat(textoDelPdf()).contains("Sin observaciones.");
+        assertThat(registro()).contains("se escribieron sin el modelo");
+        verify(ollamaClient, never()).generarSinCompetir(anyString(), anyInt(), any(), any());
+    }
+
+    @Test
+    void unaNotaConAlgoMasSigueYendoAlModelo() {
+        given(ollamaClient.generarSinCompetir(anyString(), anyInt(), any(), any()))
+                .willReturn("Se recibió todo conforme, salvo una silla con el espaldar rayado.");
+
+        servicio.generar(1L, null, "ACTA_RECIBO", "todo bien, pero una silla vino con el espaldar rayado");
+
+        verify(ollamaClient).generarSinCompetir(anyString(), anyInt(), any(), any());
+    }
+
     @Test
     void lasNotasLleganAlModeloComoEntradaNoConfiable() {
         given(ollamaClient.generarSinCompetir(anyString(), anyInt(), any(), any())).willReturn("Texto redactado.");
