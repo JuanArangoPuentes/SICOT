@@ -42,3 +42,6 @@ respaldos/
 .ultimo-despliegue
 .ultimo-fallo
 .ultimo-aviso-respaldo
+
+# Clave privada de la firma criptográfica de SICOT (V31): nunca al repositorio.
+firma-sicot*.pem

@@ -89,6 +89,19 @@ services:
       # Mismo trato obligatorio: ver V30__hmac_de_la_firma.sql. Nunca la misma
       # clave que JWT_SECRET: son candados de dos cosas distintas.
       FIRMA_HMAC_SECRET: ${FIRMA_HMAC_SECRET:?Defina FIRMA_HMAC_SECRET en el .env antes de usar el perfil de producción — genérelo con `openssl rand -base64 48`, nunca reutilice el de JWT_SECRET ni el de desarrollo}
+      # Firma criptográfica de SICOT y sello de tiempo (V31): OPCIONALES. Sin
+      # FIRMA_CLAVE_PRIVADA el backend arranca y firma solo con huella y HMAC,
+      # avisando en el log. Cómo generar la clave y qué autoridad usar:
+      # docs/operacion/FIRMA_CRIPTOGRAFICA.md.
+      FIRMA_CLAVE_PRIVADA: ${FIRMA_CLAVE_PRIVADA:-}
+      FIRMA_CLAVES_ANTERIORES: ${FIRMA_CLAVES_ANTERIORES:-}
+      FIRMA_TSA_URL: ${FIRMA_TSA_URL:-}
+      FIRMA_TSA_TIEMPO_DE_ESPERA: ${FIRMA_TSA_TIEMPO_DE_ESPERA:-PT5S}
+      # Rutas DENTRO del contenedor: solo sirven si además se monta el archivo
+      # (un volumen de solo lectura). Lo normal es dejarlas vacías y usar
+      # FIRMA_CLAVE_PRIVADA; ver docs/operacion/FIRMA_CRIPTOGRAFICA.md.
+      FIRMA_CLAVE_PRIVADA_ARCHIVO: ${FIRMA_CLAVE_PRIVADA_ARCHIVO:-}
+      FIRMA_TSA_CERTIFICADO_ARCHIVO: ${FIRMA_TSA_CERTIFICADO_ARCHIVO:-}
       # Administrador inicial: obligatorio en el PRIMER arranque de una base
       # vacía. Sin él, el despliegue quedaría inaccesible — DataInitializer solo
       # siembra cuentas en los perfiles dev/test, POST /api/usuarios exige rol
@@ -258,7 +271,7 @@ services:
     # el límite de intentos fallidos (cabecera del Caddyfile: Caddy sustituye el
     # X-Forwarded-For del cliente). Con "2-alpine" un `up --build` podía traer
     # otro Caddy 2.x sin revisar. Al subirla, repetir esa comprobación.
-    image: caddy:2.11.7-alpine
+    image: caddy:2.11.9-alpine
     container_name: sicot-proxy
     logging: *registro
     restart: unless-stopped
