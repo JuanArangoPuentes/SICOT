@@ -81,3 +81,4 @@ mantiene SICOT».
 | [019](./ADR-019-que-vigila-sicot-de-si-mismo.md) | Qué vigila SICOT de sí mismo, y qué queda fuera | Aceptada (ejecutada el 01-12-2026) |
 | [020](./ADR-020-imagen-del-backend.md) | Cómo se mantienen al día los paquetes de la imagen del backend | Aceptada (ejecutada el 02-12-2026) |
 | [021](./ADR-021-lo-que-se-pulsa-es-un-boton.md) | Lo que se pulsa es un `<button>` | Aceptada (ejecutada el 26-11-2026; era la 018 en su rama) |
+| [023](./ADR-023-lo-comun-sin-ia.md) | El Copiloto contesta lo común sin IA y decide solo cuándo hace falta el modelo | Aceptada (ejecutada el 21-12-2026) |

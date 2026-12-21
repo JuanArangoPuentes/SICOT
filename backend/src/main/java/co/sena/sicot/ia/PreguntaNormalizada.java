@@ -91,6 +91,17 @@ final class PreguntaNormalizada {
             "^(?:y )?(?:(?:en|a|de|para|con|hasta|desde|por) )?"
                     + "(?:que|cual|cuales|cuanto|cuanta|cuantos|cuantas|cuando|quien|quienes|donde|como)(?: |$)");
 
+    /**
+     * Un caso contado y luego la pregunta: «… y el contratista entregó
+     * incompleto, ¿qué hago?». No empieza preguntando, pero pregunta. Hasta el
+     * 21-12-2026 ese trozo no se contaba y, si la primera parte la contestaba
+     * un atajo, el caso se perdía sin aviso.
+     */
+    private static final Pattern CASO_Y_PREGUNTA = Pattern.compile(
+            "[,;:]\\s*¿\\s*(?:qué|que|cuál|cual|cuánt[oa]s?|cuant[oa]s?|cuándo|cuando|quién|quien|dónde|donde|"
+                    + "cómo|como|por qué|por que)(?![\\p{L}\\p{N}])",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     /** La pregunta normalizada, con un espacio a cada lado para buscar palabras enteras. */
     private final String texto;
 
@@ -145,7 +156,7 @@ final class PreguntaNormalizada {
         List<String> otras = new ArrayList<>();
         for (int i = 1; i < trozos.length; i++) {
             String limpio = trozos[i].replaceAll("^[\\s¿¡,;:.]+|[\\s,;:.!]+$", "");
-            if (EMPIEZA_PREGUNTANDO.matcher(normalizar(limpio)).find()) {
+            if (EMPIEZA_PREGUNTANDO.matcher(normalizar(limpio)).find() || CASO_Y_PREGUNTA.matcher(limpio).find()) {
                 otras.add(limpio);
             }
         }

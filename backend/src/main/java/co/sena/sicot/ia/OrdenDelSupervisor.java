@@ -17,6 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -85,6 +87,46 @@ public class OrdenDelSupervisor {
     /** El nombre con que el panel guarda el acta firmada que carga el supervisor (ActaFirmadaYEnvio.tsx). */
     private static final String NOMBRE_DEL_ACTA_CARGADA = "Acta de Inicio firmada";
 
+    private static final Set<String> CONTRASENA = Set.of("contrasena", "contrasenas", "clave", "password");
+
+    /**
+     * «¿Cómo subo…?», «¿dónde descargo…?», «¿cómo puedo firmar…?»: la orden
+     * dicha como pregunta. Sin «puedo», «debo»… el verbo tiene que ir en
+     * primera persona: «¿cómo firma el contratista?» pregunta por otro, y
+     * «¿cómo se firma el informe?» la contesta la ficha del documento.
+     */
+    private static final Pattern COMO_HAGO = Pattern.compile(
+            "^(?:como|donde) (?:(puedo|debo|tengo que|hay que|hago para|le hago para|se puede) )?([a-z]+)(.*)$");
+
+    /** Los verbos en primera persona, con la forma de {@link #VERBOS} a la que equivalen. */
+    private static final Map<String, String> EN_PRIMERA_PERSONA = Map.ofEntries(
+            Map.entry("firmo", "firmar"),
+            Map.entry("genero", "generar"), Map.entry("redacto", "redactar"), Map.entry("elaboro", "elaborar"),
+            Map.entry("armo", "armar"), Map.entry("preparo", "preparar"), Map.entry("diligencio", "diligenciar"),
+            Map.entry("lleno", "llenar"),
+            Map.entry("marco", "marcar"), Map.entry("completo", "completar"), Map.entry("cierro", "cerrar"),
+            Map.entry("finalizo", "finalizar"), Map.entry("apruebo", "aprobar"), Map.entry("chuleo", "chulear"),
+            Map.entry("abro", "abrir"), Map.entry("veo", "ver"),
+            Map.entry("descargo", "descargar"), Map.entry("bajo", "bajar"), Map.entry("exporto", "exportar"),
+            Map.entry("subo", "subir"), Map.entry("cargo", "cargar"), Map.entry("adjunto", "adjuntar"),
+            Map.entry("tomo", "tomar"),
+            Map.entry("cambio", "cambiar"), Map.entry("modifico", "modificar"), Map.entry("corrijo", "corregir"),
+            Map.entry("edito", "editar"));
+
+    /** La orden que hay dentro de «¿cómo subo las fotos?» («subir las fotos»), si la hay. */
+    static Optional<String> comoHagoLaOrden(String normalizada) {
+        Matcher m = COMO_HAGO.matcher(normalizada);
+        if (!m.matches()) {
+            return Optional.empty();
+        }
+        String verbo = m.group(2);
+        String forma = EN_PRIMERA_PERSONA.get(verbo);
+        if (forma == null && m.group(1) != null && VERBOS.containsKey(verbo)) {
+            forma = verbo;
+        }
+        return Optional.ofNullable(forma).map(f -> f + m.group(3));
+    }
+
     /** Junto a «evidencia», dicen que es la del envío del acta y no una foto de la entrega. */
     private static final Set<String> ENVIO = Set.of("envio", "enviada", "enviado", "correo", "devolucion",
             "devolvi", "devuelta");
@@ -146,6 +188,17 @@ public class OrdenDelSupervisor {
                     break;
                 }
             }
+        }
+        // «¿Cómo subo las fotos?», «¿dónde descargo el acta?»: preguntan por el
+        // botón de la misma orden, y su respuesta es la misma. Hasta el
+        // 21-12-2026 iban al modelo por llevar «?» (medido ese día: 9 de las
+        // 35 preguntas comunes que llegaban al modelo eran de este tipo).
+        // «¿Dónde subo la factura?» no: la contesta FichaDelInsumo, que además
+        // dice dónde se consigue.
+        Optional<String> comoHago = FichaDelInsumo.reconoce(pregunta) ? Optional.empty() : comoHagoLaOrden(resto);
+        if (comoHago.isPresent()) {
+            resto = comoHago.get();
+            esPeticion = true;
         }
         // «¿Firma el contratista el acta?» empieza por «firma» y es una
         // pregunta. Con signo de interrogación solo es orden si se pide
@@ -328,6 +381,12 @@ public class OrdenDelSupervisor {
     }
 
     private Optional<ChatResponse> cambiar(PreguntaNormalizada objeto) {
+        if (CONTRASENA.stream().anyMatch(objeto::tienePalabra)) {
+            // El menú y los campos son los de CambiarContrasenaModal.tsx.
+            return Optional.of(ChatResponse.delSistema("Yo no puedo cambiar su contraseña: abra el menú de su "
+                    + "usuario, donde aparece su nombre, y elija «Cambiar contraseña». Le pide la contraseña actual "
+                    + "y la nueva dos veces; la nueva debe tener al menos 12 caracteres."));
+        }
         if (CONFIGURACION.stream().anyMatch(objeto::tienePalabra)) {
             return Optional.of(ChatResponse.delSistema("Yo no puedo cambiar los ajustes de la interfaz: el tema, "
                     + "los colores y el servidor se cambian en Configuración. Con el botón de abajo la abre.",
