@@ -79,7 +79,13 @@ export default function Registros({
    */
   const descargarCsv = () => {
     if (filtrados.length === 0) return
-    const escapar = (valor: string) => `"${valor.replace(/"/g, '""')}"`
+    // Las comillas no bastan: Excel ejecuta como fórmula una celda que empieza
+    // por =, +, -, @, tabulador o retorno, aunque vaya entre comillas. El
+    // nombre de quien actuó lo escribe una persona (Gestión al invitar a un
+    // supervisor), así que un «=HIPERVINCULO(…)» llegaba vivo a la hoja de
+    // quien audita. Se antepone un apóstrofo, que Excel muestra como texto.
+    const neutralizar = (valor: string) => (/^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor)
+    const escapar = (valor: string) => `"${neutralizar(valor).replace(/"/g, '""')}"`
     const cabecera = ['Fecha', 'Tipo', 'Acción', 'Responsable', 'Descripción']
     const filas = filtrados.map((r) => [r.fecha, r.tipo, r.accion, r.actor, r.asunto].map(escapar).join(';'))
     // BOM y salto CRLF construidos por código: Excel en español necesita
