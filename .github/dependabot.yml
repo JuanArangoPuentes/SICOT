@@ -36,6 +36,15 @@
 # entraba directa a la rama estable sin pasar por integración, y dejaba
 # `develop` atrás. Ocurrió de verdad con la primera corrección de seguridad
 # que llegó.
+#
+# DÓNDE LEE GITHUB ESTE ARCHIVO. Dependabot usa la copia de la rama POR
+# DEFECTO (`master`), no la de `develop`. Un cambio aquí solo surte efecto
+# cuando llega a `master` con la siguiente promoción.
+#
+# HORA FIJA. Sin `time`, GitHub elige la hora de la ronda y la cuenta en UTC:
+# la del 21-12-2026 corrió a las 00:54 UTC, el domingo 20 a las 7:54 de la
+# noche en Bogotá, y los correos llegaron en pleno domingo. Ahora corre el
+# lunes a las 7 de la mañana, hora de Bogotá.
 
 # ENFRIAMIENTO ANTES DE ADOPTAR UNA VERSIÓN (`cooldown`, en todos los
 # ecosistemas). Los compromisos de paquetes que se han visto en npm y en Maven
@@ -64,6 +73,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "07:00"
+      timezone: America/Bogota
     # Enfriamiento — ver la nota de arriba.
     cooldown:
       default-days: 7
@@ -75,6 +86,27 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Tauri exige que cada paquete de npm y su crate de Rust estén en la
+      # misma versión mayor.menor; si no, `tauri build` aborta con «Found
+      # version mismatched Tauri packages». Dependabot sube cada lado por
+      # separado, así que sus PRs de versión menor nacen rotos (el 21-12-2026
+      # se cerraron #224, #226, #227 y #228 por eso). Los parches sí pasan;
+      # las menores se suben a mano, npm y Rust en el mismo PR.
+      - dependency-name: "tauri"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "tauri-plugin-dialog"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "tauri-plugin-fs"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "tauri-plugin-process"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "tauri-plugin-updater"
+        update-types: [version-update:semver-minor]
+    # Un solo PR semanal con todas las menores y parches de Rust: un correo en
+    # vez de uno por crate. El CI completo (APK incluido) los prueba juntos.
+    groups:
+      rust:
+        update-types: [minor, patch]
 
   - package-ecosystem: maven
     directory: /backend
@@ -82,6 +114,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "07:00"
+      timezone: America/Bogota
     # Enfriamiento — ver la nota de arriba.
     cooldown:
       default-days: 7
@@ -93,6 +127,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+    # Un solo PR semanal con las menores y parches del backend, en vez de uno
+    # por dependencia. Si alguno rompe el build, el CI lo dice en ese PR.
+    groups:
+      backend:
+        update-types: [minor, patch]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -100,6 +139,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "07:00"
+      timezone: America/Bogota
     # Enfriamiento — ver la nota de arriba.
     cooldown:
       default-days: 7
@@ -111,6 +152,17 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Ver la nota de Tauri en el ecosistema cargo.
+      - dependency-name: "@tauri-apps/api"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "@tauri-apps/plugin-dialog"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "@tauri-apps/plugin-fs"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "@tauri-apps/plugin-process"
+        update-types: [version-update:semver-minor]
+      - dependency-name: "@tauri-apps/plugin-updater"
+        update-types: [version-update:semver-minor]
     groups:
       # Las herramientas de desarrollo se agrupan en un solo PR: son muchas y
       # su riesgo individual es bajo. Las de producción van sueltas, para
@@ -132,6 +184,8 @@ updates:
     target-branch: develop
     schedule:
       interval: monthly
+      time: "07:00"
+      timezone: America/Bogota
     # Enfriamiento — ver la nota de arriba.
     cooldown:
       default-days: 7
@@ -151,6 +205,8 @@ updates:
     target-branch: develop
     schedule:
       interval: monthly
+      time: "07:00"
+      timezone: America/Bogota
     # Enfriamiento — ver la nota de arriba. Aquí SOLO `default-days`: Dependabot
     # rechaza `semver-major-days` para el ecosistema `github-actions`, porque
     # las acciones no se versionan con semver estricto (`actions/checkout@v4` es
@@ -181,6 +237,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "07:00"
+      timezone: America/Bogota
     cooldown:
       default-days: 7
     open-pull-requests-limit: 2
@@ -195,6 +253,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "07:00"
+      timezone: America/Bogota
     cooldown:
       default-days: 7
     open-pull-requests-limit: 2
@@ -211,6 +271,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "07:00"
+      timezone: America/Bogota
     cooldown:
       default-days: 7
     open-pull-requests-limit: 2
