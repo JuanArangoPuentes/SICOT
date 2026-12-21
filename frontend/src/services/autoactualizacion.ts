@@ -28,6 +28,7 @@
 // escritorio. Importarlo arriba metería su código en el bundle que descarga
 // cualquier navegador y fallaría al cargar donde el plugin no está registrado.
 
+import type { Update } from '@tauri-apps/plugin-updater'
 import { enAndroid, enAplicacionEmpaquetada } from './entorno'
 
 /** El `latest.json` que publica el flujo «Publicar escritorio» con cada versión. */
@@ -101,13 +102,32 @@ export async function buscarActualizacion(avisar: (estado: EstadoDeActualizacion
     return avisar({ fase: 'al-dia' })
   }
 
-  let version: string | null = null
+  let actualizador: typeof import('@tauri-apps/plugin-updater')
   try {
-    const { check } = await import('@tauri-apps/plugin-updater')
-    const actualizacion = await check()
-    if (actualizacion === null) return avisar({ fase: 'al-dia' })
-    version = actualizacion.version
+    actualizador = await import('@tauri-apps/plugin-updater')
+  } catch (error) {
+    // El plugin viene dentro del instalador de escritorio: si no carga, no es
+    // la red sino la instalación, y eso sí hay que decirlo.
+    return avisar({ fase: 'fallo', version: null, motivo: error instanceof Error ? error.message : String(error) })
+  }
 
+  let actualizacion: Update | null
+  try {
+    actualizacion = await actualizador.check()
+  } catch (error) {
+    // Preguntar si hay versión nueva es lo único que necesita Internet antes de
+    // saber si hay algo que hacer. Hasta el 21-12-2026 este fallo caía en el
+    // `catch` de abajo, y la instalación de escritorio abierta sin conexión
+    // (ADR-015) mostraba «No se pudo actualizar» cada vez que se abría, sin
+    // que hubiera ninguna versión nueva. Es el mismo caso que en Android: sin
+    // red no hay nada que contar. Queda en la consola para quien lo depure.
+    console.warn('SICOT: no se pudo consultar si hay una versión nueva.', error)
+    return avisar({ fase: 'al-dia' })
+  }
+  if (actualizacion === null) return avisar({ fase: 'al-dia' })
+
+  const version = actualizacion.version
+  try {
     let total = 0
     let bajado = 0
     avisar({ fase: 'descargando', version, porcentaje: null })
@@ -118,7 +138,7 @@ export async function buscarActualizacion(avisar: (estado: EstadoDeActualizacion
         bajado += evento.data.chunkLength
         avisar({
           fase: 'descargando',
-          version: version as string,
+          version,
           porcentaje: total > 0 ? Math.min(100, Math.round((bajado * 100) / total)) : null,
         })
       }
@@ -128,9 +148,10 @@ export async function buscarActualizacion(avisar: (estado: EstadoDeActualizacion
     // el aviso ofrece reiniciar.
     avisar({ fase: 'instalada', version })
   } catch (error) {
-    // Aquí sí se dice. Si `check` falló por red, el mensaje lo refleja; si
-    // falló la instalación, el supervisor tiene que saber que su SICOT sigue
-    // siendo el de antes y que puede bajar el instalador a mano.
+    // Aquí sí se dice: ya se sabía que había versión nueva y no se pudo bajar
+    // o instalar (también si la firma no coincide). El supervisor tiene que
+    // saber que su SICOT sigue siendo el de antes y que puede bajar el
+    // instalador a mano.
     avisar({ fase: 'fallo', version, motivo: error instanceof Error ? error.message : String(error) })
   }
 }
