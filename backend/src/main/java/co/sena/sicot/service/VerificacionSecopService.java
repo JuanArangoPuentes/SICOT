@@ -59,11 +59,13 @@ public class VerificacionSecopService {
     /** Cuando el conjunto de datos de archivos no responde. No es lo mismo que no cubrir el contrato. */
     static final String INDICE_NO_CONSULTADO =
             "No se pudo consultar el índice de documentos del expediente. Lo demás de esta verificación sí "
-            + "llegó; el expediente se abre con el enlace del proceso.";
+            + "llegó; el expediente se abre entrando al contrato en el SECOP II con su usuario (los pasos están "
+            + "debajo).";
 
     static final String SIN_INDICE_DE_DOCUMENTOS =
             "Los datos abiertos del SECOP todavía no traen la lista de archivos de este contrato: suelen "
-            + "publicarla días después que la ficha. El expediente se abre con el enlace del proceso, y ahí "
+            + "publicarla días después que la ficha. El expediente se abre entrando al contrato en el SECOP II "
+            + "con su usuario (los pasos están debajo), y ahí "
             + "están los dos documentos que hacen falta: la oferta económica, con las cantidades exactas, y "
             + "el estudio previo, con los contactos de SST y ambiental.";
 
@@ -112,7 +114,7 @@ public class VerificacionSecopService {
             if (encontrada.isEmpty()) {
                 return VerificacionSecopResponse.noDisponible("El SECOP II todavía no publica el contrato " + numero
                         + " en sus datos abiertos. Suele aparecer unos días después de la firma; mientras tanto "
-                        + "la verificación se hace con el enlace del proceso.", ahora, enlace);
+                        + "la verificación se hace entrando al contrato en el SECOP II con su usuario.", ahora, enlace);
             }
             Ficha ficha = encontrada.get();
             // Lo que sigue son consultas aparte, a otros dos conjuntos de datos.
@@ -160,7 +162,8 @@ public class VerificacionSecopService {
         } catch (DatosAbiertosSecop.NoDisponible e) {
             log.warn("Verificación del contrato {} contra el SECOP sin conexión: {}", numero, e.getMessage());
             return VerificacionSecopResponse.noDisponible("No hay conexión con datos.gov.co en este momento. "
-                    + "La verificación se puede hacer a mano con el enlace del proceso.", ahora, enlace);
+                    + "La verificación se puede hacer a mano entrando al contrato en el SECOP II con su usuario.", ahora,
+                    enlace);
         }
     }
 

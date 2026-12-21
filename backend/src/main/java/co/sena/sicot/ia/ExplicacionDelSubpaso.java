@@ -93,8 +93,8 @@ final class ExplicacionDelSubpaso {
                 "La Unidad de Contratación suscribe el contrato con el contratista y lo publica en el SECOP II. "
                         + "Ocurre antes de que a usted lo designen, así que le llega hecho.",
                 "Deja el contrato en firme y su expediente publicado: de ahí salen el objeto, las cantidades, las "
-                        + "especificaciones y los valores que usted verifica después, y el enlace del proceso con el "
-                        + "que se abre el expediente."));
+                        + "especificaciones y los valores que usted verifica después, en el expediente del contrato en el "
+                        + "SECOP II."));
         POR_NOMBRE.put("designacion del supervisor", new Explicacion(
                 "El ordenador del gasto designa por escrito, en el formato GCCON-F-032, al supervisor del contrato y "
                         + "al apoyo a la supervisión.",
@@ -121,10 +121,10 @@ final class ExplicacionDelSubpaso {
                 "Son ellos quienes acompañan la parte de seguridad y salud en el trabajo y la ambiental. SICOT guarda "
                         + "sus contactos con el contrato, le propone los correos que encuentre en el estudio previo y "
                         + "le arma el borrador del correo ya dirigido a ellos.",
-                "Los correos de los profesionales están en el estudio previo, que se abre entrando al proceso en el "
-                        + "SECOP II con el enlace del contrato."));
+                "Los correos de los profesionales están en el estudio previo, que se abre entrando al contrato en "
+                        + "el SECOP II con su usuario."));
         POR_NOMBRE.put("especificaciones en secop", new Explicacion(
-                "Con el enlace del proceso, verificar en el SECOP II las cantidades, las especificaciones y los "
+                "Entrando al contrato en el SECOP II con su usuario, verificar las cantidades, las especificaciones y los "
                         + "valores del contrato, y compararlos con lo que está registrado en SICOT.",
                 "Es lo que le deja empezar a supervisar sobre datos ciertos: lo que reciba después se compara contra "
                         + "esto. SICOT le muestra lo que publica el SECOP y le señala lo que no coincide."));

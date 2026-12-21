@@ -49,11 +49,10 @@ recuadros rojos que puso Alex, cada una junto al paso que ilustra; viven en
 [`CargaEnSecop.tsx`](../../frontend/src/components/supervisor/CargaEnSecop.tsx).
 Un toque sobre la miniatura la abre de tamaño completo.
 
-Las capturas traen datos reales de un contrato (número, proveedor, valor) y
-una de ellas, la del ingreso, parece traer también el usuario de Alex ya
-escrito en el campo (la contraseña sale oculta). SECOP II publica los datos
-de contratación pública, así que no son secretos; se dejaron tal cual se
-decidió.
+Las capturas traen datos reales de un contrato (número, proveedor, valor).
+SECOP II publica los datos de contratación pública, así que no son secretos.
+La del ingreso traía el usuario de Alex ya escrito en el campo (la contraseña
+sale oculta): desde el 21-12-2026 ese campo está tapado.
 
 ## Qué hizo SICOT con él (02-12-2026)
 
@@ -95,6 +94,30 @@ poner los pasos donde el supervisor los necesita:
 
   Un caso con problema —«¿qué hago si el SECOP no me deja anexar?»— sigue
   yendo al modelo, que ahora tiene los mismos pasos en una línea del prompt.
+
+## Sin el enlace del proceso; los pasos dicen dónde hacer clic (21-12-2026)
+
+- **Se quitó «Abrir el proceso en el SECOP II»** de la ficha del contrato y del
+  sub-paso 2.3. El enlace que trae la designación (`OpportunityDetail?noticeUID=CO1.NTC.…`)
+  abre el aviso público del proceso de selección, que es de meses antes y no
+  es el contrato; Juan lo abrió y le pareció un contrato viejo sin relación. El
+  supervisor no hace nada en ese aviso. En su lugar va **Cómo abrir este
+  contrato en el SECOP II**: los pasos 1 a 4 de Alex (entrar, «Contratos»,
+  buscar, «Detalle»), con sus capturas. El enlace se sigue guardando y
+  editando en Gestión; solo dejó de ofrecerse al supervisor.
+- **El único enlace que queda es el de ingreso**, el de Colombia Compra. No
+  abre ningún contrato: abre la página para entrar con el usuario.
+- **Cada paso dice dónde está el botón en la captura** («arriba a la derecha,
+  en el recuadro «Entrar»», «el segundo botón de la barra oscura», «al final a
+  la derecha de la fila»). El Copiloto dice lo mismo (`ia/CargaEnSecop.java`).
+- **En la búsqueda se propone la parte de números** del contrato (sin
+  «CO1.PCCNTR.»), porque así lo escribió Alex en la captura del paso 3 y el
+  SECOP lo encontró.
+- **La captura del ingreso ya no muestra el usuario de Alex**: el campo se tapó
+  con blanco.
+- **Dónde está la oferta económica dentro del contrato** sale de la captura del
+  paso 5 (el menú con «Documentos del Proveedor» y «Documentos del contrato»);
+  no se comprobó entrando al SECOP.
 
 ## Preguntas para Alex
 

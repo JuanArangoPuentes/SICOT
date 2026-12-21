@@ -82,8 +82,13 @@ describe('VistaDocumentos', () => {
     fireEvent.click(titulo)
 
     expect(titulo).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('CO1.PCCNTR.10057820')).toBeInTheDocument()
-    expect(screen.getByText('Haga clic en «Ejecución del contrato».')).toBeInTheDocument()
+    // En la búsqueda del SECOP se escribe la parte de números, como en la captura de Alex.
+    expect(screen.getByText('10057820')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Se abre el contrato. En el menú numerado de la izquierda, haga clic en «Ejecución del contrato» (el número 7).',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('si no se pudieron consultar los documentos, lo dice en vez de «Sin generar aún»', async () => {

@@ -1762,7 +1762,7 @@ export default function SupervisorPanel({
                                 />
                               )}
                               {contrato && !ss.completed && HERRAMIENTA_POR_PASO[ss.label] === 'VERIFICACION_SECOP' && (
-                                <VerificacionSecop contratoId={contrato.id} />
+                                <VerificacionSecop contratoId={contrato.id} numeroContrato={contrato.numeroContrato} />
                               )}
                               {/* Paso 2.2: los profesionales de SST y ambiental, y el correo
                                   que ya sale dirigido a ellos. A diferencia de las otras

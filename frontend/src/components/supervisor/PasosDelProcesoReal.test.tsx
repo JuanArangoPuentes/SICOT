@@ -170,20 +170,24 @@ describe('2.3 — verificación contra el SECOP II', () => {
 
   it('muestra lo que no coincide, la obligación ambiental y los documentos del expediente', async () => {
     vi.mocked(verificarEnSecop).mockResolvedValue(respuesta)
-    render(<VerificacionSecop contratoId={9} />)
+    render(<VerificacionSecop contratoId={9} numeroContrato="CO1.PCCNTR.10057820" />)
 
     expect(await screen.findByText('Un dato no coincide con lo publicado:')).toBeTruthy()
     expect(screen.getByText('$45.900.300')).toBeTruthy()
     expect(screen.getByText(/tenga en cuenta al profesional ambiental/)).toBeTruthy()
     expect(screen.getByRole('link', { name: '8. ECONOMICA LOTE 4 AJUSTADA.pdf' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Abrir el proceso en el SECOP II' })).toBeTruthy()
+    // El enlace del proceso abría el aviso del proceso de selección, no el
+    // contrato (21-12-2026): ya no se ofrece, aunque el backend lo mande.
+    expect(screen.queryByText('Abrir el proceso en el SECOP II')).toBeNull()
+    expect(screen.queryByRole('link', { name: /proceso/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /cómo abrir este contrato en el secop ii/i })).toBeTruthy()
   })
 
   // El caso de todos los contratos de ahora: el SECOP publica la ficha pero no
   // sus archivos. Antes la sección de documentos simplemente no aparecía, y el
   // paso 2.4 pedía copiar las cantidades de la oferta económica sin decir de
   // dónde sacarla.
-  it('sin índice del expediente explica por qué y deja el enlace del proceso', async () => {
+  it('sin índice del expediente explica por qué y deja los pasos para llegar al contrato', async () => {
     vi.mocked(verificarEnSecop).mockResolvedValue({
       ...respuesta,
       documentos: [],
@@ -192,15 +196,16 @@ describe('2.3 — verificación contra el SECOP II', () => {
         'días después que la ficha. El expediente se abre con el enlace del proceso, y ahí están la oferta ' +
         'económica, con las cantidades exactas, y el estudio previo, con los contactos de SST y ambiental.',
     })
-    render(<VerificacionSecop contratoId={9} />)
+    render(<VerificacionSecop contratoId={9} numeroContrato="CO1.PCCNTR.10057820" />)
 
     expect(await screen.findByText(/todavía no traen la lista de archivos/)).toBeTruthy()
     expect(screen.getByText(/la oferta económica, con las cantidades exactas/)).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Abrir el proceso en el SECOP II' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /cómo abrir este contrato en el secop ii/i }))
+    expect(screen.getByText(/«Documentos del Proveedor» y «Documentos del contrato»/)).toBeTruthy()
     expect(screen.queryByText(/Documentos del expediente/)).toBeNull()
   })
 
-  it('sin conexión dice el motivo y conserva el enlace para hacerlo a mano', async () => {
+  it('sin conexión dice el motivo y conserva los pasos para hacerlo a mano', async () => {
     vi.mocked(verificarEnSecop).mockResolvedValue({
       ...respuesta,
       disponible: false,
@@ -209,19 +214,19 @@ describe('2.3 — verificación contra el SECOP II', () => {
       diferencias: [],
       documentos: [],
     })
-    render(<VerificacionSecop contratoId={9} />)
+    render(<VerificacionSecop contratoId={9} numeroContrato="CO1.PCCNTR.10057820" />)
 
     expect(await screen.findByText(/No hay conexión con datos.gov.co/)).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Abrir el proceso en el SECOP II' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /cómo abrir este contrato en el secop ii/i })).toBeTruthy()
   })
 
   it('en la aplicación empaquetada no ofrece un enlace que no abre nada, solo copiarlo', async () => {
     ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
     vi.mocked(verificarEnSecop).mockResolvedValue(respuesta)
-    render(<VerificacionSecop contratoId={9} />)
+    render(<VerificacionSecop contratoId={9} numeroContrato="CO1.PCCNTR.10057820" />)
 
-    expect(await screen.findByText('Abrir el proceso en el SECOP II')).toBeTruthy()
-    expect(screen.queryByRole('link', { name: 'Abrir el proceso en el SECOP II' })).toBeNull()
+    expect(await screen.findByText('8. ECONOMICA LOTE 4 AJUSTADA.pdf')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '8. ECONOMICA LOTE 4 AJUSTADA.pdf' })).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Copiar enlace' }).length).toBeGreaterThan(0)
   })
 })

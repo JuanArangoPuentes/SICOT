@@ -24,15 +24,21 @@ class CargaEnSecopTest {
         assertThat(r.respuesta()).isEqualTo("""
                 Así se carga un documento en el SECOP II:
 
-                1. Entre al SECOP II con su usuario y contraseña: \
-                https://community.secop.gov.co/STS/Users/Login/Index?SkinName=CCE
-                2. Haga clic en «Contratos».
-                3. Escriba en la caja de búsqueda el número del contrato, CO1.PCCNTR.10057820.
-                4. Haga clic en «Detalle».
-                5. Haga clic en «Ejecución del contrato».
-                6. Haga clic en «Cargar nuevo».
-                7. Haga clic en «Buscar documento» y elija el archivo.
-                8. Haga clic en «Anexar».
+                1. Abra la página de ingreso del SECOP II: \
+                https://community.secop.gov.co/STS/Users/Login/Index?SkinName=CCE. Arriba a la derecha, en el \
+                recuadro «Entrar», escriba su usuario y su contraseña y haga clic en el botón azul «Entrar».
+                2. En la barra oscura de arriba, haga clic en «Contratos», el segundo botón.
+                3. En la caja «Buscar contrato» escriba 10057820, la parte de números del contrato \
+                CO1.PCCNTR.10057820, y haga clic en el botón azul «Buscar».
+                4. En la fila del contrato que aparece debajo, al final a la derecha, haga clic en «Detalle».
+                5. Se abre el contrato. En el menú numerado de la izquierda, haga clic en «Ejecución del contrato» \
+                (el número 7).
+                6. Baje hasta «Documentos de ejecución del contrato» y, debajo de la lista, a la derecha, haga clic \
+                en «Cargar nuevo».
+                7. Se abre la ventana «Anexar documento». Haga clic en «Buscar documento», arriba a la izquierda, y \
+                elija el PDF que descargó de SICOT.
+                8. El archivo aparece en la tabla como «Pendiente anexar». Haga clic en «Anexar», a la derecha, \
+                junto a «Cerrar».
 
                 Los documentos que firma en SICOT se descargan en Documentos: ese PDF es el que se anexa. SICOT no \
                 carga nada en el SECOP; lo hace usted con su usuario.""");
@@ -45,7 +51,8 @@ class CargaEnSecopTest {
         String r = CargaEnSecop.responder("¿cómo cargo un documento en el SECOP?", contrato("  ")).orElseThrow()
                 .respuesta();
 
-        assertThat(r).contains("3. Escriba en la caja de búsqueda el número del contrato.");
+        assertThat(r).contains("3. En la caja «Buscar contrato» escriba el número del contrato y haga clic en el "
+                + "botón azul «Buscar».");
     }
 
     @ParameterizedTest
@@ -95,5 +102,21 @@ class CargaEnSecopTest {
             assertThat(CargaEnSecop.EN_UNA_LINEA).contains(boton);
             assertThat(String.join(" ", CargaEnSecop.pasos("X"))).contains(boton);
         }
+    }
+
+    @Test
+    void enLaBusquedaVaLaParteDeNumerosComoEnLaCapturaDeAlex() {
+        assertThat(CargaEnSecop.numeroParaBuscar("CO1.PCCNTR.10057820")).isEqualTo("10057820");
+        assertThat(CargaEnSecop.numeroParaBuscar(" co1.pccntr.7788991 ")).isEqualTo("7788991");
+        assertThat(CargaEnSecop.numeroParaBuscar(" CTMA-2026-0184 ")).isEqualTo("CTMA-2026-0184");
+        assertThat(CargaEnSecop.numeroParaBuscar("CO1.PCCNTR.")).isEqualTo("CO1.PCCNTR.");
+    }
+
+    @Test
+    void conUnNumeroDeOtraFormaLoDejaTalCual() {
+        String r = CargaEnSecop.responder("¿cómo cargo el informe en el SECOP?", contrato("CTMA-2026-0184"))
+                .orElseThrow().respuesta();
+
+        assertThat(r).contains("escriba el número del contrato, CTMA-2026-0184, y haga clic");
     }
 }

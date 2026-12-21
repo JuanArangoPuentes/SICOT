@@ -9,16 +9,23 @@
 //
 // El índice de documentos del expediente se muestra cuando los datos abiertos
 // lo publican, que pasa días después de la ficha (el Lote 4: nada el 16-10,
-// 110 archivos el 23-10). Cuando todavía no hay índice se dice por qué y se deja
-// el enlace del proceso, que es la vía para abrir la oferta económica y el
-// estudio previo. Antes la sección desaparecía sin más, y el paso 2.4 pedía
-// copiar las cantidades de un documento que nunca se mostraba.
+// 110 archivos el 23-10). Cuando todavía no hay índice se dice por qué y se
+// dice cómo llegar al contrato en el SECOP II con el usuario del supervisor,
+// que es la vía para abrir la oferta económica y el estudio previo. Antes la
+// sección desaparecía sin más, y el paso 2.4 pedía copiar las cantidades de un
+// documento que nunca se mostraba.
+//
+// Hasta el 21-12-2026 aquí iba el enlace «Abrir el proceso en el SECOP II».
+// Abría el aviso público del proceso de selección, de meses antes, y no el
+// contrato, así que se quitó y en su lugar van los pasos con las capturas de
+// Alex (CargaEnSecop.tsx). El backend sigue mandando enlaceProceso; no se usa.
 
 import { useCallback, useEffect, useState } from 'react'
 import { verificarEnSecop } from '@/services/contratoService'
 import { ApiError } from '@/services/api/client'
 import { formatBytes, formatCOP, formatFecha } from '@/services/format'
 import type { VerificacionSecopResponse } from '@/services/api/types'
+import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
 import { BOTON, BOTON_SECUNDARIO, EnlaceExterno } from './enlacesExternos'
 
 type Estado =
@@ -26,7 +33,19 @@ type Estado =
   | { fase: 'lista'; datos: VerificacionSecopResponse }
   | { fase: 'error'; mensaje: string }
 
-export default function VerificacionSecop({ contratoId }: { contratoId: number }) {
+/** Lo que se busca ya dentro del contrato, en el menú de la captura del paso 5 de Alex. */
+export const DENTRO_DEL_CONTRATO =
+  'Ya dentro del contrato, en el menú numerado de la izquierda están «Documentos del Proveedor» y «Documentos del ' +
+  'contrato»: busque ahí la oferta económica, con las cantidades, y el estudio previo, con las especificaciones y ' +
+  'los contactos de SST y ambiental.'
+
+export default function VerificacionSecop({
+  contratoId,
+  numeroContrato,
+}: {
+  contratoId: number
+  numeroContrato: string | null | undefined
+}) {
   const [estado, setEstado] = useState<Estado>({ fase: 'consultando' })
 
   const consultar = useCallback(() => {
@@ -69,7 +88,7 @@ export default function VerificacionSecop({ contratoId }: { contratoId: number }
   const f = datos.ficha
   return (
     <div style={caja}>
-      {datos.enlaceProceso && <EnlaceExterno href={datos.enlaceProceso}>Abrir el proceso en el SECOP II</EnlaceExterno>}
+      <ComoAbrirElContratoEnSecop numeroContrato={numeroContrato} despues={DENTRO_DEL_CONTRATO} />
 
       {!datos.disponible || !f ? (
         <span style={{ fontSize: 11.5, color: 'var(--alert-leve)' }}>{datos.motivo}</span>
