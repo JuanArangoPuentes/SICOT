@@ -6,7 +6,7 @@ import { getAlertasContrato, marcarAlertaLeida } from '@/services/alertaService'
 import { ApiError } from '@/services/api/client'
 import { getContrato } from '@/services/contratoService'
 import { getCronograma } from '@/services/cronogramaService'
-import { getDocumentosContrato } from '@/services/documentoService'
+import { getDocumentosContrato, subirDocumento } from '@/services/documentoService'
 import { cambiarEstadoSubetapa, getEtapasContrato } from '@/services/etapaService'
 import { useNovedadesDelContrato } from '@/hooks/useNovedadesDelContrato'
 import { alerta, contrato, sesionSupervisor } from '@/test/dobles'
@@ -31,6 +31,7 @@ vi.mock('@/services/alertaService', () => ({
 }))
 vi.mock('@/services/documentoService', () => ({
   getDocumentosContrato: vi.fn(),
+  subirDocumento: vi.fn(),
   generarDocumento: vi.fn(),
   firmarDocumento: vi.fn(),
   precalentarCopiloto: vi.fn(),
@@ -84,7 +85,11 @@ function pasos(): Step[] {
   ]
 }
 
-async function montar(vista: Tab = 'contrato', pasosIniciales: Step[] = pasos()) {
+async function montar(
+  vista: Tab = 'contrato',
+  pasosIniciales: Step[] = pasos(),
+  refrescarRegistros?: () => Promise<void>,
+) {
   const setSteps = vi.fn()
   const onRefreshRegistros = vi.fn().mockResolvedValue(undefined)
   const onContratoActualizado = vi.fn()
@@ -103,7 +108,7 @@ async function montar(vista: Tab = 'contrato', pasosIniciales: Step[] = pasos())
         onOpenSettings={vi.fn()}
         onStartTour={vi.fn()}
         registros={[]}
-        onRefreshRegistros={onRefreshRegistros}
+        onRefreshRegistros={refrescarRegistros ?? onRefreshRegistros}
         onContratoActualizado={onContratoActualizado}
       />
     </PrefsProvider>,
@@ -221,6 +226,50 @@ describe('SupervisorPanel — cerrar el último sub-paso de un paso', () => {
 
     expect(cambiarEstadoSubetapa).toHaveBeenCalledWith(1, { id: 11, codigo: '1.1' }, 'COMPLETADA')
     expect(cambiarEstadoSubetapa).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('SupervisorPanel — después de cargar el acta firmada', () => {
+  /**
+   * El acta ya quedó cargada; refrescar la bitácora es secundario. Hasta el
+   * 21-12-2026 ese refresco iba sin `catch`, y si fallaba quedaba como un
+   * rechazo de promesa sin atender (vitest lo da por error de la prueba).
+   */
+  it('si la bitácora no se puede refrescar, la carga sigue bien y no queda ningún rechazo suelto', async () => {
+    vi.mocked(subirDocumento).mockResolvedValue({ id: 90 } as never)
+    const conActa = pasos()
+    conActa[0].subSteps[0] = { ...conActa[0].subSteps[0], documentosRequeridos: 'ACTA_FIRMADA_Y_ENVIO' }
+    // Una función normal y no un vi.fn() para el rechazo: el espía de vitest
+    // se engancha a la promesa que devuelve y la da por atendida, y la prueba
+    // pasaría con el fallo puesto.
+    let refrescos = 0
+    const refrescarQueFalla = () => {
+      refrescos++
+      return Promise.reject(new TypeError('Failed to fetch'))
+    }
+    const sueltos: unknown[] = []
+    const anotar = (motivo: unknown) => sueltos.push(motivo)
+    process.on('unhandledRejection', anotar)
+    try {
+      await montar('contrato', conActa, refrescarQueFalla)
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: /iniciar paso 1/i })))
+      const campo = document.querySelector('input[type="file"][accept="application/pdf"]') as HTMLInputElement
+      await act(async () => {
+        fireEvent.change(campo, {
+          target: { files: [new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' })] },
+        })
+      })
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20))
+      })
+    } finally {
+      process.off('unhandledRejection', anotar)
+    }
+
+    expect(subirDocumento).toHaveBeenCalledOnce()
+    expect(refrescos).toBe(1)
+    expect(sueltos).toEqual([])
   })
 })
 

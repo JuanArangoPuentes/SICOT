@@ -1739,7 +1739,7 @@ export default function SupervisorPanel({
                                   subetapaApiId={ss.apiId}
                                   codigoSubetapa={ss.id}
                                   onCargada={() => {
-                                    void onRefreshRegistros()
+                                    void onRefreshRegistros().catch(() => {})
                                     recargarDocumentos()
                                   }}
                                 />
@@ -1753,7 +1753,10 @@ export default function SupervisorPanel({
                                   subetapaApiId={ss.apiId}
                                   documentos={docsContrato}
                                   onCargado={() => {
-                                    void onRefreshRegistros()
+                                    // El documento ya quedó cargado: si refrescar la
+                                    // bitácora falla, no es un error de la carga, y sin el
+                                    // catch quedaba como rechazo suelto (rechazosSueltos.ts).
+                                    void onRefreshRegistros().catch(() => {})
                                     recargarDocumentos()
                                   }}
                                 />
@@ -1793,7 +1796,7 @@ export default function SupervisorPanel({
                                         contrato={contrato}
                                         onActualizado={(c) => {
                                           onContratoActualizado?.(c)
-                                          void onRefreshRegistros()
+                                          void onRefreshRegistros().catch(() => {})
                                         }}
                                       />
                                       <BorradorDeCorreo tipo="CORREO_CONTRATISTA" contrato={contrato} />
