@@ -749,7 +749,13 @@ export default function SupervisorPanel({
         if (eraUltimaDelPaso) {
           const siguientePaso = steps.find((s) => s.id === stepId + 1)
           const primeraSubSiguiente = siguientePaso?.subSteps[0]
-          if (primeraSubSiguiente?.apiId) {
+          // Solo si sigue sin cerrar. Al sub-paso de un paso posterior se llega
+          // también desde Documentos («Ir a firmar») o desde el Copiloto, así
+          // que puede estar cerrado antes que este. Hasta el 21-12-2026 se
+          // mandaba igual EN_CURSO, el servidor lo aceptaba como retroceso y el
+          // sub-paso ya cerrado se reabría solo, con un SUBETAPA_REVERTIDA en
+          // el registro que nadie había pedido.
+          if (primeraSubSiguiente?.apiId && !primeraSubSiguiente.completed) {
             await cambiarEstadoSubetapa(
               contrato.id,
               { id: primeraSubSiguiente.apiId, codigo: primeraSubSiguiente.id },
