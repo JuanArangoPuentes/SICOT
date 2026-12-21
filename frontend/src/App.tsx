@@ -136,6 +136,12 @@ function guardarContratoElegido(usuarioId: number, contratoId: number) {
     // sin almacenamiento, el selector sigue funcionando en esta sesión
   }
 }
+/** El que eligió la última vez, si sigue siendo suyo; si no, el ACTIVO; si no, el primero. */
+function contratoParaAbrir(lista: ContratoResponse[], usuarioId: number): ContratoResponse | null {
+  const elegido = leerContratoElegido(usuarioId)
+  return lista.find((c) => c.id === elegido) ?? lista.find((c) => c.estado === 'ACTIVO') ?? lista[0] ?? null
+}
+
 const VISTAS_ADMIN: AdminTab[] = ['seguimiento', 'usuarios', 'firmas']
 
 /** Una vista desconocida en la URL cae en la de por defecto en vez de romper. */
@@ -228,11 +234,7 @@ function AppInner() {
       .then((lista) => {
         if (cancelado) return
         setContratos(lista)
-        // El que eligió la última vez, si sigue siendo suyo; si no, el ACTIVO.
-        const elegido = leerContratoElegido(session.usuarioId)
-        const activo =
-          lista.find((c) => c.id === elegido) ?? lista.find((c) => c.estado === 'ACTIVO') ?? lista[0] ?? null
-        setContrato(activo)
+        setContrato(contratoParaAbrir(lista, session.usuarioId))
       })
       .catch((err) => {
         // Un fallo al consultar NO es lo mismo que "no tiene contrato": el panel
@@ -261,14 +263,25 @@ function AppInner() {
   // también el contrato seleccionado y encendería su bandera de carga, así que
   // la pantalla parpadearía «cargando» cada vez que alguien cambia de ventana.
   useAlVolverALaVentana(() => {
-    if (!session || session.rol !== 'SUPERVISOR') return
+    // Las mismas condiciones que la consulta de arriba: con la contraseña
+    // temporal todavía no se abre ningún contrato.
+    if (!session || session.rol !== 'SUPERVISOR' || session.contrasenaTemporal) return
     getContratos(session.usuarioId)
       .then((lista) => {
         setContratos(lista)
         // El contrato abierto, con la ficha nueva si Gestión la cambió desde
         // otro equipo; si ya no está en la lista se deja como está, porque
         // soltarlo a media pantalla sería peor que mostrarlo un momento más.
-        setContrato((actual) => lista.find((c) => c.id === actual?.id) ?? actual)
+        //
+        // Sin ninguno abierto —no tenía contratos, o la primera consulta
+        // falló— se abre el que corresponda. Hasta el 21-12-2026 se quedaba
+        // en null: la pantalla seguía diciendo «Cuando Gestión le asigne uno,
+        // la información aparecerá aquí» (o «No se pudo cargar su contrato»)
+        // con el contrato ya en la lista, hasta recargar a mano.
+        setContrato((actual) =>
+          actual ? (lista.find((c) => c.id === actual.id) ?? actual) : contratoParaAbrir(lista, session.usuarioId),
+        )
+        setErrorContrato(false)
       })
       // Un fallo de fondo no borra lo que ya se ve: la lista buena sigue ahí.
       .catch((err) => console.debug('No se pudo refrescar la lista de contratos:', err))
