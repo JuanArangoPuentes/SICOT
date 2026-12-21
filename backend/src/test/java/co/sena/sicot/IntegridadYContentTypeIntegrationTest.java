@@ -178,6 +178,42 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
     }
 
     /**
+     * Un documento firmado no se vuelve a firmar: la segunda firma pisaría la
+     * huella, la fecha y el firmante de la primera, y la verificación dejaría
+     * de corresponder a lo que se firmó de verdad. El servidor lo rechaza con
+     * su motivo, y lo firmado queda exactamente como estaba.
+     */
+    @Test
+    void unDocumentoFirmadoNoSeVuelveAFirmar() throws Exception {
+        long id = subir(pdf(), "Acta que se firma una sola vez");
+        asegurarFirmaDelSupervisor();
+        String primera = mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String huella = objectMapper.readTree(primera).get("firmaHashSha256").asText();
+
+        mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contrasena\":\"Supervisor123*\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Este documento ya fue firmado."));
+
+        mockMvc.perform(get("/api/contratos/{c}/documentos/{id}/verificacion", contratoId, id)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("INTEGRO"));
+        mockMvc.perform(get("/api/contratos/{c}/documentos", contratoId)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].firmaHashSha256").value(huella))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].firmadoPorNombre").value("Alex Fernando Zapata"));
+    }
+
+    /**
      * La razón de existir de toda la columna: si alguien cambia los bytes
      * después de la firma, el sistema tiene que <b>decirlo</b>. Antes de esta
      * corrección el documento seguía apareciendo firmado y válido, sin rastro.
