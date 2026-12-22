@@ -75,6 +75,22 @@ describe('2.4 — solicitud de pedido al contratista', () => {
     expect(screen.queryByText('Descargar el Excel para adjuntar')).toBeNull()
   })
 
+  it('si no puede consultar, lo dice y deja reintentar, sin afirmar que no hay bienes ni ofrecer cargarlos', async () => {
+    const { ApiError } = await import('@/services/api/client')
+    vi.mocked(obtenerSolicitudDePedido)
+      .mockRejectedValueOnce(new ApiError(503, 'El servidor no respondió.'))
+      .mockResolvedValueOnce(CON_DOS_BIENES)
+    render(<SolicitudDePedido contrato={LOTE_4} />)
+
+    expect(await screen.findByText('El servidor no respondió.')).toBeInTheDocument()
+    expect(screen.queryByText(/Todavía no ha cargado los bienes/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Cargar los bienes/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a consultar' }))
+    expect(await screen.findByText('Mouse Óptico Alámbrico 1000 DPI')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reemplazar los bienes' })).toBeInTheDocument()
+  })
+
   it('el supervisor pega la tabla de la oferta y SICOT dice cuántos bienes reconoció', async () => {
     vi.mocked(obtenerSolicitudDePedido).mockResolvedValue(VACIA)
     vi.mocked(guardarSolicitudDePedido).mockResolvedValue(CON_DOS_BIENES)

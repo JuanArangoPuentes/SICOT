@@ -103,7 +103,24 @@ export default function SolicitudDePedido({ contrato }: { contrato: ContratoResp
     )
   }
 
-  const items = solicitud?.items ?? []
+  // Sin poder consultar no se sabe si ya hay bienes guardados: decir «todavía
+  // no ha cargado los bienes» y ofrecer cargarlos era afirmar algo que no se
+  // sabe, y guardar reemplaza el pedido que sí existe (22-12-2026). Igual que
+  // el acuerdo de entregas, se dice que no se pudo consultar y se reintenta.
+  if (!solicitud) {
+    return (
+      <div style={CAJA}>
+        <span style={{ fontSize: 11.5, color: 'var(--alert-critica)' }}>
+          {error ?? 'No se pudo consultar la solicitud de pedido.'}
+        </span>
+        <button type="button" style={{ ...BOTON, ...BOTON_SECUNDARIO, alignSelf: 'flex-start' }} onClick={cargar}>
+          Volver a consultar
+        </button>
+      </div>
+    )
+  }
+
+  const items = solicitud.items
 
   return (
     <div style={CAJA}>
