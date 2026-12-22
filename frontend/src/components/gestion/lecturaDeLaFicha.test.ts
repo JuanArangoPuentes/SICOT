@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { displayAIso, mismaPersona, parseValor, parseVigencia } from './lecturaDeLaFicha'
+import {
+  displayAIso,
+  fechaDisplayValida,
+  mismaPersona,
+  motivoDeFechaMalEscrita,
+  parseValor,
+  parseVigencia,
+} from './lecturaDeLaFicha'
 
 // Lo que Gestión registra sale de aquí: un valor mal leído o una fecha
 // cruzada llegan tal cual a la ficha del contrato y a sus documentos.
@@ -66,5 +73,27 @@ describe('mismaPersona', () => {
 
   it('dos personas distintas con un nombre igual no son la misma', () => {
     expect(mismaPersona('Alex Pérez', 'Alex Zapata Ríos')).toBe(false)
+  })
+})
+
+describe('fechaDisplayValida y motivoDeFechaMalEscrita', () => {
+  it('distingue una fecha que existe de una que solo tiene el formato', () => {
+    expect(fechaDisplayValida('28/02/2027')).toBe(true)
+    expect(fechaDisplayValida('29/02/2028')).toBe(true)
+    expect(fechaDisplayValida('29/02/2027')).toBe(false)
+    expect(fechaDisplayValida('31/04/2027')).toBe(false)
+    expect(fechaDisplayValida('12/13/2027')).toBe(false)
+    expect(fechaDisplayValida('2027-01-12')).toBe(false)
+  })
+
+  it('dice qué revisar, y nada si la fecha está bien o vacía', () => {
+    const campo = 'la fecha de aprobación de las garantías'
+    expect(motivoDeFechaMalEscrita('', campo)).toBeNull()
+    expect(motivoDeFechaMalEscrita('  ', campo)).toBeNull()
+    expect(motivoDeFechaMalEscrita(' 12/01/2027 ', campo)).toBeNull()
+    expect(motivoDeFechaMalEscrita('2027-01-12', campo)).toBe(`Escriba ${campo} como dd/mm/aaaa.`)
+    expect(motivoDeFechaMalEscrita('31/02/2027', campo)).toBe(
+      `El 31/02/2027 no existe en el calendario: revise ${campo}.`,
+    )
   })
 })
