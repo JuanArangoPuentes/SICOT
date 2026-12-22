@@ -313,4 +313,120 @@ class DatosAbiertosSecopTest {
             assertThat(consultas).hasSize(1);
         }
     }
+
+    @Test
+    @DisplayName("una cifra, una fecha o un sí/no que no se pueden leer quedan como dato ausente")
+    void loIlegibleQuedaComoAusente() throws Exception {
+        JsonNode f = fila("""
+                {"valor":"45.900.300,00","corta":"2026-12","mala":"2026-13-45T00:00:00.000",
+                 "quiza":"Tal vez","nulo":null,"envuelto":{"url":null}}""");
+
+        assertThat(DatosAbiertosSecop.numero(f, "valor")).isNull();
+        assertThat(DatosAbiertosSecop.fecha(f, "corta")).isNull();
+        assertThat(DatosAbiertosSecop.fecha(f, "mala")).isNull();
+        assertThat(DatosAbiertosSecop.siNo(f, "quiza")).isNull();
+        assertThat(DatosAbiertosSecop.siNo(f, "falta")).isNull();
+        assertThat(DatosAbiertosSecop.url(f, "nulo")).isNull();
+        assertThat(DatosAbiertosSecop.url(f, "envuelto")).isNull();
+        assertThat(DatosAbiertosSecop.url(f, "falta")).isNull();
+    }
+
+    /**
+     * La ficha y las pólizas, contra un datos.gov.co de juguete con recortes de
+     * lo publicado para el Lote 4 (MDL-149).
+     */
+    @Nested
+    @DisplayName("La ficha del contrato y sus pólizas")
+    class FichaYPolizas {
+
+        private static final String CONTRATO = """
+                {"id_contrato":"CO1.PCCNTR.10057820","objeto_del_contrato":"Suministro de equipos",
+                 "estado_contrato":"En ejecución","proveedor_adjudicado":"SUMINISTROS MAYBE SAS",
+                 "documento_proveedor":"800154801","nombre_representante_legal":"No Definido",
+                 "valor_del_contrato":"45900300","duraci_n_del_contrato":"2 Mes(es)",
+                 "fecha_de_firma":"2026-10-15T00:00:00.000","fecha_de_fin_del_contrato":"2026-12-15T00:00:00.000",
+                 "proceso_de_compra":"CO1.BDOS.10711126","nombre_supervisor":"Alex Fernando Zapata Rios",
+                 "obligaci_n_ambiental":"Si","valor_facturado":"0","valor_pagado":"0",
+                 "valor_pendiente_de_pago":"45900300",
+                 "urlproceso":{"url":"https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.1"}}""";
+
+        // El dataset publica cada póliza más de una vez; la tercera es otra.
+        private static final String POLIZA = """
+                {"aseguradora":"SEGUROS DEL ESTADO","numeropoliza":"65-44-101","tipopoliza":"Cumplimiento",
+                 "subtipopoliza":"No definido","valor":"9180060","fechafinpoliza":"2027-06-15T00:00:00.000",
+                 "estado":"Aprobada"}""";
+        private static final String OTRA_POLIZA = """
+                {"aseguradora":"SEGUROS DEL ESTADO","numeropoliza":"65-44-102","tipopoliza":"Cumplimiento",
+                 "subtipopoliza":"Calidad del bien","valor":"4590030","fechafinpoliza":"2027-12-15T00:00:00.000",
+                 "estado":"Aprobada"}""";
+
+        private HttpServer servidor;
+        private DatosAbiertosSecop cliente;
+        private String contratos = "[" + CONTRATO + "]";
+
+        @BeforeEach
+        void levantarUnDatosGovDeJuguete() throws IOException {
+            servidor = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            servidor.createContext("/" + DatosAbiertosSecop.CONTRATOS + ".json", i -> responder(i, contratos));
+            servidor.createContext("/" + DatosAbiertosSecop.GARANTIAS + ".json",
+                    i -> responder(i, "[" + POLIZA + "," + POLIZA + "," + OTRA_POLIZA + "]"));
+            servidor.start();
+            cliente = new DatosAbiertosSecop("http://127.0.0.1:" + servidor.getAddress().getPort(), 5);
+        }
+
+        private void responder(com.sun.net.httpserver.HttpExchange intercambio, String cuerpo) throws IOException {
+            byte[] bytes = cuerpo.getBytes(StandardCharsets.UTF_8);
+            intercambio.getResponseHeaders().add("Content-Type", "application/json");
+            intercambio.sendResponseHeaders(200, bytes.length);
+            intercambio.getResponseBody().write(bytes);
+            intercambio.close();
+        }
+
+        @AfterEach
+        void apagarlo() {
+            servidor.stop(0);
+        }
+
+        @Test
+        @DisplayName("la ficha trae cada dato con su tipo, y «No Definido» como ausente")
+        void laFichaSeLeeConSusTipos() {
+            var ficha = cliente.contrato("CO1.PCCNTR.10057820").orElseThrow();
+
+            assertThat(ficha.idContrato()).isEqualTo("CO1.PCCNTR.10057820");
+            assertThat(ficha.proveedor()).isEqualTo("SUMINISTROS MAYBE SAS");
+            assertThat(ficha.representanteLegal()).isNull();
+            assertThat(ficha.valor()).isEqualByComparingTo("45900300");
+            assertThat(ficha.fechaFirma()).isEqualTo(LocalDate.of(2026, 10, 15));
+            assertThat(ficha.fechaFin()).isEqualTo(LocalDate.of(2026, 12, 15));
+            assertThat(ficha.inicioLiquidacion()).isNull();
+            assertThat(ficha.procesoDeCompra()).isEqualTo("CO1.BDOS.10711126");
+            assertThat(ficha.obligacionAmbiental()).isTrue();
+            assertThat(ficha.valorPendienteDePago()).isEqualByComparingTo("45900300");
+            assertThat(ficha.enlaceProceso()).endsWith("noticeUID=CO1.NTC.1");
+        }
+
+        @Test
+        @DisplayName("un contrato que el SECOP todavía no publica da vacío")
+        void sinPublicarEsVacio() {
+            contratos = "[]";
+            assertThat(cliente.contrato("CO1.PCCNTR.10057820")).isEmpty();
+            contratos = "{}";
+            assertThat(cliente.contrato("CO1.PCCNTR.10057820")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("las pólizas salen sin las filas repetidas, con el subtipo si lo hay y el tipo si no")
+        void lasPolizasSinRepetidas() {
+            List<co.sena.sicot.dto.secop.VerificacionSecopResponse.Garantia> polizas =
+                    cliente.garantias("CO1.PCCNTR.10057820");
+
+            assertThat(polizas).hasSize(2);
+            assertThat(polizas.get(0).numero()).isEqualTo("65-44-101");
+            assertThat(polizas.get(0).tipo()).isEqualTo("Cumplimiento");
+            assertThat(polizas.get(0).vigenteHasta()).isEqualTo(LocalDate.of(2027, 6, 15));
+            assertThat(polizas.get(1).tipo()).isEqualTo("Calidad del bien");
+            assertThat(polizas.get(1).valor()).isEqualByComparingTo("4590030");
+        }
+    }
 }
+
