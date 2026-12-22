@@ -128,6 +128,10 @@ export default function AcuerdoDeEntregas({
   const fin = acuerdo?.finDelContrato ?? contrato.fechaFin ?? null
   const entregas = acuerdo?.entregas ?? []
   const problemas = filas ? problemasDeLasFilas(filas, inicio, fin) : []
+  // Gestión puede corregir el plazo después de acordadas las fechas: una
+  // entrega que quedó fuera seguía en la tabla sin ningún aviso, y SICOT la
+  // recordaba como si valiera (22-12-2026).
+  const fueraDelPlazo = entregas.filter((e) => (inicio && e.fecha < inicio) || (fin && e.fecha > fin))
 
   const editar = () => {
     setError(null)
@@ -242,6 +246,16 @@ export default function AcuerdoDeEntregas({
               </tbody>
             </table>
           </div>
+        )}
+
+        {fueraDelPlazo.length > 0 && !filas && (
+          <span style={{ fontSize: 11.5, color: 'var(--alert-leve)' }}>
+            {fueraDelPlazo.length === 1
+              ? `La entrega n.º ${fueraDelPlazo[0].numero} (${formatFecha(fueraDelPlazo[0].fecha)}) quedó`
+              : `Las entregas n.º ${fueraDelPlazo.map((e) => e.numero).join(', ')} quedaron`}{' '}
+            fuera del plazo del contrato{inicio && fin ? ` (del ${formatFecha(inicio)} al ${formatFecha(fin)})` : ''}:
+            acuerde la nueva fecha con el contratista y corríjala aquí.
+          </span>
         )}
 
         {filas && (
