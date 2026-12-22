@@ -186,6 +186,15 @@ class FirmaCriptograficaServiceTest {
                 .hasMessageContaining("2048");
     }
 
+    /** Una clave Ed25519 o DSA se puede generar sin querer con openssl; el mensaje dice qué tipos sirven (MDL-149). */
+    @Test
+    void unaClaveDeOtroTipoDetieneElArranqueYDiceCualesSirven() throws Exception {
+        java.security.KeyPairGenerator ed = java.security.KeyPairGenerator.getInstance("Ed25519");
+        assertThatThrownBy(() -> con(ClavesDePrueba.pkcs8Pem(ed.generateKeyPair())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("solo firma con claves EC (P-256 recomendada) o RSA");
+    }
+
     /** Configurada pero inservible: mejor no arrancar que firmar en silencio sin ella. */
     @Test
     void unaClaveConfiguradaPeroInservibleDetieneElArranqueConUnMensajeQueDiceQueHacer(@TempDir Path carpeta) {
