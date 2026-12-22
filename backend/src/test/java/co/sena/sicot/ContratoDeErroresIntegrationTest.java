@@ -154,6 +154,32 @@ class ContratoDeErroresIntegrationTest extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.message", containsString("codigo")));
     }
 
+    /**
+     * Una fecha que no existe en el calendario no llega a la validación: Jackson
+     * no la puede leer. Antes salía «Solicitud inválida…» sin decir qué dato
+     * revisar; ahora va por campo, que es lo que el panel muestra (22-12-2026).
+     */
+    @Test
+    void unaFechaQueNoExisteEs400YDiceCualDato() throws Exception {
+        String cuerpo = """
+                {"numeroContrato":"CTMA-2026-0999","objeto":"Suministro de prueba","valor":1000000,
+                 "fechaInicio":"2026-02-01","fechaFin":"2026-02-31"}""";
+
+        mockMvc.perform(post("/api/contratos").contentType(MediaType.APPLICATION_JSON).content(cuerpo)
+                        .header("Authorization", "Bearer " + login("gestion@soy.sena.edu.co", "Gestion123*")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.fechaFin").value("El dato «fecha fin» no tiene un formato válido."));
+    }
+
+    /** Un JSON roto no tiene campo que señalar: sigue con el mensaje general. */
+    @Test
+    void unJsonRotoSigueConElMensajeGeneral() throws Exception {
+        mockMvc.perform(post("/api/contratos").contentType(MediaType.APPLICATION_JSON).content("{\"objeto\": ")
+                        .header("Authorization", "Bearer " + login("gestion@soy.sena.edu.co", "Gestion123*")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Solicitud inválida")));
+    }
+
     /** Pedir en Accept un formato que la ruta no produce es un 406, no un fallo del servidor. */
     @Test
     void unAcceptQueLaRutaNoProduceEs406() throws Exception {
