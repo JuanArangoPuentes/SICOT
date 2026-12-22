@@ -455,6 +455,26 @@ describe('SupervisorPanel', () => {
     expect(screen.queryByText(/no pude completar la firma/i)).not.toBeInTheDocument()
   })
 
+  // Cancelar el formulario de datos no puede tirar lo escrito: el supervisor
+  // sale a buscar un dato (la cédula, un número de factura) y vuelve (MDL-152).
+  it('cancelar los datos del documento no genera nada y los conserva al volver a firmar', async () => {
+    const { documentos } = await servicios()
+    documentos.getPlantillasDocumento.mockResolvedValue([plantillaActa])
+    documentos.generarDocumento.mockResolvedValue(generado())
+    await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+
+    await firmarActa()
+    fireEvent.change(screen.getByLabelText('Cédula del supervisor'), { target: { value: '98.587.121' } })
+    await act(async () => fireEvent.click(screen.getByText('Cancelar')))
+
+    expect(screen.queryByLabelText('Cédula del supervisor')).not.toBeInTheDocument()
+    expect(documentos.generarDocumento).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Firmar documento' })).toBeEnabled()
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar documento' })))
+    expect(screen.getByLabelText('Cédula del supervisor')).toHaveValue('98.587.121')
+  })
+
   // Un formato cuyos datos son solo tablas (las obligaciones) también se
   // pregunta antes de firmar, y las filas llegan a la generación.
   it('pide las tablas del formato aunque no tenga datos sueltos y las envía al generar', async () => {
