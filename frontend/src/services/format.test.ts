@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { describirCaptura, diasHasta, fechaDelCentro, hoyEnElCentro, vigenciaEnPalabras } from './format'
+import {
+  describirCaptura,
+  diasHasta,
+  fechaDelCentro,
+  hoyEnElCentro,
+  vigenciaEnPalabras,
+  diasEnPalabras,
+} from './format'
 
 describe('fechaDelCentro', () => {
   // Un documento generado el 30/09 a las 20:15 en Colombia llega como 01:15Z
@@ -103,5 +110,13 @@ describe('vigenciaEnPalabras', () => {
     expect(vigenciaEnPalabras(0)).toBe('0 días')
     expect(vigenciaEnPalabras(1)).toBe('1 día')
     expect(vigenciaEnPalabras(45)).toBe('45 días')
+  })
+})
+
+describe('diasEnPalabras', () => {
+  it('dice 1 día en singular y los demás en plural', () => {
+    expect(diasEnPalabras(1)).toBe('1 día')
+    expect(diasEnPalabras(0)).toBe('0 días')
+    expect(diasEnPalabras(12)).toBe('12 días')
   })
 })

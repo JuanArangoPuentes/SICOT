@@ -188,6 +188,11 @@ describe('Bandeja', () => {
       expect(screen.getByText('9 días de atraso')).toBeInTheDocument()
     })
 
+    it('con un día de atraso lo dice en singular', () => {
+      montar({ cronograma: cronograma({ semaforo: 'AMARILLO', diasDeAtraso: 1, mensaje: 'Va atrasado.' }) })
+      expect(screen.getByText('1 día de atraso')).toBeInTheDocument()
+    })
+
     it('sin fracciones de plazo o avance no pinta las barras, pero sí el mensaje', () => {
       montar({
         cronograma: cronograma({

@@ -142,5 +142,10 @@ export function formatBytes(bytes: number): string {
 export function vigenciaEnPalabras(dias: number | null): string {
   if (dias === null) return '—'
   if (dias < 0) return 'Vencido'
+  return diasEnPalabras(dias)
+}
+
+/** «1 día» en singular, «N días» en plural. */
+export function diasEnPalabras(dias: number): string {
   return dias === 1 ? '1 día' : `${dias} días`
 }
