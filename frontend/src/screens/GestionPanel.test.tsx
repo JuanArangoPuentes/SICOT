@@ -244,6 +244,50 @@ describe('GestionPanel', () => {
       expect(screen.queryByDisplayValue('CO1.PCCNTR.9100457')).not.toBeInTheDocument()
     })
 
+    it('no carga el contrato sin ID, sin objeto o sin un valor mayor que cero, y dice qué falta', async () => {
+      const { extraerDatosContrato } = await import('@/services/documentoService')
+      const { crearContrato } = await import('@/services/contratoService')
+      vi.mocked(extraerDatosContrato).mockResolvedValue(FICHA)
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirArchivo(container)
+      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      const id = await screen.findByDisplayValue(FICHA.idContrato)
+      const objeto = screen.getByDisplayValue(FICHA.objeto)
+      const valor = screen.getByDisplayValue(FICHA.valor)
+
+      fireEvent.change(id, { target: { value: '  ' } })
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      expect(await screen.findByText('El ID del contrato es obligatorio.')).toBeInTheDocument()
+
+      fireEvent.change(id, { target: { value: FICHA.idContrato } })
+      fireEvent.change(objeto, { target: { value: '' } })
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      expect(await screen.findByText('El objeto del contrato es obligatorio.')).toBeInTheDocument()
+
+      fireEvent.change(objeto, { target: { value: FICHA.objeto } })
+      fireEvent.change(valor, { target: { value: 'sin valor' } })
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      expect(await screen.findByText('El valor debe ser un número mayor que cero.')).toBeInTheDocument()
+      expect(crearContrato).not.toHaveBeenCalled()
+    })
+
+    // El aviso se guardaba y solo se pintaba en la revisión, a la que nunca se
+    // llegaba: elegir un expediente pesado no hacía nada (22-12-2026).
+    it('no deja cargar archivos que juntos pasan de 20 MB, y dice cuánto suman', async () => {
+      const { extraerDatosContrato } = await import('@/services/documentoService')
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      const grande = new File(['%PDF'], 'expediente.pdf', { type: 'application/pdf' })
+      Object.defineProperty(grande, 'size', { value: 21 * 1024 * 1024 })
+      const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [grande] } })
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/suman 21\.0 MB y el límite es 20 MB por carga/)
+      expect(extraerDatosContrato).not.toHaveBeenCalled()
+    })
+
     // La fecha de las garantías escrita en otro formato se descartaba sin
     // aviso, y una fecha que no existe llegaba al servidor (22-12-2026).
     it('no carga el contrato con la fecha de las garantías mal escrita, y dice cuál revisar', async () => {
@@ -388,6 +432,32 @@ describe('GestionPanel', () => {
           telefonoContratista: undefined,
         }),
       )
+    })
+
+    it('al corregir sin número, sin objeto o con un valor inválido no llama al servidor y dice qué falta', async () => {
+      const { getContratos, actualizarContrato } = await import('@/services/contratoService')
+      vi.mocked(getContratos).mockResolvedValue([contrato()])
+      vi.mocked(actualizarContrato).mockClear()
+
+      montar()
+      fireEvent.click(await screen.findByTitle('Corregir los datos generales de CTMA-2026-0184'))
+      const numero = screen.getByDisplayValue('CTMA-2026-0184')
+      const objeto = screen.getByDisplayValue('Suministro e instalación de mobiliario para las aulas')
+
+      fireEvent.change(numero, { target: { value: '' } })
+      fireEvent.click(screen.getByText('Guardar los cambios'))
+      expect(await screen.findByText('El número del contrato es obligatorio.')).toBeInTheDocument()
+
+      fireEvent.change(numero, { target: { value: 'CTMA-2026-0184' } })
+      fireEvent.change(objeto, { target: { value: ' ' } })
+      fireEvent.click(screen.getByText('Guardar los cambios'))
+      expect(await screen.findByText('El objeto del contrato es obligatorio.')).toBeInTheDocument()
+
+      fireEvent.change(objeto, { target: { value: 'Suministro e instalación de mobiliario para las aulas' } })
+      fireEvent.change(screen.getByDisplayValue('184500000'), { target: { value: '0' } })
+      fireEvent.click(screen.getByText('Guardar los cambios'))
+      expect(await screen.findByText('El valor debe ser un número mayor que cero.')).toBeInTheDocument()
+      expect(actualizarContrato).not.toHaveBeenCalled()
     })
 
     it('al corregir conserva el enlace del SECOP, el apoyo y la fecha de designación, y no reenvía correo ni teléfono sin tocar', async () => {
@@ -642,6 +712,66 @@ describe('GestionPanel', () => {
       fireEvent.click(screen.getByLabelText('Invitar a uno nuevo por su correo'))
 
       expect(screen.getByPlaceholderText('nombre@sena.edu.co')).toBeInTheDocument()
+    })
+
+    it('de la lista: sin elegir pide elegir; al elegir asigna, recarga y cierra', async () => {
+      const { getUsuarios } = await import('@/services/usuarioService')
+      const { asignarSupervisor, getContratos } = await import('@/services/contratoService')
+      vi.mocked(getUsuarios).mockResolvedValue([
+        {
+          id: 3,
+          nombre: 'Alex Fernando Zapata',
+          email: 'supervisor@soy.sena.edu.co',
+          telefono: null,
+          rol: 'SUPERVISOR',
+          activo: true,
+          fechaCreacion: '2026-01-01T00:00:00Z',
+        },
+      ])
+      vi.mocked(asignarSupervisor).mockResolvedValue(
+        contrato({ supervisorId: 3, supervisorNombre: 'Alex Fernando Zapata' }),
+      )
+
+      await abrirElDialogo()
+      await waitFor(() => expect(screen.getByLabelText('Uno que ya trabaja en SICOT')).toBeChecked())
+
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+      expect(await screen.findByText('Elija el supervisor.')).toBeInTheDocument()
+      expect(asignarSupervisor).not.toHaveBeenCalled()
+
+      const consultasAntes = vi.mocked(getContratos).mock.calls.length
+      fireEvent.change(screen.getByDisplayValue('— Elija el supervisor —'), { target: { value: '3' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+
+      await waitFor(() => expect(asignarSupervisor).toHaveBeenCalledWith(1, 3))
+      await waitFor(() => expect(screen.queryByLabelText('Uno que ya trabaja en SICOT')).not.toBeInTheDocument())
+      expect(vi.mocked(getContratos).mock.calls.length).toBeGreaterThan(consultasAntes)
+    })
+
+    it('de la lista: si el servidor rechaza la asignación lo dice y no cierra', async () => {
+      const { getUsuarios } = await import('@/services/usuarioService')
+      const { asignarSupervisor } = await import('@/services/contratoService')
+      const { ApiError } = await import('@/services/api/client')
+      vi.mocked(getUsuarios).mockResolvedValue([
+        {
+          id: 3,
+          nombre: 'Alex Fernando Zapata',
+          email: 'supervisor@soy.sena.edu.co',
+          telefono: null,
+          rol: 'SUPERVISOR',
+          activo: true,
+          fechaCreacion: '2026-01-01T00:00:00Z',
+        },
+      ])
+      vi.mocked(asignarSupervisor).mockRejectedValue(new ApiError(409, 'Ese supervisor ya no está activo.'))
+
+      await abrirElDialogo()
+      await waitFor(() => expect(screen.getByLabelText('Uno que ya trabaja en SICOT')).toBeChecked())
+      fireEvent.change(screen.getByDisplayValue('— Elija el supervisor —'), { target: { value: '3' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+
+      expect(await screen.findByText('Ese supervisor ya no está activo.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Uno que ya trabaja en SICOT')).toBeInTheDocument()
     })
 
     it('manda al servidor el nombre, el correo y el teléfono escritos', async () => {

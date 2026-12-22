@@ -1145,6 +1145,25 @@ export default function GestionPanel({
                   </span>
                 </span>
               </button>
+              {/* Hasta el 22-12-2026 el aviso de los 20 MB se guardaba y solo se
+                  pintaba en la revisión, a la que nunca se llega: elegir un
+                  expediente pesado no hacía nada, sin ninguna explicación. */}
+              {errorExtraccion && (
+                <p
+                  role="alert"
+                  style={{
+                    marginTop: 12,
+                    padding: '10px 14px',
+                    border: '1px solid var(--chip-red)',
+                    background: 'var(--chip-red-bg)',
+                    borderRadius: 8,
+                    fontSize: 13,
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {errorExtraccion}
+                </p>
+              )}
               <p style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 12, textAlign: 'center' }}>
                 SICOT lee los documentos que cargue y combina lo que encuentre en todos para proponer los datos del
                 contrato — usted los revisa, corrige y confirma antes de crear el contrato. Los archivos quedan adjuntos
