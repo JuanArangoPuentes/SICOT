@@ -19,7 +19,7 @@ import type { AlertaResponse, DocumentoResponse, TipoAlerta } from '@/services/a
 import type { LiveAlert } from '@/components/ui'
 import type { Step } from '@/types/domain'
 import { AI_GENERATED_DOCS, FORMAL_DOCS } from '@/data/contractFlow'
-import { fechaDelCentro, formatFecha } from '@/services/format'
+import { fechaDelCentro } from '@/services/format'
 import type { ItemBandeja } from './Bandeja'
 import { type DestinoDeAlerta, destinoDeAlerta } from './destinoDeAlerta'
 
@@ -92,7 +92,7 @@ export function itemsDeLaBandeja(datos: DatosDeLaBandeja, acciones: AccionesDeLa
       categoria: 'Alerta',
       titulo: a.tipo.charAt(0) + a.tipo.slice(1).toLowerCase().replace(/_/g, ' '),
       detalle: a.mensaje,
-      fecha: formatFecha(a.fechaCreacion.slice(0, 10)),
+      fecha: fechaDelCentro(a.fechaCreacion),
       accionLabel: destino?.etiqueta,
       onAccion: destino ? () => irADestino(destino) : undefined,
       onDescartar: () => descartar(id),

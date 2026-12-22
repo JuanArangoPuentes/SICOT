@@ -32,3 +32,12 @@ describe('ContratoInfo · vigencia', () => {
     expect(screen.getByText('Vencido hace 1 día(s)')).toBeInTheDocument()
   })
 })
+
+// «Registrado en SICOT» es un instante: cortarlo daba la fecha de UTC
+// (22-12-2026).
+describe('ContratoInfo · fecha de registro', () => {
+  it('muestra el día en que se registró en la hora del Centro', () => {
+    render(<ContratoInfo contrato={contrato({ fechaCreacion: '2026-12-02T03:30:00Z' })} />)
+    expect(screen.getByText('01/12/2026')).toBeInTheDocument()
+  })
+})

@@ -7,7 +7,7 @@
 
 import { Chip, type ChipType } from '@/components/ui'
 import type { ContratoResponse, EstadoContrato } from '@/services/api/types'
-import { diasHasta, formatCOP, formatFecha } from '@/services/format'
+import { diasHasta, fechaDelCentro, formatCOP, formatFecha } from '@/services/format'
 import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
 
 const ESTADO_CHIP: Record<EstadoContrato, { label: string; type: ChipType }> = {
@@ -184,7 +184,7 @@ export default function ContratoInfo({ contrato }: { contrato: ContratoResponse 
         />
         <Dato
           label="Registrado en SICOT"
-          value={contrato.fechaCreacion ? formatFecha(contrato.fechaCreacion.slice(0, 10)) : null}
+          value={contrato.fechaCreacion ? fechaDelCentro(contrato.fechaCreacion) : null}
           mono
         />
         {/* Aquí iba «Abrir el proceso en el SECOP II», con el enlace que trae la
