@@ -297,6 +297,22 @@ describe('SupervisorPanel', () => {
     }
   })
 
+  // La tarjeta de vigencia contaba en UTC: la víspera del vencimiento, desde
+  // las 7 de la noche, decía «0 días» mientras la bandeja decía «1 día»
+  // (22-12-2026).
+  it('la tarjeta de vigencia cuenta los días del Centro, también de noche', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T20:00:00-05:00'))
+    try {
+      await montar({ vista: 'contrato', contrato: contrato({ fechaFin: '2026-12-15' }), steps: etapasConAvance() })
+      await screen.findByText(/recorrido del contrato/i)
+      expect(screen.getByText('1 día')).toBeInTheDocument()
+      expect(screen.queryByText('0 días')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // Con la lista de documentos vacía por un fallo, Documentos decía «Sin
   // generar aún» en los cinco formatos y la bandeja callaba los borradores sin
   // firmar (auditoría del 02-10-2026).

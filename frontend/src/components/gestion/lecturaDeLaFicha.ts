@@ -3,6 +3,8 @@
 // una de las cuentas. Vivían dentro de GestionPanel.tsx, sin poder probarse
 // por separado (MDL-152).
 
+import { leerNumero } from '@/components/supervisor/pegarSolicitudDePedido'
+
 // Acepta tanto un número limpio como texto descriptivo con el valor embebido
 // (ej. lo que a veces devuelve la extracción con IA: "DIEZ MILLONES DE PESOS
 // ($10.000.000 COP)") — se queda solo con los dígitos.
@@ -11,22 +13,18 @@
 // y «45.900.300,50» (como se escribe en Colombia) son el mismo valor. Hasta el
 // 18-10-2026 se borraba también el separador decimal y la corrección de un
 // contrato con centavos multiplicaba su valor por diez o por cien.
+//
+// «45,900,300.00» (coma de miles y punto decimal, como lo muestra el SECOP y
+// como lo escribe el archivo del Lote 4) seguía saliendo cien veces mayor:
+// solo se reconocía la coma como decimal. Ahora decide el mismo lector que el
+// pegado de la oferta: el último separador es el decimal si deja uno o dos
+// dígitos detrás (22-12-2026).
 export const parseValor = (texto: string): number | null => {
   if (!texto) return null
-  const limpio = texto.trim()
-  let n: number
-  if (/^\d+(\.\d{1,2})?$/.test(limpio)) {
-    n = Number(limpio)
-  } else {
-    const soloCifra = (limpio.match(/[\d.,]+/g) ?? []).join('')
-    const sinMiles = soloCifra
-      .replace(/,(\d{1,2})$/, '#$1')
-      .replace(/[.,]/g, '')
-      .replace('#', '.')
-    if (!sinMiles) return null
-    n = Number(sinMiles)
-  }
-  return Number.isFinite(n) && n > 0 ? n : null
+  const soloCifra = (texto.trim().match(/[\d.,]+/g) ?? []).join('')
+  if (!/\d/.test(soloCifra)) return null
+  const n = leerNumero(soloCifra)
+  return n !== null && Number.isFinite(n) && n > 0 ? n : null
 }
 
 export const displayAIso = (f: string) => {

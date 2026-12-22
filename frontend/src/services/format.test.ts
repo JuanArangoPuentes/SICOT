@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describirCaptura, diasHasta, fechaDelCentro, hoyEnElCentro } from './format'
+import { describirCaptura, diasHasta, fechaDelCentro, hoyEnElCentro, vigenciaEnPalabras } from './format'
 
 describe('fechaDelCentro', () => {
   // Un documento generado el 30/09 a las 20:15 en Colombia llega como 01:15Z
@@ -93,5 +93,15 @@ describe('diasHasta', () => {
 describe('hoyEnElCentro', () => {
   it('a las 8 de la noche en Colombia sigue siendo hoy, aunque en UTC ya sea mañana', () => {
     expect(hoyEnElCentro(new Date('2026-12-14T20:00:00-05:00').getTime())).toBe('2026-12-14')
+  })
+})
+
+describe('vigenciaEnPalabras', () => {
+  it('dice vencido, 1 día en singular, N días o la raya sin dato', () => {
+    expect(vigenciaEnPalabras(null)).toBe('—')
+    expect(vigenciaEnPalabras(-3)).toBe('Vencido')
+    expect(vigenciaEnPalabras(0)).toBe('0 días')
+    expect(vigenciaEnPalabras(1)).toBe('1 día')
+    expect(vigenciaEnPalabras(45)).toBe('45 días')
   })
 })

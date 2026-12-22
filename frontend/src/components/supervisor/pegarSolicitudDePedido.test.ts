@@ -111,4 +111,53 @@ describe('leerPegado', () => {
     expect(leerPegado('   \n  \n').items).toEqual([])
     expect(leerPegado('esto no es una tabla').items).toEqual([])
   })
+
+  it('mantiene en un solo ítem la ficha técnica que Excel pega entre comillas con saltos de línea', () => {
+    const pegado = [
+      '1\t"Computador portátil\n- Procesador de 8 núcleos\n- 16 GB de RAM"\t3\t2,450,000.00',
+      '2\tMouse inalámbrico\t10\t29,462.51',
+    ].join('\r\n')
+    const { items, descartadas } = leerPegado(pegado)
+    expect(descartadas).toEqual([])
+    expect(items).toHaveLength(2)
+    expect(items[0]).toEqual({
+      numero: 1,
+      descripcion: 'Computador portátil\n- Procesador de 8 núcleos\n- 16 GB de RAM',
+      cantidad: 3,
+      valorUnitario: 2450000,
+    })
+    expect(items[1].descripcion).toBe('Mouse inalámbrico')
+  })
+
+  it('lee la comilla doblada dentro de una celda como una comilla', () => {
+    const { items } = leerPegado('4\t"Monitor de 24"" con base"\t2\t650000')
+    expect(items[0].descripcion).toBe('Monitor de 24" con base')
+  })
+
+  it('no parte por el punto y coma de una descripción cuando las columnas vienen con tabulación', () => {
+    const { items, descartadas } = leerPegado('3\tSilla ergonómica; espaldar en malla\t12\t$ 389.000,00')
+    expect(descartadas).toEqual([])
+    expect(items[0]).toEqual({
+      numero: 3,
+      descripcion: 'Silla ergonómica; espaldar en malla',
+      cantidad: 12,
+      valorUnitario: 389000,
+    })
+  })
+
+  it('respeta las comillas del CSV con punto y coma', () => {
+    const { items } = leerPegado('6;"Cable HDMI; 2 metros";15;18500')
+    expect(items[0].descripcion).toBe('Cable HDMI; 2 metros')
+  })
+
+  it('con una comilla que nunca cierra sigue leyendo línea por línea', () => {
+    const { items } = leerPegado(['8;"Kit de soldadura;4;120000', '9;Estaño;6;15000'].join('\n'))
+    expect(items.map((i) => i.numero)).toEqual([8, 9])
+    expect(items[0].descripcion).toBe('Kit de soldadura')
+  })
+
+  it('una comilla en medio de la celda es texto, como las pulgadas', () => {
+    const { items } = leerPegado('10\tPantalla 32" HD\t1\t900000')
+    expect(items[0].descripcion).toBe('Pantalla 32" HD')
+  })
 })

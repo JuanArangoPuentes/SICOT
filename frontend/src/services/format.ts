@@ -134,3 +134,13 @@ export function formatBytes(bytes: number): string {
   if (kb < 1024) return `${kb.toFixed(kb < 10 ? 1 : 0)} KB`
   return `${(kb / 1024).toFixed(1)} MB`
 }
+
+/**
+ * Los días que le quedan a un contrato, como los leen las tarjetas de
+ * vigencia: «Vencido», «1 día» o «N días» (con null, la raya de «sin dato»).
+ */
+export function vigenciaEnPalabras(dias: number | null): string {
+  if (dias === null) return '—'
+  if (dias < 0) return 'Vencido'
+  return dias === 1 ? '1 día' : `${dias} días`
+}

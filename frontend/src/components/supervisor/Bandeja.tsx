@@ -15,7 +15,7 @@ import { IconArrowRight, IconBell, IconCheck, IconClock, IconContract, IconInbox
 import type { Step } from '@/types/domain'
 import type { ContratoResponse, CronogramaResponse } from '@/services/api/types'
 import type { Registro } from '@/components/Registros'
-import { diasHasta, formatCOP, formatFecha } from '@/services/format'
+import { diasHasta, formatCOP, formatFecha, vigenciaEnPalabras } from '@/services/format'
 
 export type SeveridadItem = 'critica' | 'leve' | 'info' | 'ok'
 
@@ -522,13 +522,7 @@ export default function Bandeja({
                   VIGENCIA
                 </div>
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700 }}>
-                  {diasDeVigencia === null
-                    ? '—'
-                    : diasDeVigencia < 0
-                      ? 'Vencido'
-                      : diasDeVigencia === 1
-                        ? '1 día'
-                        : `${diasDeVigencia} días`}
+                  {vigenciaEnPalabras(diasDeVigencia)}
                 </div>
               </div>
               <div style={{ flex: '1 1 90px', minWidth: 0 }}>
