@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { verificarEnSecop } from '@/services/contratoService'
 import { ApiError } from '@/services/api/client'
-import { formatBytes, formatCOP, formatFecha } from '@/services/format'
+import { fechaDelCentro, formatBytes, formatCOP, formatFecha } from '@/services/format'
 import type { VerificacionSecopResponse } from '@/services/api/types'
 import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
 import { BOTON, BOTON_SECUNDARIO, EnlaceExterno } from './enlacesExternos'
@@ -96,7 +96,7 @@ export default function VerificacionSecop({
         <>
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             Publicado en los datos abiertos del SECOP II · contrato {f.estado?.toLowerCase() ?? 'sin estado'} ·
-            consultado {formatFecha(datos.consultadoEn)}
+            consultado {fechaDelCentro(datos.consultadoEn)}
           </span>
 
           {datos.diferencias.length === 0 ? (

@@ -7,7 +7,7 @@
 // quien la usa).
 
 import type { FirmaResponse, Rol, UsuarioResponse } from '@/services/api/types'
-import { formatFecha } from '@/services/format'
+import { fechaDelCentro } from '@/services/format'
 
 export interface UserRow {
   id: string
@@ -54,7 +54,7 @@ export const mapFirma = (f: FirmaResponse): FirmaRow => ({
   usuario: f.usuarioNombre,
   correo: f.usuarioEmail,
   firmaId: f.firmaId,
-  fecha: formatFecha(f.fechaAsignacion),
+  fecha: fechaDelCentro(f.fechaAsignacion),
   activa: f.activa,
 })
 

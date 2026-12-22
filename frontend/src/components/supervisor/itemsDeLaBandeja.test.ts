@@ -143,6 +143,13 @@ describe('las alertas del backend', () => {
     const [item] = bandeja({ alertasApi: [alerta({ tipo: 'IA' })] })
     expect(item.titulo).toBe('Ia')
   })
+
+  // Cortar el instante daba la fecha de UTC: una alerta de las 9 de la noche
+  // en Colombia salía con la fecha del día siguiente (22-12-2026).
+  it('la fecha de la alerta es la del Centro, también de noche', () => {
+    const [item] = bandeja({ alertasApi: [alerta({ fechaCreacion: '2026-12-02T02:00:00Z' })] })
+    expect(item.fecha).toBe('01/12/2026')
+  })
 })
 
 describe('la firma electrónica', () => {
