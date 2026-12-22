@@ -763,4 +763,23 @@ class FidelidadDeRedaccionTest {
             assertThat(fielTrasDepurar(par[1], par[0])).as(par[1]).isFalse();
         }
     }
+
+    /**
+     * Sin redacción o sin notas no hay nada que comparar: las comprobaciones no
+     * acusan una infidelidad que no pueden ver, y las correcciones devuelven lo
+     * que recibieron (MDL-149).
+     */
+    @Test
+    void sinTextoNoHayNadaQueComparar() {
+        List<String> datos = List.of("CO1.PCCNTR.10057820");
+        assertThat(FidelidadDeRedaccion.quitarAniosAgregados(null, "el 3 de octubre")).isNull();
+        assertThat(FidelidadDeRedaccion.quitarAniosAgregados("Se entregó.", null)).isEqualTo("Se entregó.");
+        assertThat(FidelidadDeRedaccion.quitarEnvoltorio(null)).isNull();
+        assertThat(FidelidadDeRedaccion.sinNombresAgregados(null, "notas", datos)).isTrue();
+        assertThat(FidelidadDeRedaccion.sinNombresPerdidos(null, "notas", datos)).isTrue();
+        assertThat(FidelidadDeRedaccion.sinNombresPerdidos("Se entregó.", null, datos)).isTrue();
+        assertThat(FidelidadDeRedaccion.sinCifrasInventadas("Se entregó.", null, datos)).isTrue();
+        assertThat(FidelidadDeRedaccion.motivoDeInfidelidad("   ", "notas", datos)).isEqualTo("venía vacía");
+    }
 }
+
