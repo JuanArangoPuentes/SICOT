@@ -129,6 +129,23 @@ supervisor y no una prueba automática:
 tiempos medidos (20-40 s) son de CPU sin GPU y no se parecen a lo que hará una
 RTX 4070. Y siguen siendo un contrato de ejemplo, no un documento real del SENA.
 
+## Lo que cambió con el ADR-023 (21 de diciembre de 2026)
+
+El ADR-023 se aceptó cinco días después de redactarse esta propuesta y **refuerza
+su argumento**, aunque no se escribió para eso.
+
+Al poner capas que contestan sin modelo, la proporción de mensajes que llegan a
+Ollama bajó del 49 % al 13 %. Eso cambia el cálculo: el precio de un modelo más
+lento se paga muchas menos veces, mientras que la calidad se cobra justo donde
+importa, en las preguntas abiertas y en la redacción, que es lo que sí sigue
+pasando por el modelo.
+
+Dicho de otro modo: antes del ADR-023, subir de 7B a 12B encarecía también los
+«hola» y los «gracias». Ahora no.
+
+Esto no cambia la decisión ni el modelo propuesto, y tampoco sustituye la prueba
+que falta: medir la velocidad en el equipo con GPU.
+
 ## Cuándo revisar
 
 - **Antes de aceptarla**: cuando existan documentos reales generados y revisados

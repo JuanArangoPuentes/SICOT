@@ -30,14 +30,14 @@ reales:
 
 | Pieza | Versión | Error típico que hay que evitar |
 | --- | --- | --- |
-| Spring Boot | **4.1.2** | No es 3.x. No uses `@MockBean` (obsoleto desde 3.4). |
+| Spring Boot | **4.1.4** | No es 3.x. No uses `@MockBean` (obsoleto desde 3.4). |
 | Java | **25** | Usa `record`, `sealed`, pattern matching y virtual threads sin reparo. |
 | Jackson | **3** → `import tools.jackson.databind.*` | **No es `com.fasterxml.jackson`.** Este es el fallo más frecuente. |
 | Jakarta EE | `jakarta.*` | **Nunca `javax.*`.** |
 | Starter web | `spring-boot-starter-webmvc` | Ojo: no es `-web` en Spring Boot 4. |
 | Persistencia | Spring Data JPA + PostgreSQL + Flyway | 25 migraciones en `backend/src/main/resources/db/migration/` |
 | Seguridad | Spring Security + JJWT | |
-| Documentos | PDFBox 3.0.8, POI 5.5.1, Tika 3.3.3 | |
+| Documentos | PDFBox 3.0.8, POI 5.5.1, Tika 3.4.0 | |
 
 ### Frontend
 
@@ -45,7 +45,7 @@ reales:
 | --- | --- | --- |
 | React | **19.3** | Nada de patrones de React 18. |
 | React Router | **7.18** | API de v7, no v6. |
-| Vite + Vitest | Vite 7 / **Vitest 4** | |
+| Vite + Vitest | Vite 8 / **Vitest 4** | |
 | Tauri | **2.x** | La app de escritorio y la móvil salen de aquí. |
 | Recharts | 3.x | |
 | Formateo | **oxfmt** | No Prettier. |
@@ -139,6 +139,14 @@ Los tres usos reales son redacción en español administrativo, extracción
 estructurada de PDF y conversación. **Ninguno genera código**, así que un modelo
 afinado para código es la herramienta equivocada (eso ya se decidió en ADR-006).
 
+**El modelo es el último recurso, no el primero (ADR-023).** El mensaje recorre
+capas que contestan sin él —conversación, la orden dicha como pregunta, datos que
+SICOT ya tiene, glosario— y solo llega al modelo lo que ninguna resuelve: un 13 %
+de los mensajes, medido el 21-12-2026. Al redactar observaciones pasa lo mismo:
+«ninguna» o «todo bien» los escribe `ObservacionesSinModelo` sin despertar el
+modelo. Antes de mandar algo nuevo al modelo, compruebe si una de esas capas ya
+lo resuelve.
+
 ---
 
 ## 7. Reglas que no se rompen
@@ -159,8 +167,9 @@ afinado para código es la herramienta equivocada (eso ya se decidió en ADR-006
 Antes de proponer un cambio estructural, lee `docs/decisiones/`. Hay 23 ADR y es
 probable que lo que vas a sugerir ya se haya discutido y descartado, con motivo.
 
-Los más consultados: **006** (modelo de IA), **011** (arranque fail-closed),
-**004** (estilos), **008** (automatizaciones), **014** (salida de Spring Boot 3.5).
+Los más consultados: **006** (modelo de IA), **023** (qué contesta el Copiloto
+sin IA), **011** (arranque fail-closed), **004** (estilos), **008**
+(automatizaciones), **014** (salida de Spring Boot 3.5).
 
 ---
 
