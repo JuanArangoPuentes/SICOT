@@ -7,7 +7,7 @@
 
 import { Chip, type ChipType } from '@/components/ui'
 import type { ContratoResponse, EstadoContrato } from '@/services/api/types'
-import { formatCOP, formatFecha } from '@/services/format'
+import { diasHasta, formatCOP, formatFecha } from '@/services/format'
 import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
 
 const ESTADO_CHIP: Record<EstadoContrato, { label: string; type: ChipType }> = {
@@ -64,8 +64,7 @@ export default function ContratoInfo({ contrato }: { contrato: ContratoResponse 
   const estado = ESTADO_CHIP[contrato.estado] ?? { label: contrato.estado, type: 'pending' as ChipType }
 
   // Días restantes de vigencia — dato calculado con la fecha de fin real.
-  const fin = contrato.fechaFin ? new Date(contrato.fechaFin) : null
-  const diasRestantes = fin ? Math.ceil((fin.getTime() - Date.now()) / 86400000) : null
+  const diasRestantes = diasHasta(contrato.fechaFin)
   const vigenciaTexto =
     diasRestantes === null
       ? null

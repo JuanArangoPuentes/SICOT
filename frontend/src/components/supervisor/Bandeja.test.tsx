@@ -318,3 +318,26 @@ describe('Bandeja', () => {
     expect(onIrAContrato).toHaveBeenCalled()
   })
 })
+
+// A las 8 de la noche de la víspera del vencimiento ya es el día siguiente en
+// UTC: la tarjeta decía «0 días» un día antes de tiempo (22-12-2026).
+describe('Bandeja · vigencia de noche', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('la víspera del vencimiento, a las 8 de la noche, todavía falta 1 día', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T20:00:00-05:00'))
+    montar({ contrato: contrato({ fechaFin: '2026-12-15' }) })
+    expect(screen.getByText('1 día')).toBeInTheDocument()
+  })
+
+  it('el último día, a las 8 de la noche, todavía no está vencido', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-15T20:00:00-05:00'))
+    montar({ contrato: contrato({ fechaFin: '2026-12-15' }) })
+    expect(screen.getByText('0 días')).toBeInTheDocument()
+    expect(screen.queryByText('Vencido')).not.toBeInTheDocument()
+  })
+})

@@ -9,6 +9,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { Step } from '@/types/domain'
 import type { ContratoResponse, DocumentoResponse } from '@/services/api/types'
 import { FORMAL_DOCS } from '@/data/contractFlow'
+import { diasHasta } from '@/services/format'
 
 // Las series van con `isAnimationActive={false}`: la animación de entrada de
 // recharts depende de requestAnimationFrame, así que en una pestaña que no
@@ -82,10 +83,11 @@ export default function ContratoGraficas({
   const completados = todosSubPasos.filter((ss) => ss.completed).length
 
   // ── 1. Tiempo transcurrido frente a avance ejecutado ──
-  const inicio = contrato.fechaInicio ? new Date(contrato.fechaInicio) : null
-  const fin = contrato.fechaFin ? new Date(contrato.fechaFin) : null
-  const totalDias = inicio && fin ? (fin.getTime() - inicio.getTime()) / 86400000 : 0
-  const diasCorridos = inicio ? (Date.now() - inicio.getTime()) / 86400000 : 0
+  // En días de calendario del Centro, como la vigencia (ver diasHasta).
+  const desdeElInicio = diasHasta(contrato.fechaInicio)
+  const hastaElFin = diasHasta(contrato.fechaFin)
+  const totalDias = desdeElInicio !== null && hastaElFin !== null ? hastaElFin - desdeElInicio : 0
+  const diasCorridos = desdeElInicio !== null ? -desdeElInicio : 0
   const pctTiempo = totalDias > 0 ? Math.max(0, Math.min(100, Math.round((diasCorridos / totalDias) * 100))) : null
   const pctAvance = todosSubPasos.length ? Math.round((completados / todosSubPasos.length) * 100) : 0
   const comparacion =

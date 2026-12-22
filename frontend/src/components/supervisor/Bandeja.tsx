@@ -15,7 +15,7 @@ import { IconArrowRight, IconBell, IconCheck, IconClock, IconContract, IconInbox
 import type { Step } from '@/types/domain'
 import type { ContratoResponse, CronogramaResponse } from '@/services/api/types'
 import type { Registro } from '@/components/Registros'
-import { formatCOP, formatFecha } from '@/services/format'
+import { diasHasta, formatCOP, formatFecha } from '@/services/format'
 
 export type SeveridadItem = 'critica' | 'leve' | 'info' | 'ok'
 
@@ -241,9 +241,7 @@ export default function Bandeja({
   const criticos = items.filter((i) => i.severidad === 'critica').length
   const primerNombre = nombre.split(' ')[0]
 
-  const diasDeVigencia = contrato.fechaFin
-    ? Math.ceil((new Date(contrato.fechaFin).getTime() - Date.now()) / 86400000)
-    : null
+  const diasDeVigencia = diasHasta(contrato.fechaFin)
 
   const hayCronograma = !!cronograma && cronograma.semaforo !== 'SIN_DATOS'
   const semaforoMeta = cronograma ? SEMAFORO_META[cronograma.semaforo] : SEMAFORO_META.SIN_DATOS
@@ -524,7 +522,13 @@ export default function Bandeja({
                   VIGENCIA
                 </div>
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700 }}>
-                  {diasDeVigencia === null ? '—' : diasDeVigencia < 0 ? 'Vencido' : `${diasDeVigencia} días`}
+                  {diasDeVigencia === null
+                    ? '—'
+                    : diasDeVigencia < 0
+                      ? 'Vencido'
+                      : diasDeVigencia === 1
+                        ? '1 día'
+                        : `${diasDeVigencia} días`}
                 </div>
               </div>
               <div style={{ flex: '1 1 90px', minWidth: 0 }}>
