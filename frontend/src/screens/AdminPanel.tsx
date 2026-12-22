@@ -35,6 +35,7 @@ import type { AdminTab } from '@/types/domain'
 import { getUsuarios, cambiarEstadoUsuario } from '@/services/usuarioService'
 import { getFirmas, cambiarEstadoFirma } from '@/services/firmaService'
 import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { GridRow, MiniBtn, SectionHead } from '@/components/admin/piezas'
 import { ResetPasswordModal } from '@/components/admin/ResetPasswordModal'
 import { NewUserModal } from '@/components/admin/NewUserModal'
@@ -187,7 +188,7 @@ export default function AdminPanel({
       cargarSeguimiento()
     } catch (e) {
       // El motivo del servidor dice qué hacer («tiene asignados 2 contratos en curso: reasígnelos…»).
-      setErrorAccion(e instanceof ApiError ? e.message : `No se pudo cambiar el estado de ${u.nombre}.`)
+      setErrorAccion(motivoDelServidor(e, `No se pudo cambiar el estado de ${u.nombre}.`))
     }
   }
 
@@ -200,7 +201,7 @@ export default function AdminPanel({
       // seguía diciendo «Sin firma electrónica» después de asignarla.
       cargarSeguimiento()
     } catch (e) {
-      setErrorAccion(e instanceof ApiError ? e.message : `No se pudo cambiar el estado de la firma de ${f.usuario}.`)
+      setErrorAccion(motivoDelServidor(e, `No se pudo cambiar el estado de la firma de ${f.usuario}.`))
     }
   }
 

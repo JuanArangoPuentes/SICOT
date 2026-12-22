@@ -37,6 +37,7 @@
 
 import { ApiError, apiFetch, esCorteDelCamino, hayTokenDeSesion } from './api/client'
 import { alServirUnaLectura, leerDeLaCopia } from './copiaLocal'
+import { campoQueFalla } from './api/errores'
 import type {
   AcuerdoDeEntregasResponse,
   AlertaResponse,
@@ -601,7 +602,14 @@ async function reenviar(): Promise<ResultadoDelReenvio> {
       await guardarEstado({
         ...cambio,
         estado: 'rechazado',
-        motivo: e instanceof Error ? e.message : 'El servidor no aceptó el cambio.',
+        // Con el campo que falla: «Error de validación en los datos enviados.»
+        // a secas no le decía al supervisor qué corregir (22-12-2026).
+        motivo:
+          e instanceof ApiError
+            ? campoQueFalla(e)
+            : e instanceof Error
+              ? e.message
+              : 'El servidor no aceptó el cambio.',
       })
       resultado.rechazados++
     }

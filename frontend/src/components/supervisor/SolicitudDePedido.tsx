@@ -19,6 +19,7 @@ import {
   obtenerSolicitudDePedido,
 } from '@/services/contratoService'
 import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { formatCOP } from '@/services/format'
 import type { ContratoResponse, SolicitudDePedidoResponse } from '@/services/api/types'
 import { leerPegado, type ItemPegado } from './pegarSolicitudDePedido'
@@ -81,7 +82,7 @@ export default function SolicitudDePedido({ contrato }: { contrato: ContratoResp
         setTexto('')
         setError(null)
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'No se pudo guardar la solicitud de pedido.'))
+      .catch((e) => setError(motivoDelServidor(e, 'No se pudo guardar la solicitud de pedido.')))
       .finally(() => setGuardando(false))
   }
 

@@ -9,7 +9,7 @@ import { Field, Modal } from '@/components/ui'
 import { IconLock, IconSignature } from '@/components/icons'
 import type { FirmaResponse } from '@/services/api/types'
 import { crearFirma } from '@/services/firmaService'
-import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { mapFirma, type FirmaRow, type UserRow } from './tipos'
 
 export function NewFirmaModal({
@@ -40,7 +40,7 @@ export function NewFirmaModal({
       setCreada(resultado)
       setPhase('done')
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'No se pudo asignar la firma.')
+      setError(motivoDelServidor(e, 'No se pudo asignar la firma.'))
       setPhase('form')
     }
   }

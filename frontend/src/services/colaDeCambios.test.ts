@@ -56,7 +56,10 @@ function servidorFalso() {
     peticiones: [] as Peticion[],
     entregas: [] as Array<{ numero: number; fecha: string; descripcion: string }>,
     /** Respuesta forzada para una ruta: `{ status, message }`. */
-    forzar: new Map<string, { status: number; message: string; codigo?: string }>(),
+    forzar: new Map<
+      string,
+      { status: number; message: string; codigo?: string; fieldErrors?: Record<string, string> }
+    >(),
   }
   const json = (status: number, cuerpo?: unknown) =>
     new Response(cuerpo === undefined ? null : JSON.stringify(cuerpo), {
@@ -181,6 +184,23 @@ describe('colaDeCambios', () => {
 
     expect(r.enCola).toBe(true)
     expect(enviadas(servidor.estado)).toEqual(['PATCH /api/subetapas/22/estado', 'PATCH /api/subetapas/23/estado'])
+  })
+
+  // Un 400 de validación trae el mensaje general y lo que falla por campo:
+  // el motivo a la vista es el del campo (22-12-2026).
+  it('si el servidor rechaza un dato, el motivo dice cuál y no el «Error de validación» genérico', async () => {
+    servidor.estado.conectado = false
+    await cerrar(22, '2.2')
+    servidor.estado.conectado = true
+    servidor.estado.forzar.set('PATCH /api/subetapas/22/estado', {
+      status: 400,
+      message: 'Error de validación en los datos enviados.',
+      fieldErrors: { estado: 'El estado no es válido para este sub-paso.' },
+    })
+
+    await reenviarLaCola()
+
+    expect(cambiosDeLaCola()[0].motivo).toBe('El estado no es válido para este sub-paso.')
   })
 
   it('lo que el servidor rechaza queda a la vista con su motivo, y lo siguiente sigue su camino', async () => {

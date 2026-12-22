@@ -22,6 +22,7 @@ import {
   obtenerEntregasAcordadas,
 } from '@/services/contratoService'
 import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import type { ConPendiente } from '@/services/colaDeCambios'
 import type {
   ContactoDelContrato,
@@ -113,7 +114,7 @@ export default function ContactosSstAmbiental({
         alTerminar?.()
         onGuardado?.()
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'No se pudieron guardar los contactos.'))
+      .catch((e) => setError(motivoDelServidor(e, 'No se pudieron guardar los contactos.')))
       .finally(() => setGuardando(false))
   }
 
@@ -132,7 +133,7 @@ export default function ContactosSstAmbiental({
     setLectura(null)
     leerContactosDelEstudioPrevio(contrato.id, archivo)
       .then(setLectura)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'No se pudo leer el documento.'))
+      .catch((e) => setError(motivoDelServidor(e, 'No se pudo leer el documento.')))
       .finally(() => {
         setLeyendo(false)
         if (archivoRef.current) archivoRef.current.value = ''

@@ -163,6 +163,23 @@ describe('NewUserModal', () => {
     expect(screen.getByRole('button', { name: 'Crear usuario' })).toBeEnabled()
   })
 
+  // La contraseña corta llega como error de validación por campo: antes se
+  // mostraba solo «Error de validación en los datos enviados.» (22-12-2026).
+  it('un rechazo de validación dice qué campo corregir', async () => {
+    crearUsuario.mockRejectedValue(
+      new ApiError(400, 'Error de validación en los datos enviados.', {
+        fieldErrors: { password: 'La contraseña debe tener al menos 12 caracteres.' },
+      } as never),
+    )
+    render(<NewUserModal onClose={vi.fn()} onCreate={vi.fn()} />)
+
+    llenarFormulario()
+    fireEvent.click(screen.getByRole('button', { name: 'Crear usuario' }))
+
+    expect(await screen.findByText('La contraseña debe tener al menos 12 caracteres.')).toBeInTheDocument()
+    expect(screen.queryByText('Error de validación en los datos enviados.')).not.toBeInTheDocument()
+  })
+
   it('no crea dos cuentas si se pulsa dos veces', async () => {
     let resolver: ((u: UsuarioResponse) => void) | undefined
     crearUsuario.mockImplementation(() => new Promise<UsuarioResponse>((r) => (resolver = r)))

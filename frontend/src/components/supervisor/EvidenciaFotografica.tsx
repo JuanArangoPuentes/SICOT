@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { subirDocumento } from '@/services/documentoService'
-import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { describirCaptura } from '@/services/format'
 import type { DocumentoResponse } from '@/services/api/types'
 
@@ -99,7 +99,7 @@ export default function EvidenciaFotografica({ contratoId, subetapaApiId, codigo
     } catch (e) {
       setEstado({
         fase: 'error',
-        mensaje: e instanceof ApiError ? e.message : 'No se pudo cargar la foto.',
+        mensaje: motivoDelServidor(e, 'No se pudo cargar la foto.'),
         archivo,
         vistaPrevia,
         origen,

@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { Field, Modal } from '@/components/ui'
 import { IconCheckCircle } from '@/components/icons'
 import { actualizarUsuario, enviarCredenciales } from '@/services/usuarioService'
-import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { mapUser, randomPassword, type UserRow } from './tipos'
 
 /**
@@ -68,7 +68,7 @@ export function ResetPasswordModal({
       }
       setEnviando(false)
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'No se pudo restablecer la contraseña.')
+      setError(motivoDelServidor(e, 'No se pudo restablecer la contraseña.'))
       setBusy(false)
     }
   }

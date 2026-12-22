@@ -34,7 +34,6 @@ import { BotonCopiar } from '@/components/supervisor/enlacesExternos'
 import { getUsuarios } from '@/services/usuarioService'
 import { extraerDatosContrato, subirDocumento } from '@/services/documentoService'
 import { useAlVolverALaVentana } from '@/hooks/useAlVolverALaVentana'
-import { ApiError } from '@/services/api/client'
 import { motivoDelServidor } from '@/services/api/errores'
 import { formatCOP, formatFecha } from '@/services/format'
 import {
@@ -800,7 +799,7 @@ export default function GestionPanel({
       await recargarTrasUnCambio()
       setContratoParaActivar(null)
     } catch (e) {
-      setErrorActivar(e instanceof ApiError ? e.message : 'No se pudo activar el contrato.')
+      setErrorActivar(motivoDelServidor(e, 'No se pudo activar el contrato.'))
     } finally {
       setBusyActivar(false)
     }
