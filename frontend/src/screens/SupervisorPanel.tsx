@@ -124,7 +124,7 @@ import {
 import { intencionEnLaRevision } from '@/services/revisionDelPaso'
 import { ApiError } from '@/services/api/client'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
-import { campoQueFalla } from '@/services/api/errores'
+import { campoQueFalla, motivoDelServidor } from '@/services/api/errores'
 import { StepCircle, ProgressBar } from '@/components/supervisor/IndicadoresDeAvance'
 import {
   QUICK_SUGGESTIONS,
@@ -778,7 +778,7 @@ export default function SupervisorPanel({
         // en vez de dejar un porcentaje "completado" que un refresco borraría
         // sin explicación.
         setSteps(previo)
-        const mensaje = e instanceof ApiError ? e.message : 'No se pudo guardar el avance en el servidor.'
+        const mensaje = motivoDelServidor(e, 'No se pudo guardar el avance en el servidor.')
         agregarAlChat({
           role: 'ai',
           text: `No pude registrar "${sub?.label ?? subStepId}" como completado: ${mensaje}. Vuelva a intentarlo.`,

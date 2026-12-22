@@ -24,6 +24,7 @@ import {
   obtenerEntregasAcordadas,
 } from '@/services/contratoService'
 import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import type { ConPendiente } from '@/services/colaDeCambios'
 import { formatFecha } from '@/services/format'
 import type { AcuerdoDeEntregasResponse, ContactoDelContrato, ContratoResponse } from '@/services/api/types'
@@ -154,7 +155,7 @@ export default function AcuerdoDeEntregas({
         setFilas(null)
         onGuardado?.()
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'No se pudo guardar el acuerdo de entregas.'))
+      .catch((e) => setError(motivoDelServidor(e, 'No se pudo guardar el acuerdo de entregas.')))
       .finally(() => setGuardando(false))
   }
 

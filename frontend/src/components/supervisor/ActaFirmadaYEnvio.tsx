@@ -8,7 +8,7 @@
 
 import { useRef, useState } from 'react'
 import { subirDocumento } from '@/services/documentoService'
-import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { formatBytes } from '@/services/format'
 import type { DocumentoResponse } from '@/services/api/types'
 import { BOTON } from './enlacesExternos'
@@ -69,7 +69,7 @@ export default function ActaFirmadaYEnvio({ contratoId, subetapaApiId, documento
       })
       onCargado()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'No se pudo cargar el archivo. Intente de nuevo.')
+      setError(motivoDelServidor(e, 'No se pudo cargar el archivo. Intente de nuevo.'))
     } finally {
       setCargando(null)
     }

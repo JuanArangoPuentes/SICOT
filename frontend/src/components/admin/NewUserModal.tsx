@@ -9,7 +9,7 @@ import { Field, Modal } from '@/components/ui'
 import { IconCheckCircle } from '@/components/icons'
 import type { Rol, UsuarioResponse } from '@/services/api/types'
 import { crearUsuario, enviarCredenciales } from '@/services/usuarioService'
-import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { LARGO_DE_CLAVE_TEMPORAL, mapUser, randomPassword, type UserRow } from './tipos'
 
 export function NewUserModal({ onClose, onCreate }: { onClose: () => void; onCreate: (u: UserRow) => void }) {
@@ -71,7 +71,7 @@ export function NewUserModal({ onClose, onCreate }: { onClose: () => void; onCre
       }
       setEnviandoCredenciales(false)
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'No se pudo crear el usuario.')
+      setError(motivoDelServidor(e, 'No se pudo crear el usuario.'))
       setBusy(false)
     }
   }
