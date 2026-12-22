@@ -163,6 +163,39 @@ class RespuestasFrecuentesTest {
         assertThat(f.respuesta().accion().tipo()).isEqualTo(ChatResponse.TipoAccion.MOSTRAR_DOCUMENTOS);
     }
 
+    @Test
+    @DisplayName("un documento cargado y sin firmar sale con la fecha en que se cargó (MDL-149)")
+    void unDocumentoSinFirmarSaleConSuFechaDeCarga() {
+        Instant subida = LocalDate.of(2026, 10, 1).atTime(10, 0).atZone(BOGOTA).toInstant();
+        DocumentoResponse cargado = new DocumentoResponse(2L, 1L, 21L, null, null, null, "Acta de Inicio firmada",
+                TipoDocumento.PDF, EstadoDocumento.PENDIENTE, 10L, false, null, null, null, null, "Alex", subida, null,
+                null, null);
+
+        String r = frecuentes.responder("¿qué documentos tengo?", ETAPAS, () -> List.of(cargado)).orElseThrow()
+                .respuesta().respuesta();
+
+        assertThat(r).contains("- Acta de Inicio firmada (sub-paso 2.1), del 01/10/2026");
+    }
+
+    @Test
+    @DisplayName("un contrato sin sub-pasos registrados lo dice en vez de dar un porcentaje (MDL-149)")
+    void unContratoSinSubpasosLoDice() {
+        List<EtapaResponse> sinSubpasos = List.of(
+                new EtapaResponse(1L, 1, "INICIO", EstadoEtapa.PENDIENTE, 0, List.of()));
+
+        assertThat(frecuentes.responder("¿qué porcentaje llevo?", sinSubpasos, List::of).orElseThrow()
+                .respuesta().respuesta())
+                .isEqualTo("Este contrato todavía no tiene sub-pasos registrados en SICOT.");
+    }
+
+    @Test
+    @DisplayName("el glosario reconoce el plural de un término y deja al modelo uno que no conoce (MDL-149)")
+    void elGlosarioReconoceElPlural() {
+        assertThat(preguntar("¿qué son los CDPs?")).hasValueSatisfying(f ->
+                assertThat(f.respuesta().respuesta()).startsWith("CDP"));
+        assertThat(preguntar("¿qué es el zirconio?")).isEmpty();
+    }
+
     private static DocumentoResponse documento(Long subetapaId, String codigo, String nombreFormato, TipoDocumento tipo,
                                                Instant fechaFirma) {
         return new DocumentoResponse(1L, 1L, subetapaId, null, codigo, nombreFormato, "archivo", tipo,
