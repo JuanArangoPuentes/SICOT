@@ -244,6 +244,42 @@ describe('GestionPanel', () => {
       expect(screen.queryByDisplayValue('CO1.PCCNTR.9100457')).not.toBeInTheDocument()
     })
 
+    // La fecha de las garantías escrita en otro formato se descartaba sin
+    // aviso, y una fecha que no existe llegaba al servidor (22-12-2026).
+    it('no carga el contrato con la fecha de las garantías mal escrita, y dice cuál revisar', async () => {
+      const { extraerDatosContrato } = await import('@/services/documentoService')
+      const { crearContrato } = await import('@/services/contratoService')
+      vi.mocked(extraerDatosContrato).mockResolvedValue(FICHA)
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirArchivo(container)
+      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      const garantias = await screen.findByDisplayValue('12/01/2027')
+
+      fireEvent.change(garantias, { target: { value: '2027-01-12' } })
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      expect(
+        await screen.findByText('Escriba la fecha de aprobación de las garantías como dd/mm/aaaa.'),
+      ).toBeInTheDocument()
+
+      fireEvent.change(garantias, { target: { value: '31/02/2027' } })
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      expect(
+        await screen.findByText(
+          'El 31/02/2027 no existe en el calendario: revise la fecha de aprobación de las garantías.',
+        ),
+      ).toBeInTheDocument()
+
+      fireEvent.change(garantias, { target: { value: '12/01/2027' } })
+      fireEvent.change(screen.getByDisplayValue(/15\/01\/2027/), { target: { value: '15/01/2027 – 31/04/2027' } })
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      expect(
+        await screen.findByText('El 31/04/2027 no existe en el calendario: revise la vigencia.'),
+      ).toBeInTheDocument()
+      expect(crearContrato).not.toHaveBeenCalled()
+    })
+
     /**
      * Hasta el 21-12-2026 un fallo al recargar la tabla después de crear caía
      * en el mismo `catch` que la creación: el contrato quedaba guardado y la

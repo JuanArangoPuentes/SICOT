@@ -37,7 +37,14 @@ import { useAlVolverALaVentana } from '@/hooks/useAlVolverALaVentana'
 import { ApiError } from '@/services/api/client'
 import { motivoDelServidor } from '@/services/api/errores'
 import { formatCOP, formatFecha } from '@/services/format'
-import { displayAIso, mismaPersona, parseValor, parseVigencia } from '@/components/gestion/lecturaDeLaFicha'
+import {
+  displayAIso,
+  fechaDisplayValida,
+  mismaPersona,
+  motivoDeFechaMalEscrita,
+  parseValor,
+  parseVigencia,
+} from '@/components/gestion/lecturaDeLaFicha'
 
 // Tipos de contrato seleccionables. Se persisten en el campo `tipoContrato`
 // del contrato; son una etiqueta descriptiva, no cambian el flujo.
@@ -521,8 +528,20 @@ export default function GestionPanel({
       setErrorCrear('Escriba la vigencia como dd/mm/aaaa – dd/mm/aaaa.')
       return
     }
-    if (fechaDesignacion.trim() && !/^\d{2}\/\d{2}\/\d{4}$/.test(fechaDesignacion.trim())) {
-      setErrorCrear('Escriba la fecha de la designación como dd/mm/aaaa.')
+    // La vigencia acepta un solo lado, pero una fecha que no existe en
+    // cualquiera de los dos no se puede guardar.
+    const fechaQueNoExiste = (vigencia.match(/\d{2}\/\d{2}\/\d{4}/g) ?? []).find((f) => !fechaDisplayValida(f))
+    if (fechaQueNoExiste) {
+      setErrorCrear(`El ${fechaQueNoExiste} no existe en el calendario: revise la vigencia.`)
+      return
+    }
+    // La fecha de las garantías mal escrita se descartaba sin aviso, y el
+    // Informe de Supervisión la volvía a pedir a mano cada mes (22-12-2026).
+    const motivoDeFecha =
+      motivoDeFechaMalEscrita(fechaDesignacion, 'la fecha de la designación') ??
+      motivoDeFechaMalEscrita(fechaAprobacionGarantias, 'la fecha de aprobación de las garantías')
+    if (motivoDeFecha) {
+      setErrorCrear(motivoDeFecha)
       return
     }
     setBusyCrear(true)
