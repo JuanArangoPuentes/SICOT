@@ -41,7 +41,15 @@ import { NewUserModal } from '@/components/admin/NewUserModal'
 import { NewFirmaModal } from '@/components/admin/NewFirmaModal'
 import { mapFirma, mapUser, type FirmaRow, type UserRow } from '@/components/admin/tipos'
 
-function AvisoDeError({ texto, onCerrar }: { texto: string; onCerrar?: () => void }) {
+function AvisoDeError({
+  texto,
+  onCerrar,
+  onReintentar,
+}: {
+  texto: string
+  onCerrar?: () => void
+  onReintentar?: () => void
+}) {
   return (
     <div
       role="alert"
@@ -60,6 +68,11 @@ function AvisoDeError({ texto, onCerrar }: { texto: string; onCerrar?: () => voi
       }}
     >
       <span>{texto}</span>
+      {onReintentar && (
+        <button className="btn-ghost" onClick={onReintentar} style={{ padding: '4px 10px', fontSize: 12 }}>
+          Volver a consultar
+        </button>
+      )}
       {onCerrar && (
         <button className="btn-ghost" onClick={onCerrar} style={{ padding: '4px 10px', fontSize: 12 }}>
           Cerrar
@@ -132,22 +145,34 @@ export default function AdminPanel({
     }),
   )
 
-  useEffect(() => {
-    let cancelado = false
+  // «Recargue la página para reintentar» no sirve en la app de escritorio ni en
+  // el teléfono, donde no hay botón de recargar: cada lista se vuelve a pedir
+  // sola desde su aviso (22-12-2026).
+  const cargarUsuarios = (sigue: () => boolean = () => true) => {
+    setErrorUsuarios(false)
     getUsuarios()
       .then((lista) => {
-        if (!cancelado) setUsers(lista.map(mapUser))
+        if (sigue()) setUsers(lista.map(mapUser))
       })
       .catch(() => {
-        if (!cancelado) setErrorUsuarios(true)
+        if (sigue()) setErrorUsuarios(true)
       })
+  }
+  const cargarFirmas = (sigue: () => boolean = () => true) => {
+    setErrorFirmas(false)
     getFirmas()
       .then((lista) => {
-        if (!cancelado) setFirmas(lista.map(mapFirma))
+        if (sigue()) setFirmas(lista.map(mapFirma))
       })
       .catch(() => {
-        if (!cancelado) setErrorFirmas(true)
+        if (sigue()) setErrorFirmas(true)
       })
+  }
+
+  useEffect(() => {
+    let cancelado = false
+    cargarUsuarios(() => !cancelado)
+    cargarFirmas(() => !cancelado)
     cargarSeguimiento()
     return () => {
       cancelado = true
@@ -283,7 +308,7 @@ export default function AdminPanel({
               }
             />
             {errorUsuarios && (
-              <AvisoDeError texto="No se pudieron consultar las cuentas. Recargue la página para reintentar." />
+              <AvisoDeError texto="No se pudieron consultar las cuentas." onReintentar={() => cargarUsuarios()} />
             )}
             {/* Pasa a una columna cuando no cabe: a 1024 px con la barra lateral
                 abierta, ACCIONES quedaba fuera de la tarjeta (index.css). */}
@@ -345,7 +370,7 @@ export default function AdminPanel({
               }
             />
             {errorFirmas && (
-              <AvisoDeError texto="No se pudieron consultar las firmas. Recargue la página para reintentar." />
+              <AvisoDeError texto="No se pudieron consultar las firmas." onReintentar={() => cargarFirmas()} />
             )}
             <div className="card tabla-adaptable tabla-firmas" style={{ overflow: 'hidden' }}>
               <GridRow header cols="1fr 260px 190px 190px 120px 160px">

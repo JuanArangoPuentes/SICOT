@@ -51,6 +51,14 @@ describe('VistaAlertas', () => {
     expect(screen.queryByText('Sin alertas activas')).not.toBeInTheDocument()
   })
 
+  it('si la consulta falló, deja volver a consultar en vez de pedir recargar la página', () => {
+    const onReintentarAlertas = vi.fn()
+    montar({ errorAlertas: true, onReintentarAlertas })
+    expect(screen.queryByText(/Recargue la página/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a consultar' }))
+    expect(onReintentarAlertas).toHaveBeenCalled()
+  })
+
   it('con error sigue mostrando las alertas que sí llegaron y el cronograma', () => {
     montar({
       errorAlertas: true,
