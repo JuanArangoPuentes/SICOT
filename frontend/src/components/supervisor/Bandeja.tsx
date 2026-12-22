@@ -15,7 +15,7 @@ import { IconArrowRight, IconBell, IconCheck, IconClock, IconContract, IconInbox
 import type { Step } from '@/types/domain'
 import type { ContratoResponse, CronogramaResponse } from '@/services/api/types'
 import type { Registro } from '@/components/Registros'
-import { diasHasta, formatCOP, formatFecha, vigenciaEnPalabras } from '@/services/format'
+import { diasEnPalabras, diasHasta, formatCOP, formatFecha, vigenciaEnPalabras } from '@/services/format'
 
 export type SeveridadItem = 'critica' | 'leve' | 'info' | 'ok'
 
@@ -464,7 +464,7 @@ export default function Bandeja({
                   }}
                 >
                   {cronograma.diasDeAtraso !== null && cronograma.diasDeAtraso > 0
-                    ? `${cronograma.diasDeAtraso} días de atraso`
+                    ? `${diasEnPalabras(cronograma.diasDeAtraso)} de atraso`
                     : 'AL DÍA'}
                 </span>
               )}

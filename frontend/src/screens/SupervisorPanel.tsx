@@ -141,7 +141,7 @@ import {
   pasoDeClave,
 } from '@/components/supervisor/recorridoDelContrato'
 import { mapEtapas } from '@/services/mappers'
-import { diasHasta, formatFecha, vigenciaEnPalabras } from '@/services/format'
+import { diasEnPalabras, diasHasta, formatFecha, vigenciaEnPalabras } from '@/services/format'
 
 /** Lo que el supervisor dio en el formulario de datos: los datos sueltos y las filas de las tablas. */
 type DatosParaGenerar = { campos: Record<string, string>; tablas: TablasDelDocumento }
@@ -1455,7 +1455,7 @@ export default function SupervisorPanel({
                   !cronograma || cronograma.semaforo === 'SIN_DATOS'
                     ? '—'
                     : cronograma.diasDeAtraso !== null && cronograma.diasDeAtraso > 0
-                      ? `${cronograma.diasDeAtraso} días`
+                      ? diasEnPalabras(cronograma.diasDeAtraso)
                       : 'Al día'
                 }
                 hint={cronograma?.mensaje ?? 'El contrato no tiene fechas suficientes para calcular el cronograma.'}
