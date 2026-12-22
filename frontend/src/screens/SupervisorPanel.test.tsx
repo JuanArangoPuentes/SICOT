@@ -300,6 +300,51 @@ describe('SupervisorPanel', () => {
   // La tarjeta de vigencia contaba en UTC: la víspera del vencimiento, desde
   // las 7 de la noche, decía «0 días» mientras la bandeja decía «1 día»
   // (22-12-2026).
+  it('pulsar una etapa de la barra abre ese paso y cierra los demás', async () => {
+    const { container } = await montar({ vista: 'contrato', contrato: contrato(), steps: etapasConAvance() })
+    await screen.findByText(/recorrido del contrato/i)
+
+    fireEvent.click(screen.getAllByTitle(/— 100% completado$/)[0])
+
+    const abiertos = [...container.querySelectorAll('button.step-row[aria-expanded="true"]')]
+    expect(abiertos).toHaveLength(1)
+    expect(abiertos[0]).toHaveTextContent(/Estudios y Suscripción/)
+  })
+
+  // «Abrir el Copiloto» de la bandeja solo cambiaba de vista: con el panel
+  // plegado, el supervisor llegaba al contrato sin copiloto (22-12-2026).
+  it('«Abrir el Copiloto» de la bandeja lo abre aunque se hubiera plegado', async () => {
+    const onCambiarVista = vi.fn()
+    const props = { contrato: contrato(), steps: etapasConAvance(), onCambiarVista }
+    const { rerender } = await montar({ ...props, vista: 'contrato' })
+    fireEvent.click(screen.getByRole('button', { name: /ocultar copiloto/i }))
+    expect(screen.getByRole('button', { name: /mostrar copiloto/i })).toBeInTheDocument()
+
+    const panel = (vista: 'bandeja' | 'contrato') => (
+      <PrefsProvider>
+        <SupervisorPanel
+          vista={vista}
+          setSteps={vi.fn()}
+          usuario={sesionSupervisor()}
+          cargandoContrato={false}
+          errorContrato={false}
+          onLogout={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onStartTour={vi.fn()}
+          registros={[]}
+          onRefreshRegistros={vi.fn().mockResolvedValue(undefined)}
+          {...props}
+        />
+      </PrefsProvider>
+    )
+    rerender(panel('bandeja'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrir el Copiloto' }))
+    expect(onCambiarVista).toHaveBeenCalledWith('contrato')
+
+    rerender(panel('contrato'))
+    expect(await screen.findByRole('button', { name: /ocultar copiloto/i })).toBeInTheDocument()
+  })
+
   it('la tarjeta de vigencia cuenta los días del Centro, también de noche', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-14T20:00:00-05:00'))
@@ -407,6 +452,21 @@ describe('SupervisorPanel', () => {
       etapas: vi.mocked(await import('@/services/etapaService')),
     }
   }
+
+  it('sin firma electrónica no genera nada y dice a quién pedirla', async () => {
+    const { documentos } = await servicios()
+    vi.mocked((await import('@/services/firmaService')).getMiFirma).mockResolvedValue({
+      tieneFirmaActiva: false,
+      firmaId: null,
+    })
+    await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+
+    await firmarActa()
+
+    expect(await screen.findByText(/todavía no se ha obtenido su firma electrónica/i)).toBeInTheDocument()
+    expect(documentos.getPlantillasDocumento).not.toHaveBeenCalled()
+    expect(documentos.generarDocumento).not.toHaveBeenCalled()
+  })
 
   it('si no puede consultar qué datos pide el formato, no genera ni firma nada', async () => {
     const { documentos } = await servicios()

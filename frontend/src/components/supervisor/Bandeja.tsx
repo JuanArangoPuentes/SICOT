@@ -200,6 +200,7 @@ export default function Bandeja({
   cronograma,
   registros,
   onIrAContrato,
+  onAbrirCopiloto,
   onIrARegistros,
   onContinuarPaso,
 }: {
@@ -224,6 +225,11 @@ export default function Bandeja({
   /** Últimas entradas de la bitácora del contrato, más reciente primero. */
   registros: Registro[]
   onIrAContrato: () => void
+  /**
+   * «Abrir el Copiloto» llevaba solo a la vista Contrato: si el supervisor
+   * había plegado el panel, llegaba a la vista sin copiloto (22-12-2026).
+   */
+  onAbrirCopiloto?: () => void
   /** A la vista Registros — opcional porque no todo lugar que monta la Bandeja tiene esa vista. */
   onIrARegistros?: () => void
   onContinuarPaso: (stepId: number) => void
@@ -754,7 +760,7 @@ export default function Bandeja({
               </p>
               <button
                 className="btn-ghost"
-                onClick={onIrAContrato}
+                onClick={onAbrirCopiloto ?? onIrAContrato}
                 style={{ padding: '8px 14px', fontSize: 12.5, width: '100%', justifyContent: 'center' }}
               >
                 Abrir el Copiloto

@@ -1379,6 +1379,10 @@ export default function SupervisorPanel({
           cronograma={cronograma}
           registros={registros}
           onIrAContrato={() => setTab('contrato')}
+          onAbrirCopiloto={() => {
+            setCopilotoAbierto(true)
+            setTab('contrato')
+          }}
           onIrARegistros={() => setTab('registros')}
           onContinuarPaso={handleIniciarPaso}
         />
