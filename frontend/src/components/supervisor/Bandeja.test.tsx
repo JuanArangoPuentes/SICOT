@@ -322,6 +322,14 @@ describe('Bandeja', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrir el Copiloto' }))
     expect(onIrAContrato).toHaveBeenCalled()
   })
+
+  it('con onAbrirCopiloto, «Abrir el Copiloto» lo usa en vez de solo ir al contrato', () => {
+    const onAbrirCopiloto = vi.fn()
+    const { onIrAContrato } = montar({ onAbrirCopiloto })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el Copiloto' }))
+    expect(onAbrirCopiloto).toHaveBeenCalled()
+    expect(onIrAContrato).not.toHaveBeenCalled()
+  })
 })
 
 // A las 8 de la noche de la víspera del vencimiento ya es el día siguiente en
