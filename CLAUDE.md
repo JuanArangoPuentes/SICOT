@@ -35,7 +35,7 @@ reales:
 | Jackson | **3** → `import tools.jackson.databind.*` | **No es `com.fasterxml.jackson`.** Este es el fallo más frecuente. |
 | Jakarta EE | `jakarta.*` | **Nunca `javax.*`.** |
 | Starter web | `spring-boot-starter-webmvc` | Ojo: no es `-web` en Spring Boot 4. |
-| Persistencia | Spring Data JPA + PostgreSQL + Flyway | 22 migraciones en `backend/src/main/resources/db/migration/` |
+| Persistencia | Spring Data JPA + PostgreSQL + Flyway | 25 migraciones en `backend/src/main/resources/db/migration/` |
 | Seguridad | Spring Security + JJWT | |
 | Documentos | PDFBox 3.0.8, POI 5.5.1, Tika 3.3.3 | |
 
@@ -156,7 +156,7 @@ afinado para código es la herramienta equivocada (eso ya se decidió en ADR-006
 
 ## 8. Decisiones de arquitectura
 
-Antes de proponer un cambio estructural, lee `docs/decisiones/`. Hay 22 ADR y es
+Antes de proponer un cambio estructural, lee `docs/decisiones/`. Hay 23 ADR y es
 probable que lo que vas a sugerir ya se haya discutido y descartado, con motivo.
 
 Los más consultados: **006** (modelo de IA), **011** (arranque fail-closed),
