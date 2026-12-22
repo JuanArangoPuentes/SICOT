@@ -821,6 +821,26 @@ class CopilotoChatServiceTest {
         verify(ollamaClient, never()).generar(anyString(), anyBoolean());
     }
 
+    /**
+     * Los cinco mensajes con que MDL-248 describe al supervisor en el teléfono,
+     * tal como los escribe: sin tildes, sin signos y con «q» por «que». Todos
+     * tienen respuesta en lo que SICOT ya sabe, así que ninguno espera al modelo.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"genera el acta de inicio", "llevame al paso 3", "muestrame las alertas",
+            "cuanto vale el contrato", "en q paso voy", "Llévame al paso 3", "Cuánto vale el contrato?",
+            "¿En qué paso voy?"})
+    @DisplayName("las órdenes cortas del teléfono (MDL-248) se contestan sin modelo")
+    void lasOrdenesCortasDelTelefonoSeContestanSinModelo(String mensaje) {
+        given(etapaService.listarPorContrato(1L)).willReturn(contratoEnElPaso2());
+
+        ChatResponse r = servicio.responder(1L, mensaje, null);
+
+        assertThat(r.fuente()).as(mensaje).isEqualTo(ChatResponse.Fuente.SISTEMA);
+        assertThat(r.respuesta()).as(mensaje).isNotBlank();
+        verify(ollamaClient, never()).generar(anyString(), anyBoolean());
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // Preguntas dobles: ninguna mitad desaparece sin aviso
     // ─────────────────────────────────────────────────────────────────────────
