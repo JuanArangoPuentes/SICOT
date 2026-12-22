@@ -206,11 +206,55 @@ public class GlobalExceptionHandler {
         return build("Error de validación en los datos enviados.", HttpStatus.BAD_REQUEST, request, fieldErrors);
     }
 
-    @ExceptionHandler({ConstraintViolationException.class, MethodArgumentTypeMismatchException.class,
-            HttpMessageNotReadableException.class})
+    @ExceptionHandler({ConstraintViolationException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ErrorResponse> badRequest(Exception ex, WebRequest request) {
         return build("Solicitud inválida. Revise los parámetros o el cuerpo de la petición.",
                 HttpStatus.BAD_REQUEST, request);
+    }
+
+    /**
+     * Un cuerpo que no se pudo leer. Si lo que falló es un dato concreto —una
+     * fecha que no existe («2026-02-31»), letras en una cifra—, se dice cuál,
+     * por campo, como un error de validación: el panel muestra el campo antes
+     * que el mensaje general, y «Revise los parámetros o el cuerpo de la
+     * petición» no le decía a Gestión qué corregir (22-12-2026). Un JSON roto
+     * sigue con el mensaje general.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> cuerpoIlegible(HttpMessageNotReadableException ex, WebRequest request) {
+        String campo = campoQueNoSePudoLeer(ex);
+        if (campo == null) {
+            return badRequest(ex, request);
+        }
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        fieldErrors.put(campo, "El dato «" + enPalabras(campo) + "» no tiene un formato válido.");
+        return build("Error de validación en los datos enviados.", HttpStatus.BAD_REQUEST, request, fieldErrors);
+    }
+
+    /** El último nombre de propiedad del camino donde Jackson no pudo leer, o null si no hay. */
+    static String campoQueNoSePudoLeer(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof tools.jackson.databind.DatabindException d && d.getPath() != null) {
+                String campo = null;
+                for (tools.jackson.core.JacksonException.Reference r : d.getPath()) {
+                    if (r.getPropertyName() != null) {
+                        campo = r.getPropertyName();
+                    }
+                }
+                if (campo != null) {
+                    return campo;
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return null;
+    }
+
+    /** «fechaFin» → «fecha fin», que es como lo lee una persona. */
+    static String enPalabras(String campo) {
+        return campo.replaceAll("([a-z0-9])([A-Z])", "$1 $2").toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
