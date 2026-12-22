@@ -141,7 +141,7 @@ import {
   pasoDeClave,
 } from '@/components/supervisor/recorridoDelContrato'
 import { mapEtapas } from '@/services/mappers'
-import { formatFecha } from '@/services/format'
+import { diasHasta, formatFecha, vigenciaEnPalabras } from '@/services/format'
 
 /** Lo que el supervisor dio en el formulario de datos: los datos sueltos y las filas de las tablas. */
 type DatosParaGenerar = { campos: Record<string, string>; tablas: TablasDelDocumento }
@@ -1216,9 +1216,9 @@ export default function SupervisorPanel({
     : 0
   const etapasCerradas = steps.filter((s) => s.subSteps.length > 0 && s.subSteps.every((ss) => ss.completed)).length
   const subPasosPendientesPasoActivo = activeStep ? activeStep.subSteps.filter((ss) => !ss.completed).length : 0
-  const diasDeVigencia = contrato?.fechaFin
-    ? Math.ceil((new Date(contrato.fechaFin).getTime() - Date.now()) / 86400000)
-    : null
+  // En días de calendario del Centro (ver diasHasta): con la cuenta en UTC, desde
+  // las 7 de la noche la tarjeta decía un día menos que la bandeja.
+  const diasDeVigencia = diasHasta(contrato?.fechaFin)
 
   // Las reglas de la bandeja —qué aparece, con qué severidad y en qué orden—
   // viven en components/supervisor/itemsDeLaBandeja.ts, con sus pruebas. Aquí
@@ -1435,7 +1435,7 @@ export default function SupervisorPanel({
               />
               <StatCard
                 label="Vigencia"
-                value={diasDeVigencia === null ? '—' : diasDeVigencia < 0 ? 'Vencido' : `${diasDeVigencia} días`}
+                value={vigenciaEnPalabras(diasDeVigencia)}
                 hint={
                   diasDeVigencia === null
                     ? 'El contrato no tiene fechas registradas'
