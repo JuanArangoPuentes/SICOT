@@ -1,3 +1,4 @@
+import { hoyEnElCentro } from '@/services/format'
 import { guardarArchivo } from '@/services/guardarArchivo'
 import { useGuardadoDeArchivo } from '@/hooks/useGuardadoDeArchivo'
 import { useState } from 'react'
@@ -94,7 +95,8 @@ export default function Registros({
     const bom = String.fromCharCode(0xfeff)
     const salto = String.fromCharCode(13, 10)
     const csv = bom + [cabecera.map(escapar).join(';'), ...filas].join(salto)
-    const nombre = `sicot-registros-${new Date().toISOString().slice(0, 10)}.csv`
+    // La fecha del Centro: desde las 7 de la noche, la de UTC ya es mañana.
+    const nombre = `sicot-registros-${hoyEnElCentro()}.csv`
     // `guardarArchivo` y no un enlace `download`: en el APK de Android el
     // enlace no hacía nada, sin error ni aviso (MDL-184).
     void guardado.guardar(nombre, () => guardarArchivo(new Blob([csv], { type: 'text/csv;charset=utf-8' }), nombre))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describirCaptura, fechaDelCentro } from './format'
+import { describirCaptura, diasHasta, fechaDelCentro, hoyEnElCentro } from './format'
 
 describe('fechaDelCentro', () => {
   // Un documento generado el 30/09 a las 20:15 en Colombia llega como 01:15Z
@@ -56,5 +56,42 @@ describe('describirCaptura', () => {
 
   it('un documento que no es foto no tiene captura', () => {
     expect(describirCaptura({ ...foto, tipo: 'PDF' })).toBeNull()
+  })
+})
+
+// La víspera y el último día de un contrato, a las 8 de la noche en Colombia
+// (ya el día siguiente en UTC). Hasta el 22-12-2026 la vigencia contaba horas
+// desde la medianoche UTC y a esa hora decía un día de menos.
+describe('diasHasta', () => {
+  const enBogota = (fechaYHora: string) => new Date(`${fechaYHora}-05:00`).getTime()
+
+  it('la víspera del vencimiento falta 1 día, también de noche', () => {
+    expect(diasHasta('2026-12-15', enBogota('2026-12-14T08:00:00'))).toBe(1)
+    expect(diasHasta('2026-12-15', enBogota('2026-12-14T20:00:00'))).toBe(1)
+    expect(diasHasta('2026-12-15', enBogota('2026-12-14T23:59:00'))).toBe(1)
+  })
+
+  it('el último día es hoy hasta la medianoche de Colombia, y después ya pasó', () => {
+    expect(diasHasta('2026-12-15', enBogota('2026-12-15T00:01:00'))).toBe(0)
+    expect(diasHasta('2026-12-15', enBogota('2026-12-15T21:00:00'))).toBe(0)
+    expect(diasHasta('2026-12-15', enBogota('2026-12-16T00:01:00'))).toBe(-1)
+  })
+
+  it('cuenta días de calendario aunque haya fin de mes o de año por medio', () => {
+    expect(diasHasta('2027-01-09', enBogota('2026-12-22T10:00:00'))).toBe(18)
+    expect(diasHasta('2026-03-01', enBogota('2026-02-27T10:00:00'))).toBe(2)
+  })
+
+  it('acepta la fecha con hora que mandan algunos datos y no inventa nada si no hay fecha', () => {
+    expect(diasHasta('2026-12-28T12:00:00Z', enBogota('2026-12-18T07:00:00'))).toBe(10)
+    expect(diasHasta(null)).toBeNull()
+    expect(diasHasta('')).toBeNull()
+    expect(diasHasta('sin fecha')).toBeNull()
+  })
+})
+
+describe('hoyEnElCentro', () => {
+  it('a las 8 de la noche en Colombia sigue siendo hoy, aunque en UTC ya sea mañana', () => {
+    expect(hoyEnElCentro(new Date('2026-12-14T20:00:00-05:00').getTime())).toBe('2026-12-14')
   })
 })

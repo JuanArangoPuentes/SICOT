@@ -60,6 +60,31 @@ export function fechaDelCentro(iso: string | null | undefined): string {
   return `${partes.day}/${partes.month}/${partes.year}`
 }
 
+/** La fecha de hoy en la hora del Centro, como aaaa-mm-dd. */
+export function hoyEnElCentro(ahora: number = Date.now()): string {
+  const p = partesDelCentro(new Date(ahora).toISOString())
+  return `${p.year}-${p.month}-${p.day}`
+}
+
+/**
+ * Días calendario de hoy, en la hora del Centro, a una fecha sin hora
+ * («2026-12-15»): 0 si es hoy, negativo si ya pasó, null si no se puede leer.
+ *
+ * `new Date('2026-12-15')` es la medianoche UTC, que en Colombia son las 7 de
+ * la noche del día anterior. Restarle la hora actual daba un día de menos
+ * desde las 7 de la noche: la víspera del vencimiento ya decía «Vence hoy» y
+ * el último día, «Vencido hace 1 día». Es el mismo fallo que MDL-214 corrigió
+ * en el servidor; aquí se cuentan días de calendario, no horas.
+ */
+export function diasHasta(fecha: string | null | undefined, ahora: number = Date.now()): number | null {
+  if (!fecha) return null
+  const [y, m, d] = fecha.slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return null
+  const [hy, hm, hd] = hoyEnElCentro(ahora).split('-').map(Number)
+  const diaDeHoy = Date.UTC(hy, hm - 1, hd)
+  return Math.round((Date.UTC(y, m - 1, d) - diaDeHoy) / 86_400_000)
+}
+
 interface ConCaptura {
   tipo: string
   capturaFecha: string | null
