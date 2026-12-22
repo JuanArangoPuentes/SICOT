@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -507,6 +508,132 @@ class OllamaClientTest {
                 .isInstanceOf(IaNoDisponibleException.class)
                 .hasMessageContaining("se detuvo a mitad de la respuesta");
         assertThat(trozos).containsExactly("La póliza ");
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // La extracción con tope y los fallos en vivo (MDL-149)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("la extracción con tope devuelve el texto y en JSON va a temperatura cero")
+    void laExtraccionConTopeDevuelveElTexto() throws Exception {
+        cuerpoRespuesta = "{\"response\":\"{\\\"valor\\\":10}\",\"done_reason\":\"stop\"}";
+
+        assertThat(cliente().generarConTope("extrae", true, Duration.ofSeconds(10))).isEqualTo("{\"valor\":10}");
+        JsonNode cuerpo = json.readTree(peticionesRecibidas.getFirst());
+        assertThat(cuerpo.path("format").asText()).isEqualTo("json");
+        assertThat(cuerpo.path("options").path("temperature").asDouble()).isZero();
+    }
+
+    @Test
+    @DisplayName("con menos de un segundo de tope no se empieza: es tiempo agotado, sin llamar a Ollama")
+    void conMenosDeUnSegundoNoSeEmpieza() {
+        assertThatThrownBy(() -> cliente().generarConTope("extrae", false, Duration.ofMillis(500)))
+                .isInstanceOf(IaNoDisponibleException.class)
+                .satisfies(e -> assertThat(((IaNoDisponibleException) e).getCausa())
+                        .isEqualTo(IaNoDisponibleException.Causa.TIEMPO_AGOTADO));
+        assertThat(peticionesRecibidas).isEmpty();
+    }
+
+    @Test
+    @DisplayName("si Ollama responde con error dentro del tope, es caída y no tiempo agotado")
+    void unErrorDentroDelTopeNoEsTiempoAgotado() {
+        codigoRespuesta = 500;
+        cuerpoRespuesta = "{\"error\":\"model not found\"}";
+
+        assertThatThrownBy(() -> cliente().generarConTope("extrae", false, Duration.ofSeconds(10)))
+                .isInstanceOf(IaNoDisponibleException.class)
+                .satisfies(e -> assertThat(((IaNoDisponibleException) e).getCausa())
+                        .isNotEqualTo(IaNoDisponibleException.Causa.TIEMPO_AGOTADO));
+    }
+
+    @Test
+    @DisplayName("la extracción que no termina dentro del tope se corta como tiempo agotado")
+    void laExtraccionQueNoTerminaSeCortaAlTope() throws IOException {
+        servidor.removeContext("/api/generate");
+        servidor.createContext("/api/generate", intercambio -> {
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            responder(intercambio);
+        });
+
+        assertThatThrownBy(() -> cliente().generarConTope("extrae", false, Duration.ofMillis(1500)))
+                .isInstanceOf(IaNoDisponibleException.class)
+                .satisfies(e -> assertThat(((IaNoDisponibleException) e).getCausa())
+                        .isEqualTo(IaNoDisponibleException.Causa.TIEMPO_AGOTADO));
+    }
+
+    @Test
+    @DisplayName("en vivo, un error HTTP de Ollama llega como servicio no disponible")
+    void enVivoUnErrorHttpEsServicioNoDisponible() {
+        codigoRespuesta = 503;
+
+        assertThatThrownBy(() -> cliente().generarEnVivo("pregunta", t -> { }))
+                .isInstanceOf(IaNoDisponibleException.class)
+                .hasMessageStartingWith("El servicio de IA no está disponible en este momento.");
+    }
+
+    @Test
+    @DisplayName("en vivo, las líneas en blanco se saltan y el tope de tokens corta con su causa")
+    void enVivoElTopeDeTokensCortaConSuCausa() {
+        cuerpoRespuesta = """
+                {"response":"Se recibieron 40 ","done":false}
+
+                {"response":"sillas y","done":true,"done_reason":"length"}
+                """;
+        List<String> trozos = new ArrayList<>();
+
+        assertThatThrownBy(() -> cliente().generarEnVivo("pregunta", trozos::add))
+                .isInstanceOf(IaNoDisponibleException.class)
+                .satisfies(e -> assertThat(((IaNoDisponibleException) e).getCausa())
+                        .isEqualTo(IaNoDisponibleException.Causa.RESPUESTA_CORTADA));
+        assertThat(trozos).containsExactly("Se recibieron 40 ", "sillas y");
+    }
+
+    @Test
+    @DisplayName("en vivo, una respuesta sin texto es un fallo y no una cadena vacía")
+    void enVivoSinTextoEsUnFallo() {
+        cuerpoRespuesta = "{\"response\":\"\",\"done\":true,\"done_reason\":\"stop\"}";
+
+        assertThatThrownBy(() -> cliente().generarEnVivo("pregunta", t -> { }))
+                .isInstanceOf(IaNoDisponibleException.class)
+                .hasMessage("Ollama respondió vacío.");
+    }
+
+    @Test
+    @DisplayName("en vivo, una línea que no es JSON es un fallo de la IA y no una excepción cruda")
+    void enVivoUnaLineaIlegibleEsFalloDeLaIa() {
+        cuerpoRespuesta = "esto no es json\n";
+
+        assertThatThrownBy(() -> cliente().generarEnVivo("pregunta", t -> { }))
+                .isInstanceOf(IaNoDisponibleException.class);
+    }
+
+    @Test
+    @DisplayName("si no se puede preguntar qué modelos hay cargados, se da la caché por perdida")
+    void sinRespuestaDeApiPsNoHayCache() {
+        OllamaClient cliente = cliente();
+        cliente.generar("INSTRUCCIONES + pregunta", false);
+
+        cuerpoPs = "esto no es json";
+        assertThat(cliente.tieneEnCache("INSTRUCCIONES")).isFalse();
+
+        // Un modelo listado sin nombre no es el nuestro.
+        cuerpoPs = "{\"models\":[{\"name\":null,\"model\":null}]}";
+        assertThat(cliente.tieneEnCache("INSTRUCCIONES")).isFalse();
+    }
+
+    @Test
+    @DisplayName("un modelo configurado sin etiqueta se reconoce como «:latest» en /api/ps")
+    void unModeloSinEtiquetaEsElLatest() {
+        OllamaClient cliente = new OllamaClient(urlDelFalso(), "llama3", 5, KEEP_ALIVE, new LimitadorDeUsoIa(2, 100));
+        cliente.generar("INSTRUCCIONES + pregunta", false);
+        cuerpoPs = "{\"models\":[{\"name\":\"llama3:latest\",\"model\":\"llama3:latest\"}]}";
+
+        assertThat(cliente.tieneEnCache("INSTRUCCIONES")).isTrue();
     }
 
     private void autenticarComo(long id) {
