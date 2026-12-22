@@ -317,4 +317,171 @@ class OrdenDelSupervisorTest {
         assertThat(OrdenDelSupervisor.comoHagoLaOrden("como firma el contratista")).isEmpty();
         assertThat(OrdenDelSupervisor.comoHagoLaOrden("que es el acta")).isEmpty();
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Los casos de borde de cada verbo (MDL-149)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Un contrato de antes del 15-10-2026: sin el sub-paso donde se carga el acta firmada. */
+    private static List<EtapaResponse> contratoAntiguoSinSubpasoDelActa() {
+        return List.of(
+                new EtapaResponse(2L, 2, "INICIO", EstadoEtapa.EN_CURSO, 0, List.of(
+                        sub(22, "2.2", "Comunicación a SST y ambiental", EstadoSubetapa.PENDIENTE))),
+                new EtapaResponse(3L, 3, "INSPECCIÓN", EstadoEtapa.PENDIENTE, 0, List.of(
+                        sub(34, "3.4", "Firma del Informe de Supervisión (GCCON-F-031)", EstadoSubetapa.PENDIENTE))));
+    }
+
+    /** Todo completado, sin documentos firmados en la lista. */
+    private static List<EtapaResponse> contratoCerrado() {
+        return List.of(
+                new EtapaResponse(3L, 3, "INSPECCIÓN", EstadoEtapa.COMPLETADA, 100, List.of(
+                        sub(31, "3.1", "Verificación física de la entrega en bodega", EstadoSubetapa.COMPLETADA),
+                        sub(32, "3.2", "Carga de evidencia fotográfica", EstadoSubetapa.COMPLETADA),
+                        sub(34, "3.4", "Firma del Informe de Supervisión (GCCON-F-031)", EstadoSubetapa.COMPLETADA))),
+                new EtapaResponse(4L, 4, "RECEPCIÓN", EstadoEtapa.COMPLETADA, 100, List.of(
+                        sub(43, "4.3", "Firma del Acta de Recibo (GIL-F-010)", EstadoSubetapa.COMPLETADA))),
+                new EtapaResponse(5L, 5, "CERTIFICACIÓN", EstadoEtapa.COMPLETADA, 100, List.of(
+                        sub(53, "5.3", "Firma de la Certificación de cumplimiento", EstadoSubetapa.COMPLETADA))),
+                new EtapaResponse(6L, 6, "CIERRE", EstadoEtapa.COMPLETADA, 100, List.of(
+                        sub(63, "6.3", "Firma del Informe Final (GCCON-F-030)", EstadoSubetapa.COMPLETADA))));
+    }
+
+    private Optional<ChatResponse> interpretarEn(String pregunta, List<EtapaResponse> etapas,
+                                                 List<DocumentoResponse> documentos) {
+        return orden.interpretar(pregunta, etapas, () -> documentos, Optional::empty);
+    }
+
+    private String texto(Optional<ChatResponse> r) {
+        assertThat(r).isPresent();
+        return r.get().respuesta();
+    }
+
+    @Test
+    @DisplayName("firmar en un sub-paso sin documento dice cómo se registra y abre ese sub-paso")
+    void firmarEnUnSubpasoSinDocumento() {
+        Optional<ChatResponse> r = interpretar("firma el 3.3");
+
+        assertThat(texto(r)).startsWith("En el sub-paso 3.3 no se firma ningún documento.");
+        assertThat(r.get().accion()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("configuración y documentos se abren con su botón, sin modelo")
+    void configuracionYDocumentos() {
+        assertThat(texto(interpretar("abre la configuración"))).isEqualTo("Con el botón de abajo abre Configuración.");
+        assertThat(texto(interpretar("muéstrame los documentos"))).contains("pestaña Documentos");
+        assertThat(texto(interpretar("descarga los documentos"))).contains("se descargan desde la pestaña Documentos");
+        assertThat(texto(interpretar("muéstrame las alertas"))).endsWith("Cronograma: Va algo por detrás.");
+    }
+
+    @Test
+    @DisplayName("descargar un documento: firmado, en borrador o que aún no existe")
+    void descargarSegunElEstadoDelDocumento() {
+        // El Acta de Recibo (4.3) tiene un borrador sin firmar (id 901).
+        assertThat(texto(interpretar("descarga el acta de recibo")))
+                .contains("todavía no está firmado: hay un borrador pendiente en el sub-paso 4.3");
+        // La Certificación (5.3) no tiene nada todavía.
+        assertThat(texto(interpretar("descarga la certificación de cumplimiento")))
+                .contains("todavía no existe en este contrato: se arma en el sub-paso 5.3");
+        // El acta firmada que cargó en el 2.1.
+        Optional<ChatResponse> acta = interpretar("descarga el acta de inicio");
+        assertThat(texto(acta)).contains("El acta firmada que cargó en el sub-paso 2.1 está en el expediente");
+        assertThat(acta.get().accion()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("sin el acta cargada, descargarla dice que todavía no está y abre el sub-paso")
+    void descargarElActaQueNoSeHaCargado() {
+        Optional<ChatResponse> r = interpretarEn("descarga el acta de inicio", contratoEnElPaso3(), List.of());
+
+        assertThat(texto(r)).startsWith("Todavía no ha cargado el acta firmada:").contains("en el sub-paso 2.1");
+        assertThat(r.get().accion()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("el Acta de Inicio en un contrato sin su sub-paso explica el proceso sin inventar un botón")
+    void actaDeInicioEnUnContratoAntiguo() {
+        List<EtapaResponse> antiguo = contratoAntiguoSinSubpasoDelActa();
+
+        Optional<ChatResponse> r = interpretarEn("firma el acta de inicio", antiguo, List.of());
+        assertThat(texto(r)).startsWith("Yo no puedo firmar «Acta de Inicio»")
+                .contains("Este contrato es de antes del proceso actual");
+        assertThat(r.get().accion()).isNull();
+        assertThat(texto(interpretarEn("genera el acta de inicio", antiguo, List.of())))
+                .startsWith("Yo no genero «Acta de Inicio»");
+    }
+
+    @Test
+    @DisplayName("el sub-paso del acta ya completado se dice así, aunque pidan firmarla")
+    void actaDeInicioYaCompletada() {
+        assertThat(texto(interpretar("firma el acta de inicio")))
+                .contains("El sub-paso 2.1, donde se cargan el acta firmada y la evidencia del envío, ya está completado.");
+    }
+
+    @Test
+    @DisplayName("«firma el documento del paso N» va al documento de ese paso, o dice que no hay")
+    void elDocumentoDeUnPaso() {
+        assertThat(texto(interpretar("firma el documento del paso 4"))).contains("sub-paso 4.3");
+        assertThat(texto(interpretar("firma el documento del paso 2")))
+                .contains("El sub-paso 2.1, donde se cargan el acta firmada");
+        List<EtapaResponse> soloElPaso2 = contratoAntiguoSinSubpasoDelActa().subList(0, 1);
+        assertThat(texto(interpretarEn("firma el documento del paso 2", soloElPaso2, List.of())))
+                .isEqualTo("En el paso 2 no se firma ningún documento formal.");
+    }
+
+    @Test
+    @DisplayName("con todo firmado, «el documento» lleva a Documentos y marcar no tiene nada pendiente")
+    void unContratoCerrado() {
+        List<EtapaResponse> cerrado = contratoCerrado();
+
+        Optional<ChatResponse> r = interpretarEn("abre el documento", cerrado, List.of());
+        assertThat(texto(r)).startsWith("Los cuatro documentos formales que arma SICOT en este contrato ya están "
+                + "firmados.");
+        assertThat(r.get().accion()).isNotNull();
+        assertThat(texto(interpretarEn("marca como completado", cerrado, List.of())))
+                .isEqualTo("No le queda ningún sub-paso pendiente: todos están completados.");
+        assertThat(texto(interpretarEn("abre el paso siguiente", cerrado, List.of())))
+                .isEqualTo("No le queda ningún sub-paso pendiente: todos están completados.");
+        assertThat(texto(interpretarEn("abre las fotos", cerrado, List.of())))
+                .startsWith("Los sub-pasos de las fotos de la entrega (3.1 y 3.2) ya están completados.");
+        assertThat(texto(interpretarEn("marca el paso 4", cerrado, List.of())))
+                .startsWith("El paso 4: RECEPCIÓN ya está completo.");
+        assertThat(texto(interpretarEn("abre el paso 5", cerrado, List.of()))).contains("ya está completo");
+    }
+
+    @Test
+    @DisplayName("marcar y abrir un paso con pendientes los cuenta, sin marcar nada")
+    void marcarYAbrirUnPasoConPendientes() {
+        assertThat(texto(interpretar("marca el paso 3")))
+                .startsWith("Yo no marco pasos:").contains("Al paso 3: INSPECCIÓN — Monitoreo y Ejecución le quedan pendientes");
+        assertThat(texto(interpretar("abre el paso 3"))).contains("le quedan 3 sub-pasos pendientes");
+        assertThat(texto(interpretar("abre el paso 4"))).contains("le queda 1 sub-paso pendiente");
+        assertThat(texto(interpretar("marca como completado el 3.1"))).contains("ya está completado");
+    }
+
+    @Test
+    @DisplayName("las fotos en un contrato sin 3.1 ni 3.2 no mandan a un sub-paso que no existe")
+    void fotosSinSusSubpasos() {
+        assertThat(texto(interpretarEn("sube las fotos", contratoAntiguoSinSubpasoDelActa(), List.of())))
+                .startsWith("Este contrato no tiene registrados los sub-pasos 3.1 y 3.2");
+    }
+
+    @Test
+    @DisplayName("cambiar los datos del contrato o el tema no lo hace el Copiloto")
+    void cambiarLoQueNoEsDelCopiloto() {
+        assertThat(texto(interpretar("cambia el valor del contrato"))).contains("los diligencia Gestión");
+        assertThat(texto(interpretar("cambia el tema a oscuro"))).contains("se cambian en Configuración");
+        assertThat(interpretar("cambia la fuente")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("sin etapas, o con una orden que no conoce, deja seguir la pregunta")
+    void loQueNoEsUnaOrden() {
+        assertThat(orden.interpretar("abre el paso 3", List.of(), List::of, Optional::empty)).isEmpty();
+        assertThat(orden.interpretar("abre el paso 3", null, List::of, Optional::empty)).isEmpty();
+        assertThat(interpretar("")).isEmpty();
+        assertThat(interpretar("abre el paso 3 si ya cargué las fotos")).isEmpty();
+        assertThat(interpretar("x".repeat(250))).isEmpty();
+        assertThat(texto(interpretar("qué puedes hacer"))).isEqualTo(OrdenDelSupervisor.LO_QUE_HACE);
+    }
 }
