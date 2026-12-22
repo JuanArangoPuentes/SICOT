@@ -484,4 +484,59 @@ class OrdenDelSupervisorTest {
         assertThat(interpretar("x".repeat(250))).isEmpty();
         assertThat(texto(interpretar("qué puedes hacer"))).isEqualTo(OrdenDelSupervisor.LO_QUE_HACE);
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Cargar, cambiar y los documentos que el contrato no tiene (MDL-149)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("cargar el acta firmada o la evidencia del envío lleva al sub-paso del acta, sin cargar nada")
+    void cargarElActaOLaEvidenciaDelEnvio() {
+        Optional<ChatResponse> acta = interpretar("sube el acta firmada");
+        assertThat(texto(acta)).startsWith("Yo no cargo archivos: en el sub-paso 2.1");
+        assertThat(acta.get().accion().subpaso()).isEqualTo("2.1");
+
+        assertThat(texto(interpretar("carga la evidencia del envío"))).startsWith("Yo no cargo archivos: en el sub-paso 2.1");
+    }
+
+    @Test
+    @DisplayName("cargar otro archivo dice qué se carga en SICOT y qué se verifica fuera, sin botón")
+    void cargarOtroArchivo() {
+        Optional<ChatResponse> r = interpretar("sube la factura");
+        assertThat(texto(r)).startsWith("En SICOT se cargan el Acta de Inicio firmada");
+        assertThat(r.get().accion()).isNull();
+    }
+
+    @Test
+    @DisplayName("cargar el acta en un contrato sin el sub-paso del acta no inventa un sub-paso")
+    void cargarElActaSinSubpasoDelActa() {
+        Optional<ChatResponse> r = interpretarEn("sube el acta firmada", contratoAntiguoSinSubpasoDelActa(), List.of());
+        assertThat(r.map(ChatResponse::respuesta).orElse("")).doesNotContain("Yo no cargo archivos: en el sub-paso");
+    }
+
+    @Test
+    @DisplayName("cambiar la contraseña o los datos del contrato dice quién y dónde, sin hacerlo")
+    void cambiarLaContrasenaOLosDatos() {
+        assertThat(texto(interpretar("cambia mi contraseña"))).startsWith("Yo no puedo cambiar su contraseña");
+        assertThat(texto(interpretar("cambia el valor del contrato")))
+                .startsWith("Yo no puedo modificar los datos del contrato");
+    }
+
+    @Test
+    @DisplayName("el paso se puede nombrar con letras")
+    void elPasoConLetras() {
+        Optional<ChatResponse> r = interpretar("llévame al paso cuatro");
+        assertThat(r).isPresent();
+        assertThat(r.get().accion().tipo()).isEqualTo(TipoAccion.IR_A_PASO);
+    }
+
+    @Test
+    @DisplayName("generar un documento de un sub-paso ya completado lo dice, y uno que el contrato no tiene también")
+    void documentoCompletadoONoRegistrado() {
+        assertThat(texto(interpretarEn("genera el informe de supervisión", contratoCerrado(), List.of())))
+                .contains("ya está completado");
+        assertThat(texto(interpretarEn("genera el acta de recibo", contratoAntiguoSinSubpasoDelActa(), List.of())))
+                .contains("pero este contrato no lo tiene registrado");
+    }
 }
+
