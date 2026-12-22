@@ -448,6 +448,46 @@ class CopilotoChatServiceTest {
         assertThat(prompt).contains("turno numero 12");
     }
 
+    /**
+     * El historial tiene un presupuesto de caracteres además del tope de ocho
+     * turnos: ocho párrafos largos del supervisor empujarían fuera del contexto
+     * del modelo los datos del contrato. Primero se acortan las respuestas del
+     * Copiloto; si aún no cabe, se sueltan los turnos más viejos (MDL-149).
+     */
+    @Test
+    @DisplayName("si los turnos del supervisor no caben, se sueltan los más viejos y quedan los recientes")
+    void siNoCabenSeSueltanLosTurnosMasViejos() {
+        List<ChatTurno> historial = new ArrayList<>();
+        for (String marca : List.of("TURNO-A", "TURNO-B", "TURNO-C", "TURNO-D")) {
+            historial.add(new ChatTurno("user", marca + " " + "x".repeat(1190)));
+        }
+
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", historial);
+
+        assertThat(promptCapturado())
+                .doesNotContain("TURNO-A")
+                .doesNotContain("TURNO-B")
+                .contains("Supervisor: TURNO-C")
+                .contains("Supervisor: TURNO-D");
+    }
+
+    @Test
+    @DisplayName("una respuesta larga del Copiloto se acorta antes de soltar un turno del supervisor")
+    void unaRespuestaLargaSeAcortaAntesDeSoltarTurnos() {
+        List<ChatTurno> historial = List.of(
+                new ChatTurno("ai", "RESPUESTA-LARGA " + "y".repeat(1370) + " FIN-DE-LA-RESPUESTA"),
+                new ChatTurno("user", "PREGUNTA-1 " + "x".repeat(1390)),
+                new ChatTurno("user", "PREGUNTA-2 " + "x".repeat(990)));
+
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", historial);
+
+        assertThat(promptCapturado())
+                .contains("Copiloto: RESPUESTA-LARGA")
+                .doesNotContain("FIN-DE-LA-RESPUESTA")
+                .contains("Supervisor: PREGUNTA-1")
+                .contains("Supervisor: PREGUNTA-2");
+    }
+
     @Test
     void unHistorialVacioNoAnadeUnBloqueDeConversacionPrevia() {
         servicio.responder(1L, "¿qué riesgos ve en este contrato?", List.of());
@@ -620,6 +660,27 @@ class CopilotoChatServiceTest {
         assertThat(llamadasAOllama.get())
                 .as("el segundo y el tercero solo servirían para hacer esperar al primero")
                 .isEqualTo(1);
+    }
+
+    /**
+     * Si el precalentado falla (Ollama apagado en ese momento, un corte), el
+     * Copiloto sigue respondiendo: la primera pregunta solo será más lenta
+     * (MDL-149).
+     */
+    @Test
+    @DisplayName("un precalentado que falla no deja al Copiloto sin responder")
+    void unPrecalentadoQueFallaNoDejaSinResponder() {
+        given(ollamaClient.generar(anyString(), anyBoolean()))
+                .willThrow(new IllegalStateException("Ollama no responde"))
+                .willReturn("Revise las pólizas antes del pago.");
+
+        servicio.precalentar(1L);
+        verify(ollamaClient, timeout(2_000)).generar(anyString(), anyBoolean());
+
+        ChatResponse r = servicio.responder(1L, "¿qué riesgos ve en este contrato?", null);
+
+        assertThat(r.respuesta()).isEqualTo("Revise las pólizas antes del pago.");
+        verify(ollamaClient, times(2)).generar(anyString(), anyBoolean());
     }
 
     /**
