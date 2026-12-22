@@ -77,8 +77,9 @@ export function leerNumero(texto: string): number | null {
 }
 
 /**
- * Lee la tabla pegada. Cada línea debe traer, separados por tabulación (o por
- * punto y coma, que es lo que sale al pegar desde un CSV): número de ítem,
+ * Lee la tabla pegada. Cada fila debe traer, separados por tabulación (o por
+ * punto y coma, que es lo que sale al pegar desde un CSV, si el pegado no trae
+ * ninguna tabulación): número de ítem,
  * descripción, cantidad y valor unitario. Una quinta columna con el total se
  * ignora: el total lo calcula SICOT, y arrastrar el de la oferta sería guardar
  * una cifra que puede no coincidir con cantidad × valor.
@@ -92,10 +93,7 @@ export function leerPegado(texto: string): ResultadoDelPegado {
   const descartadas: Array<{ linea: string; motivo: string }> = []
   const numerosVistos = new Set<number>()
 
-  for (const cruda of texto.split(/\r?\n/)) {
-    const linea = cruda.trim()
-    if (linea === '') continue
-    const celdas = linea.split(/\t|;/).map((c) => c.trim())
+  for (const { linea, celdas } of filasDelPegado(texto)) {
     if (celdas.length < 4) {
       descartadas.push({ linea, motivo: 'La fila no trae las cuatro columnas (ítem, descripción, cantidad, valor).' })
       continue
@@ -107,7 +105,7 @@ export function leerPegado(texto: string): ResultadoDelPegado {
       // son un error del supervisor sino parte de lo que pegó.
       continue
     }
-    const descripcion = celdas[1].replace(/^"|"$/g, '').trim()
+    const descripcion = celdas[1]
     const cantidad = leerNumero(celdas[2])
     const valorUnitario = leerNumero(celdas[3])
 
@@ -134,4 +132,77 @@ export function leerPegado(texto: string): ResultadoDelPegado {
 
   items.sort((a, b) => a.numero - b.numero)
   return { items, descartadas }
+}
+
+/**
+ * Parte el pegado en filas y celdas como lo escribe el portapapeles.
+ *
+ * Excel separa las columnas con tabulación y, si una celda tiene saltos de
+ * línea (una ficha técnica con viñetas, Alt+Enter), la manda entre comillas
+ * con los saltos dentro. Partir primero por líneas cortaba ese ítem en varias
+ * filas: la primera se descartaba por incompleta y las demás desaparecían sin
+ * aviso. También partía por «;» aunque hubiera tabulaciones, así que una
+ * descripción con punto y coma («Silla; espaldar en malla») corría las
+ * columnas. Ahora el separador es la tabulación si el pegado tiene alguna
+ * (Excel) y el punto y coma si no (un CSV), y las comillas se respetan, con
+ * «""» como comilla dentro de la celda (22-12-2026).
+ */
+export function filasDelPegado(texto: string): Array<{ linea: string; celdas: string[] }> {
+  const separador = texto.includes('\t') ? '\t' : ';'
+  const filas: Array<{ linea: string; celdas: string[] }> = []
+  let celdas: string[] = []
+  let celda = ''
+  let inicioDeFila = 0
+  let entreComillas = false
+
+  const cerrarCelda = () => {
+    celdas.push(celda.trim())
+    celda = ''
+  }
+  const cerrarFila = (fin: number) => {
+    cerrarCelda()
+    const linea = texto.slice(inicioDeFila, fin).trim()
+    if (linea !== '') filas.push({ linea, celdas })
+    celdas = []
+  }
+
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i]
+    if (entreComillas) {
+      if (c === '"' && texto[i + 1] === '"') {
+        celda += '"'
+        i++
+      } else if (c === '"') {
+        entreComillas = false
+      } else {
+        celda += c === '\r' ? '' : c
+      }
+    } else if (c === '"' && celda.trim() === '') {
+      entreComillas = true
+      celda = ''
+    } else if (c === separador) {
+      cerrarCelda()
+    } else if (c === '\n' || c === '\r') {
+      cerrarFila(i)
+      if (c === '\r' && texto[i + 1] === '\n') i++
+      inicioDeFila = i + 1
+    } else {
+      celda += c
+    }
+  }
+  if (entreComillas) {
+    // Una comilla que abre y nunca cierra (alguien escribió «"Kit» a mano en
+    // un CSV) se tragaría el resto del pegado como una sola celda. En ese caso
+    // se lee línea por línea, como antes de leer comillas.
+    return texto
+      .split(/\r?\n/)
+      .map((cruda) => cruda.trim())
+      .filter((linea) => linea !== '')
+      .map((linea) => ({
+        linea,
+        celdas: linea.split(separador).map((c) => c.trim().replace(/^"|"$/g, '').trim()),
+      }))
+  }
+  cerrarFila(texto.length)
+  return filas
 }
