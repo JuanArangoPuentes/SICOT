@@ -143,3 +143,104 @@ describe('PanelCopiloto — lo que ofrece una respuesta', () => {
     expect(screen.getAllByText('Respuesta del sistema')).toHaveLength(1)
   })
 })
+
+describe('PanelCopiloto — la conversación', () => {
+  it('ocultar el panel avisa a quien lo abrió', () => {
+    const onCerrar = vi.fn()
+    montar(null, { onCerrar })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar el panel del Copiloto' }))
+    expect(onCerrar).toHaveBeenCalledOnce()
+  })
+
+  it('lo escrito, Enter y el botón de enviar llegan a quien lleva el chat', () => {
+    const onCambiarEntrada = vi.fn()
+    const onEnviar = vi.fn()
+    montar(null, { onCambiarEntrada, onEnviar, chatInput: '¿Qué póliza falta?' })
+    const campo = screen.getByRole('textbox', { name: 'Mensaje para el Copiloto' })
+
+    fireEvent.change(campo, { target: { value: '¿Qué póliza falta? ' } })
+    expect(onCambiarEntrada).toHaveBeenCalledWith('¿Qué póliza falta? ')
+
+    fireEvent.keyDown(campo, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar al Copiloto' }))
+    expect(onEnviar).toHaveBeenCalledTimes(2)
+  })
+
+  /** Mientras piensa no se puede escribir encima ni lanzar otra pregunta. */
+  it('mientras piensa bloquea el campo, el envío y las sugerencias', () => {
+    montar(null, { pensando: true, sugerencias: [{ label: 'Pólizas', question: '¿Qué pólizas tiene?' }] })
+
+    const campo = screen.getByRole('textbox', { name: 'Mensaje para el Copiloto' })
+    expect(campo).toBeDisabled()
+    expect(campo).toHaveAttribute('placeholder', 'Esperando respuesta del Copiloto…')
+    expect(screen.getByRole('button', { name: 'Enviar al Copiloto' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Pólizas' })).toBeDisabled()
+    expect(screen.getByText(/Pensando… la primera respuesta sobre un contrato/)).toBeInTheDocument()
+  })
+
+  it('muestra lo que lleva escrito de la respuesta en curso en vez de «Pensando…»', () => {
+    montar(null, { pensando: true, respuestaEnCurso: 'La póliza de cumplimiento' })
+
+    expect(screen.getByTestId('respuesta-en-curso')).toHaveTextContent('La póliza de cumplimiento')
+    expect(screen.queryByText(/Pensando…/)).not.toBeInTheDocument()
+  })
+
+  it('una sugerencia manda su pregunta, no su rótulo', () => {
+    const onSugerencia = vi.fn()
+    montar(null, { onSugerencia, sugerencias: [{ label: 'Pólizas', question: '¿Qué pólizas tiene?' }] })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pólizas' }))
+    expect(onSugerencia).toHaveBeenCalledWith('¿Qué pólizas tiene?')
+  })
+
+  it('pinta los mensajes de las dos partes', () => {
+    montar(null, {
+      chatMsgs: [
+        { role: 'user', text: '¿Cuándo vence?' },
+        { role: 'ai', text: 'El 30 de junio.', origen: 'modelo' },
+      ],
+    })
+
+    expect(screen.getByText('¿Cuándo vence?')).toBeInTheDocument()
+    expect(screen.getByText('El 30 de junio.')).toBeInTheDocument()
+  })
+})
+
+describe('PanelCopiloto — empezar y revisar un paso', () => {
+  const paso = { id: 3, title: 'Acta de inicio', subSteps: [], status: 'active' } as const
+
+  it('ofrece iniciar el paso activo', () => {
+    const onIniciarPaso = vi.fn()
+    montar(null, { activeStep: { ...paso, subSteps: [] }, onIniciarPaso })
+
+    fireEvent.click(screen.getByRole('button', { name: /iniciar paso 3/i }))
+    expect(onIniciarPaso).toHaveBeenCalledWith(3)
+  })
+
+  it('en el recorrido guiado no ofrece iniciar el paso', () => {
+    montar(null, { activeStep: { ...paso, subSteps: [] }, tutorialMode: true })
+
+    expect(screen.queryByRole('button', { name: /iniciar paso/i })).not.toBeInTheDocument()
+  })
+
+  it('con la revisión abierta pide describir el paso, y confirmar y cancelar avisan', () => {
+    const onConfirmarRevision = vi.fn()
+    const onCancelarRevision = vi.fn()
+    montar(
+      { stepId: 1, subStepId: '1.6', listaParaConfirmar: false },
+      { onConfirmarRevision, onCancelarRevision, activeStep: { ...paso, subSteps: [] } },
+    )
+
+    expect(screen.getByRole('textbox', { name: 'Mensaje para el Copiloto' })).toHaveAttribute(
+      'placeholder',
+      'Describa qué hizo o verificó en este paso...',
+    )
+    expect(screen.queryByRole('button', { name: /iniciar paso/i })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar Paso 1 como completado sin revisión' }))
+    fireEvent.click(screen.getByRole('button', { name: /cancelar, quiero revisar algo antes/i }))
+    expect(onConfirmarRevision).toHaveBeenCalledOnce()
+    expect(onCancelarRevision).toHaveBeenCalledOnce()
+  })
+})

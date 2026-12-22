@@ -259,7 +259,7 @@ que volver a tomar, probablemente mal, si no estuvieran escritas— viven en
 | [011](./docs/decisiones/ADR-011-arranque-fail-closed-y-compuertas-de-seguridad.md) | Arranque *fail closed* y qué escáner es compuerta en el CI |
 | [012](./docs/decisiones/ADR-012-aplicacion-movil.md) | Qué es «la aplicación móvil» de SICOT |
 | [013](./docs/decisiones/ADR-013-firma-y-distribucion-del-apk.md) | Cómo se firma y se reparte la aplicación de Android |
-| [014](./docs/decisiones/ADR-014-salir-de-spring-boot-3-5.md) | Cuándo y cómo salir de Spring Boot 3.5 (hecho: Spring Boot 4.1.2) |
+| [014](./docs/decisiones/ADR-014-salir-de-spring-boot-3-5.md) | Cuándo y cómo salir de Spring Boot 3.5 (hecho: Spring Boot 4.1; hoy 4.1.4) |
 | [015](./docs/decisiones/ADR-015-trabajo-sin-conexion-del-supervisor.md) | Trabajo sin conexión del supervisor |
 | [016](./docs/decisiones/ADR-016-propagacion-entre-equipos.md) | Que dos equipos del mismo supervisor se vean casi al instante |
 | [017](./docs/decisiones/ADR-017-actualizacion-automatica.md) | Que el servidor y la aplicación se actualicen solos |

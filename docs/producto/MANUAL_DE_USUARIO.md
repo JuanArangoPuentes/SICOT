@@ -287,9 +287,11 @@ abiertos del SECOP II y muestra valor, plazo, fechas, obligación ambiental, lo
 pagado y lo pendiente, las garantías registradas y cómo está inscrito el
 contratista en el registro de proveedores. Lo que no coincide con lo registrado
 en SICOT se señala en una tabla **En SICOT / En el SECOP II**. La verificación
-sigue siendo suya: **Abrir el proceso en el SECOP II** lo lleva al expediente
-para revisar cantidades y especificaciones. **Volver a consultar** repite la
-consulta.
+sigue siendo suya: **Cómo abrir este contrato en el SECOP II** le da los pasos,
+con las capturas de Alex, para entrar con su usuario, buscar el contrato por su
+número y abrirlo con **Detalle**; ahí, en **Documentos del Proveedor** y
+**Documentos del contrato**, revisa cantidades y especificaciones. **Volver a
+consultar** repite la consulta.
 
 **2.4 Contacto con el contratista y acuerdo de entregas.**
 
@@ -372,10 +374,17 @@ Los avisos de plazo solo corren con el contrato **Activo**.
   GCCON-F-031, GIL-F-010, ESUCON y GCCON-F-030): las contesta el propio sistema
   con los datos del contrato, en menos de un segundo, y se marcan como
   **Respuesta del sistema**.
+- **Preguntas comunes**: el saludo y el «gracias», el avance en porcentaje, los
+  documentos del contrato, la fecha, qué es un término («¿qué es el CDP?») y
+  cómo se hace algo en SICOT («¿cómo subo las fotos?», «¿dónde descargo el
+  acta?»). También las contesta el sistema, al instante.
 - **Órdenes**: «llévame al paso 3», abrir alertas o documentos. Las atiende sin
   el modelo.
-- **Preguntas abiertas**: van al modelo de IA del servidor y tardan más. La
-  respuesta se escribe en pantalla mientras se genera.
+- **Preguntas abiertas**: las que piden criterio sobre un caso («el contratista
+  entregó incompleto, ¿qué hago?») van al modelo de IA del servidor y tardan
+  más. La respuesta se escribe en pantalla mientras se genera. Si un mensaje
+  mezcla una pregunta común y un caso, la común se contesta con los datos del
+  sistema y solo el caso va al modelo.
 - **Tutorial** recorre con usted los sub-pasos del paso activo.
 
 En **Configuración → Mi Copiloto IA** puede cambiarle el nombre y el avatar, y

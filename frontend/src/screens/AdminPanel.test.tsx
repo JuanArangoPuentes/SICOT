@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AdminPanel from './AdminPanel'
 import { PrefsProvider } from '@/prefs'
 import { sesionAdministrador } from '@/test/dobles'
-import type { SeguimientoResponse, UsuarioResponse } from '@/services/api/types'
+import { ApiError } from '@/services/api/client'
+import type { FirmaResponse, SeguimientoResponse, UsuarioResponse } from '@/services/api/types'
 
 /**
  * Pruebas del panel del Administrador.
@@ -57,6 +58,25 @@ function seguimientoCon(firmaVigente: boolean): SeguimientoResponse {
     contratosSinSupervisor: [],
     generadoEn: '2026-11-06T20:00:00Z',
   }
+}
+
+function firma(id: number, firmaId: string, activa: boolean): FirmaResponse {
+  return {
+    id,
+    usuarioId: ALEX.id,
+    usuarioNombre: ALEX.nombre,
+    usuarioEmail: ALEX.email,
+    firmaId,
+    activa,
+    asignadoPorId: 1,
+    asignadoPorNombre: 'Administrador SICOT',
+    fechaAsignacion: '2026-11-06T20:05:00Z',
+  }
+}
+
+/** La fila de la tabla que contiene `texto` (un GridRow es un div con sus celdas). */
+function filaCon(texto: string): HTMLElement {
+  return screen.getByText(texto).closest('span')!.parentElement as HTMLElement
 }
 
 function montar(props: Partial<React.ComponentProps<typeof AdminPanel>> = {}) {
@@ -176,5 +196,223 @@ describe('AdminPanel', () => {
 
       expect(within(tarjeta).queryByRole('button', { name: 'Asignar firma' })).not.toBeInTheDocument()
     })
+  })
+
+  describe('firmas electrónicas', () => {
+    it('al reasignar la firma, la anterior queda revocada en la tabla, como en el servidor', async () => {
+      // El servidor revoca la firma vigente antes de crear la nueva. Hasta el
+      // 21-12-2026 la tabla mostraba las dos como «Vigente» hasta recargar.
+      const { getFirmas, crearFirma } = await import('@/services/firmaService')
+      vi.mocked(getFirmas).mockResolvedValue([firma(1, 'FE-2026-0001', true)])
+      vi.mocked(crearFirma).mockResolvedValue(firma(2, 'FE-2026-0002', true))
+
+      montar({ vista: 'firmas' })
+      await screen.findByText('FE-2026-0001')
+      fireEvent.click(screen.getByRole('button', { name: '+ Asignar firma' }))
+      const dialogo = await screen.findByRole('dialog')
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Asignar firma' }))
+      fireEvent.click(await within(dialogo).findByRole('button', { name: 'Aceptar' }))
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(within(filaCon('FE-2026-0001')).getByText('Revocada')).toBeInTheDocument()
+      expect(within(filaCon('FE-2026-0002')).getByText('Vigente')).toBeInTheDocument()
+      expect(screen.getAllByText('Vigente')).toHaveLength(1)
+    })
+
+    it('cerrar la ventana con la firma ya asignada la deja en la tabla y pone al día el avance', async () => {
+      // Hasta el 21-12-2026, cerrar con la X después de asignar dejaba la
+      // firma fuera de la tabla, aunque ya existía en el servidor.
+      const { crearFirma } = await import('@/services/firmaService')
+      const { getSeguimiento } = await import('@/services/seguimientoService')
+      vi.mocked(crearFirma).mockResolvedValue(firma(2, 'FE-2026-0002', true))
+      vi.mocked(getSeguimiento).mockClear()
+
+      montar({ vista: 'firmas' })
+      await screen.findByText('Aún no hay firmas asignadas')
+      await waitFor(() => expect(getSeguimiento).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: '+ Asignar firma' }))
+      const dialogo = await screen.findByRole('dialog')
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Asignar firma' }))
+      await within(dialogo).findByText('Firma FE-2026-0002 asignada')
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar ventana' }))
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(within(filaCon('FE-2026-0002')).getByText('Vigente')).toBeInTheDocument()
+      await waitFor(() => expect(getSeguimiento).toHaveBeenCalledTimes(2))
+    })
+
+    it('cerrar la ventana antes de asignar no crea ninguna firma', async () => {
+      const { crearFirma } = await import('@/services/firmaService')
+      vi.mocked(crearFirma).mockClear()
+
+      montar({ vista: 'firmas' })
+      await screen.findByText('Aún no hay firmas asignadas')
+      fireEvent.click(screen.getByRole('button', { name: '+ Asignar firma' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cerrar ventana' }))
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(crearFirma).not.toHaveBeenCalled()
+      expect(screen.getByText('Aún no hay firmas asignadas')).toBeInTheDocument()
+    })
+
+    it('revocar una firma la marca revocada y ofrece restaurarla', async () => {
+      const { getFirmas, cambiarEstadoFirma } = await import('@/services/firmaService')
+      vi.mocked(getFirmas).mockResolvedValue([firma(1, 'FE-2026-0001', true)])
+      vi.mocked(cambiarEstadoFirma).mockResolvedValue(firma(1, 'FE-2026-0001', false))
+
+      montar({ vista: 'firmas' })
+      await screen.findByText('FE-2026-0001')
+      fireEvent.click(screen.getByRole('button', { name: 'Revocar' }))
+
+      expect(await screen.findByRole('button', { name: 'Restaurar' })).toBeInTheDocument()
+      expect(cambiarEstadoFirma).toHaveBeenCalledWith(1, { activa: false })
+      expect(within(filaCon('FE-2026-0001')).getByText('Revocada')).toBeInTheDocument()
+    })
+
+    it('si el servidor no deja restaurar, muestra su motivo y se puede cerrar', async () => {
+      const { getFirmas, cambiarEstadoFirma } = await import('@/services/firmaService')
+      vi.mocked(getFirmas).mockResolvedValue([firma(1, 'FE-2026-0001', false)])
+      vi.mocked(cambiarEstadoFirma).mockRejectedValue(
+        new ApiError(409, 'La cuenta ya tiene otra firma activa. Revóquela antes de restaurar FE-2026-0001.'),
+      )
+
+      montar({ vista: 'firmas' })
+      fireEvent.click(await screen.findByRole('button', { name: 'Restaurar' }))
+
+      const aviso = await screen.findByRole('alert')
+      expect(aviso).toHaveTextContent('Revóquela antes de restaurar FE-2026-0001')
+      fireEvent.click(within(aviso).getByRole('button', { name: 'Cerrar' }))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('un fallo sin respuesta del servidor también se dice, con el nombre de la persona', async () => {
+      const { getFirmas, cambiarEstadoFirma } = await import('@/services/firmaService')
+      vi.mocked(getFirmas).mockResolvedValue([firma(1, 'FE-2026-0001', true)])
+      vi.mocked(cambiarEstadoFirma).mockRejectedValue(new TypeError('Failed to fetch'))
+
+      montar({ vista: 'firmas' })
+      fireEvent.click(await screen.findByRole('button', { name: 'Revocar' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        `No se pudo cambiar el estado de la firma de ${ALEX.nombre}.`,
+      )
+    })
+
+    it('si no se pudieron consultar las firmas, lo dice y no las da por inexistentes', async () => {
+      const { getFirmas } = await import('@/services/firmaService')
+      vi.mocked(getFirmas).mockRejectedValue(new Error('servidor caído'))
+
+      montar({ vista: 'firmas' })
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron consultar las firmas')
+      expect(screen.queryByText('Aún no hay firmas asignadas')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('cuentas', () => {
+    it('desactivar una cuenta la marca inactiva, ofrece reactivarla y pone al día el avance', async () => {
+      const { cambiarEstadoUsuario } = await import('@/services/usuarioService')
+      const { getSeguimiento } = await import('@/services/seguimientoService')
+      vi.mocked(cambiarEstadoUsuario).mockResolvedValue({ ...ALEX, activo: false })
+      vi.mocked(getSeguimiento).mockClear()
+
+      montar({ vista: 'usuarios' })
+      await screen.findByText(ALEX.nombre)
+      await waitFor(() => expect(getSeguimiento).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }))
+
+      expect(await screen.findByRole('button', { name: 'Reactivar' })).toBeInTheDocument()
+      expect(cambiarEstadoUsuario).toHaveBeenCalledWith(ALEX.id, { activo: false })
+      expect(screen.getByText('Inactivo')).toBeInTheDocument()
+      // Una cuenta inactiva no recibe firma.
+      expect(screen.queryByRole('button', { name: /Asignar firma/ })).not.toBeInTheDocument()
+      await waitFor(() => expect(getSeguimiento).toHaveBeenCalledTimes(2))
+    })
+
+    it('si el servidor no deja desactivarla, muestra su motivo', async () => {
+      const { cambiarEstadoUsuario } = await import('@/services/usuarioService')
+      vi.mocked(cambiarEstadoUsuario).mockRejectedValue(
+        new ApiError(409, 'Tiene asignados 2 contratos en curso: reasígnelos antes de desactivar la cuenta.'),
+      )
+
+      montar({ vista: 'usuarios' })
+      fireEvent.click(await screen.findByRole('button', { name: 'Desactivar' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Tiene asignados 2 contratos en curso')
+      expect(screen.getByText('Activo')).toBeInTheDocument()
+    })
+
+    it('un fallo sin respuesta del servidor se dice con el nombre de la cuenta', async () => {
+      const { cambiarEstadoUsuario } = await import('@/services/usuarioService')
+      vi.mocked(cambiarEstadoUsuario).mockRejectedValue(new TypeError('Failed to fetch'))
+
+      montar({ vista: 'usuarios' })
+      fireEvent.click(await screen.findByRole('button', { name: 'Desactivar' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(`No se pudo cambiar el estado de ${ALEX.nombre}.`)
+    })
+
+    it('«Asignar firma» en la fila abre el diálogo con esa cuenta elegida', async () => {
+      montar({ vista: 'usuarios' })
+      await screen.findByText(ALEX.nombre)
+      fireEvent.click(screen.getByRole('button', { name: /Asignar firma/ }))
+
+      const dialogo = await screen.findByRole('dialog')
+      expect(within(dialogo).getByRole('combobox')).toHaveValue(String(ALEX.id))
+    })
+
+    it('«Resetear clave» abre el restablecimiento de esa cuenta y se puede cerrar', async () => {
+      montar({ vista: 'usuarios' })
+      await screen.findByText(ALEX.nombre)
+      fireEvent.click(screen.getByRole('button', { name: 'Resetear clave' }))
+
+      const dialogo = await screen.findByRole('dialog')
+      expect(within(dialogo).getByText('Restablecer contraseña')).toBeInTheDocument()
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar ventana' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('«+ Nuevo usuario» abre el formulario de cuenta nueva', async () => {
+      montar({ vista: 'usuarios' })
+      await screen.findByText(ALEX.nombre)
+      fireEvent.click(screen.getByRole('button', { name: '+ Nuevo usuario' }))
+
+      const dialogo = await screen.findByRole('dialog')
+      expect(within(dialogo).getByText('Crear nuevo supervisor / gestor')).toBeInTheDocument()
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar ventana' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+  })
+
+  describe('el avance cuando el servidor falla', () => {
+    it('con la respuesta del servidor, muestra su motivo', async () => {
+      const { getSeguimiento } = await import('@/services/seguimientoService')
+      vi.mocked(getSeguimiento).mockRejectedValue(new ApiError(503, 'Base de datos no disponible'))
+
+      montar()
+
+      expect(
+        await screen.findByText('No se pudo consultar el avance de los supervisores: Base de datos no disponible'),
+      ).toBeInTheDocument()
+    })
+
+    it('sin respuesta, pide revisar la conexión y usar «Actualizar»', async () => {
+      const { getSeguimiento } = await import('@/services/seguimientoService')
+      vi.mocked(getSeguimiento).mockRejectedValue(new TypeError('Failed to fetch'))
+
+      montar()
+
+      expect(await screen.findByText(/Revise la conexión y use «Actualizar»/)).toBeInTheDocument()
+    })
+  })
+
+  it('el menú lateral cambia la vista por la URL', async () => {
+    const onCambiarVista = vi.fn()
+    montar({ onCambiarVista })
+    await screen.findByText(ALEX.nombre)
+
+    fireEvent.click(screen.getAllByText('Usuarios')[0])
+
+    expect(onCambiarVista).toHaveBeenCalledWith('usuarios')
   })
 })

@@ -5,6 +5,11 @@ import co.sena.sicot.entity.enums.TipoDocumento;
 import co.sena.sicot.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 
 import javax.imageio.ImageIO;
@@ -211,6 +216,99 @@ class ArchivoValidatorTest {
             int paso = ArchivoValidator.pasoDeSubmuestreo(lado[0], lado[1]);
             assertThat((lado[0] / paso) * (lado[1] / paso))
                     .isLessThanOrEqualTo(ArchivoValidator.PIXELES_A_DESCODIFICAR);
+        }
+    }
+
+    @Test
+    @DisplayName("Un PDF que se abre pero no tiene ninguna página se rechaza con su propio motivo")
+    void rechazaUnPdfSinPaginas() throws IOException {
+        MockMultipartFile vacio = new MockMultipartFile(
+                "archivo", "acta.pdf", "application/pdf", pdfDe(0, null));
+
+        assertThatThrownBy(() -> validador.aceptar(vacio, ArchivoValidator.EVIDENCIAS_DEL_EXPEDIENTE))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("no tiene ninguna página");
+    }
+
+    /**
+     * Fija una decisión que está escrita junto al código: un PDF con contraseña
+     * es un PDF de verdad (PDFBox leyó su estructura y por eso sabe que está
+     * cifrado), y abrirlo es asunto de quien tenga la contraseña.
+     */
+    @Test
+    @DisplayName("Un PDF con contraseña entra: es un PDF de verdad, cifrado")
+    void aceptaUnPdfConContrasena() throws IOException {
+        MockMultipartFile cifrado = new MockMultipartFile(
+                "archivo", "acta-firmada.pdf", "application/pdf", pdfDe(1, "clave-del-contratista"));
+
+        assertThat(validador.aceptar(cifrado, ArchivoValidator.EVIDENCIAS_DEL_EXPEDIENTE).tipo())
+                .isEqualTo(TipoDocumento.PDF);
+    }
+
+    @Test
+    @DisplayName("La extensión se compara sin mayúsculas: ACTA.PDF entra como PDF")
+    void laExtensionNoDistingueMayusculas() throws IOException {
+        MockMultipartFile mayusculas = new MockMultipartFile(
+                "archivo", "ACTA.PDF", "application/pdf", pdfDe(1, null));
+
+        ArchivoValidator.ArchivoAceptado aceptado =
+                validador.aceptar(mayusculas, ArchivoValidator.EVIDENCIAS_DEL_EXPEDIENTE);
+
+        assertThat(aceptado.tipo()).isEqualTo(TipoDocumento.PDF);
+        assertThat(aceptado.contentType()).isEqualTo("application/pdf");
+    }
+
+    @Test
+    @DisplayName("Un archivo sin extensión, o sin nombre, se rechaza antes de mirar su contenido")
+    void rechazaArchivosSinExtension() throws IOException {
+        byte[] pdf = pdfDe(1, null);
+        for (String nombre : new String[]{"acta", null}) {
+            MockMultipartFile sinExtension = new MockMultipartFile("archivo", nombre, "application/pdf", pdf);
+
+            assertThatThrownBy(() -> validador.aceptar(sinExtension, ArchivoValidator.OFIMATICOS))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("Formato de archivo no permitido. Solo se aceptan PDF, DOCX o XLSX.");
+        }
+    }
+
+    @Test
+    @DisplayName("Si el archivo subido no se puede leer, lo dice en vez de reventar")
+    void unArchivoQueNoSeLeeSeRechaza() {
+        MockMultipartFile roto = new MockMultipartFile("archivo", "acta.pdf", "application/pdf", new byte[]{1}) {
+            @Override
+            public byte[] getBytes() throws IOException {
+                throw new IOException("la subida se cortó");
+            }
+        };
+
+        assertThatThrownBy(() -> validador.aceptar(roto, ArchivoValidator.OFIMATICOS))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("No se pudo leer el archivo cargado.");
+    }
+
+    @Test
+    @DisplayName("Un Content-Type guardado vacío o inválido se sirve como binario genérico, no como un 500")
+    void mediaTypeSeguroNoRevientaConLoQueHayaGuardado() {
+        assertThat(ArchivoValidator.mediaTypeSeguro(null)).isEqualTo(MediaType.APPLICATION_OCTET_STREAM);
+        assertThat(ArchivoValidator.mediaTypeSeguro("  ")).isEqualTo(MediaType.APPLICATION_OCTET_STREAM);
+        assertThat(ArchivoValidator.mediaTypeSeguro("pdf sin barra")).isEqualTo(MediaType.APPLICATION_OCTET_STREAM);
+        assertThat(ArchivoValidator.mediaTypeSeguro("application/pdf")).isEqualTo(MediaType.APPLICATION_PDF);
+    }
+
+    /** Un PDF hecho con PDFBox, con `paginas` páginas en blanco y, si se da, cifrado con esa contraseña. */
+    private static byte[] pdfDe(int paginas, String contrasena) throws IOException {
+        try (PDDocument documento = new PDDocument(); ByteArrayOutputStream salida = new ByteArrayOutputStream()) {
+            for (int i = 0; i < paginas; i++) {
+                documento.addPage(new PDPage());
+            }
+            if (contrasena != null) {
+                StandardProtectionPolicy politica =
+                        new StandardProtectionPolicy("propietario", contrasena, new AccessPermission());
+                politica.setEncryptionKeyLength(128);
+                documento.protect(politica);
+            }
+            documento.save(salida);
+            return salida.toByteArray();
         }
     }
 

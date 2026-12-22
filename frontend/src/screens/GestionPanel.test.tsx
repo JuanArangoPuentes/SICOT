@@ -188,6 +188,88 @@ describe('GestionPanel', () => {
    * Un error de tecleo en el valor o en la vigencia tampoco se podía corregir
    * desde ninguna pantalla, aunque el `PUT` existiera.
    */
+  describe('cargar una ficha nueva', () => {
+    const FICHA = {
+      idContrato: 'CO1.PCCNTR.9100457',
+      objeto: 'Suministro de mobiliario escolar',
+      proveedor: 'MOBILIARIO ANDINO S.A.S.',
+      nit: '901.456.789-3',
+      representanteLegal: 'CLAUDIA MARCELA RESTREPO AGUDELO',
+      valor: '68450000',
+      vigenciaInicio: '2027-01-15',
+      vigenciaFin: '2027-04-14',
+      lugarEjecucion: 'Itagüí',
+      registroPresupuestal: '12027-0458',
+      tipoContrato: 'Suministro de Bienes',
+      plazo: 'Tres (03) meses',
+      fechaAprobacionGarantias: '2027-01-12',
+    }
+
+    beforeEach(async () => {
+      vi.mocked((await import('@/services/documentoService')).extraerDatosContrato).mockReset()
+      vi.mocked((await import('@/services/contratoService')).crearContrato).mockClear()
+    })
+
+    function elegirArchivo(container: HTMLElement, nombre = 'acta.pdf') {
+      const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [new File(['%PDF'], nombre, { type: 'application/pdf' })] } })
+    }
+
+    /**
+     * El plazo y la fecha de las garantías se añadieron el 09-12-2026 y no
+     * entraron en la limpieza de la ficha: si la siguiente no se podía leer,
+     * el formulario manual traía los del contrato anterior y se guardaban en
+     * el nuevo.
+     */
+    it('si la ficha siguiente no se puede leer, no hereda el plazo ni las garantías de la anterior', async () => {
+      const { extraerDatosContrato } = await import('@/services/documentoService')
+      vi.mocked(extraerDatosContrato)
+        .mockResolvedValueOnce(FICHA)
+        .mockRejectedValueOnce(new Error('No se pudo leer el PDF'))
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirArchivo(container)
+      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      await waitFor(() => expect(screen.getByDisplayValue('Tres (03) meses')).toBeInTheDocument())
+
+      // Se deja esa ficha sin cargar y se abre otra.
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar ventana' }))
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirArchivo(container, 'otra.pdf')
+
+      expect(await screen.findByText(/Diligencie los datos a mano/)).toBeInTheDocument()
+      expect(screen.queryByDisplayValue('Tres (03) meses')).not.toBeInTheDocument()
+      expect(screen.queryByDisplayValue('12/01/2027')).not.toBeInTheDocument()
+      expect(screen.queryByDisplayValue('CO1.PCCNTR.9100457')).not.toBeInTheDocument()
+    })
+
+    /**
+     * Hasta el 21-12-2026 un fallo al recargar la tabla después de crear caía
+     * en el mismo `catch` que la creación: el contrato quedaba guardado y la
+     * pantalla decía «No se pudo crear el contrato», invitando a crearlo otra vez.
+     */
+    it('si el contrato se creó pero la tabla no se recarga, lo da por creado', async () => {
+      const { extraerDatosContrato, subirDocumento } = await import('@/services/documentoService')
+      const { getContratos, crearContrato } = await import('@/services/contratoService')
+      vi.mocked(extraerDatosContrato).mockResolvedValue(FICHA)
+      vi.mocked(subirDocumento).mockResolvedValue(undefined as never)
+      vi.mocked(crearContrato).mockResolvedValue(contrato({ numeroContrato: FICHA.idContrato }))
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirArchivo(container)
+      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      await screen.findByDisplayValue('Tres (03) meses')
+      vi.mocked(getContratos).mockRejectedValue(new TypeError('Failed to fetch'))
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+
+      expect(await screen.findByText('Contrato creado.')).toBeInTheDocument()
+      expect(screen.queryByText('No se pudo crear el contrato.')).not.toBeInTheDocument()
+      expect(crearContrato).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('activar y corregir el contrato', () => {
     it('ofrece activar solo los contratos en borrador', async () => {
       const { getContratos } = await import('@/services/contratoService')
@@ -343,6 +425,34 @@ describe('GestionPanel', () => {
       fireEvent.click(await screen.findByTitle('Corregir los datos generales de CTMA-2026-0184'))
 
       expect(screen.getByDisplayValue('920599 — CTMA Metalmecánica')).toBeInTheDocument()
+    })
+
+    it('si la activación se guardó pero la tabla no se recarga, no la da por fallida', async () => {
+      const { getContratos, cambiarEstadoContrato } = await import('@/services/contratoService')
+      vi.mocked(getContratos).mockResolvedValue([contrato({ estado: 'BORRADOR' })])
+      vi.mocked(cambiarEstadoContrato).mockResolvedValue(contrato({ estado: 'ACTIVO' }))
+
+      montar()
+      fireEvent.click(await screen.findByTitle('Activar el contrato CTMA-2026-0184'))
+      vi.mocked(getContratos).mockRejectedValue(new TypeError('Failed to fetch'))
+      fireEvent.click(screen.getByRole('button', { name: 'Activar el contrato' }))
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Activar el contrato' })).not.toBeInTheDocument())
+      expect(screen.queryByText('No se pudo activar el contrato.')).not.toBeInTheDocument()
+    })
+
+    it('si la corrección se guardó pero la tabla no se recarga, cierra el formulario sin error', async () => {
+      const { getContratos, actualizarContrato } = await import('@/services/contratoService')
+      vi.mocked(getContratos).mockResolvedValue([contrato()])
+      vi.mocked(actualizarContrato).mockResolvedValue(contrato())
+
+      montar()
+      fireEvent.click(await screen.findByTitle('Corregir los datos generales de CTMA-2026-0184'))
+      vi.mocked(getContratos).mockRejectedValue(new TypeError('Failed to fetch'))
+      fireEvent.click(screen.getByText('Guardar los cambios'))
+
+      await waitFor(() => expect(screen.queryByText('Guardar los cambios')).not.toBeInTheDocument())
+      expect(screen.queryByText('No se pudo guardar el contrato.')).not.toBeInTheDocument()
     })
 
     it('si el backend rechaza la corrección lo dice y no cierra el formulario', async () => {
@@ -551,6 +661,24 @@ describe('GestionPanel', () => {
       expect(screen.queryByText('Nueva@sena.edu.co')).not.toBeInTheDocument()
       expect(screen.getByText(/no se vuelve a mostrar/)).toBeInTheDocument()
       expect(screen.getByText('Ya la copié, cerrar')).toBeInTheDocument()
+    })
+
+    it('si la tabla no se puede recargar después, la clave se enseña igual', async () => {
+      // Hasta el 21-12-2026 un fallo al recargar la tabla caía en el `catch`
+      // de la invitación: la cuenta quedaba creada y su clave, que solo viaja
+      // en esta respuesta, no se mostraba nunca.
+      const { getContratos, invitarSupervisor } = await import('@/services/contratoService')
+      vi.mocked(invitarSupervisor).mockResolvedValue(
+        invitacion({ credencialesEnviadas: false, claveParaEntregar: 'Hk7mRt2pQw9xZv4n' }),
+      )
+
+      await abrirElDialogo()
+      vi.mocked(getContratos).mockRejectedValue(new TypeError('Failed to fetch'))
+      escribirAlInvitado()
+      fireEvent.click(screen.getByText('Invitar y asignar'))
+
+      expect(await screen.findByText('Hk7mRt2pQw9xZv4n')).toBeInTheDocument()
+      expect(screen.queryByText(/No se pudo invitar/)).not.toBeInTheDocument()
     })
 
     it('si el correo salió no enseña ninguna clave', async () => {

@@ -135,6 +135,11 @@ de nadie: vencimiento próximo, contrato vencido, cronograma atrasado, entrega
 acordada, supervisor asignado, integridad comprometida y resumen semanal. Son
 reglas fijas, no usan el modelo de IA.
 
+**NIT (Número de Identificación Tributaria).** Número con el que la DIAN
+identifica al contratista. SICOT lo guarda en los datos del contrato y con él
+toma el teléfono y el correo del contratista del registro de proveedores del
+SECOP II.
+
 **Ordenador del gasto.** Funcionario que designa al supervisor (GCCON-F-032) y
 firma el Oficio de Pago (GRF-F-089).
 
@@ -153,6 +158,10 @@ supervisor puede confirmar sin ella.
 **Rol.** Tipo de cuenta en SICOT: GESTION (carga contratos y designa
 supervisor), SUPERVISOR (recorre el contrato y firma) y ADMINISTRADOR (sigue el
 avance y administra cuentas y firmas).
+
+**RUT (Registro Único Tributario).** Registro de la DIAN que identifica al
+contratista ante los impuestos y trae su NIT. Lo entrega el contratista o está
+en el SECOP II.
 
 **SECOP II.** Plataforma pública donde se publica el contrato y su expediente
 oficial. SICOT lo complementa, no lo reemplaza.

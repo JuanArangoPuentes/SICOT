@@ -521,10 +521,11 @@ export default function SupervisorPanel({
     /**
      * firmar: el supervisor ya revisó ese borrador y lo firma tal cual, sin
      * regenerarlo; la huella es la del borrador que se le mostró, y va
-     * siempre, para que el servidor no firme otra versión. redactarConIa
+     * siempre, para que el servidor no firme otra versión. La contraseña es
+     * la reautenticación que escribió en «Revisar antes de firmar». redactarConIa
      * false: «Usar mis notas tal cual», se regenera sin pasar por el Copiloto.
      */
-    opciones?: { firmar?: { documentoId: number; huella: string }; redactarConIa?: boolean },
+    opciones?: { firmar?: { documentoId: number; huella: string; contrasena: string }; redactarConIa?: boolean },
   ) => {
     // Lo que pasa con un documento formal (falta la firma, «estoy armando…»,
     // el fallo al generar o firmar) se dice en el chat del Copiloto: si estaba
@@ -653,7 +654,7 @@ export default function SupervisorPanel({
             })
             return
           }
-          await firmarDocumento(contrato.id, firmar.documentoId, firmar.huella)
+          await firmarDocumento(contrato.id, firmar.documentoId, firmar.contrasena, firmar.huella)
           setBorradores((prev) => {
             const resto = { ...prev }
             delete resto[subStepId]
@@ -748,7 +749,13 @@ export default function SupervisorPanel({
         if (eraUltimaDelPaso) {
           const siguientePaso = steps.find((s) => s.id === stepId + 1)
           const primeraSubSiguiente = siguientePaso?.subSteps[0]
-          if (primeraSubSiguiente?.apiId) {
+          // Solo si sigue sin cerrar. Al sub-paso de un paso posterior se llega
+          // también desde Documentos («Ir a firmar») o desde el Copiloto, así
+          // que puede estar cerrado antes que este. Hasta el 21-12-2026 se
+          // mandaba igual EN_CURSO, el servidor lo aceptaba como retroceso y el
+          // sub-paso ya cerrado se reabría solo, con un SUBETAPA_REVERTIDA en
+          // el registro que nadie había pedido.
+          if (primeraSubSiguiente?.apiId && !primeraSubSiguiente.completed) {
             await cambiarEstadoSubetapa(
               contrato.id,
               { id: primeraSubSiguiente.apiId, codigo: primeraSubSiguiente.id },
@@ -1732,7 +1739,7 @@ export default function SupervisorPanel({
                                   subetapaApiId={ss.apiId}
                                   codigoSubetapa={ss.id}
                                   onCargada={() => {
-                                    void onRefreshRegistros()
+                                    void onRefreshRegistros().catch(() => {})
                                     recargarDocumentos()
                                   }}
                                 />
@@ -1746,13 +1753,16 @@ export default function SupervisorPanel({
                                   subetapaApiId={ss.apiId}
                                   documentos={docsContrato}
                                   onCargado={() => {
-                                    void onRefreshRegistros()
+                                    // El documento ya quedó cargado: si refrescar la
+                                    // bitácora falla, no es un error de la carga, y sin el
+                                    // catch quedaba como rechazo suelto (rechazosSueltos.ts).
+                                    void onRefreshRegistros().catch(() => {})
                                     recargarDocumentos()
                                   }}
                                 />
                               )}
                               {contrato && !ss.completed && HERRAMIENTA_POR_PASO[ss.label] === 'VERIFICACION_SECOP' && (
-                                <VerificacionSecop contratoId={contrato.id} />
+                                <VerificacionSecop contratoId={contrato.id} numeroContrato={contrato.numeroContrato} />
                               )}
                               {/* Paso 2.2: los profesionales de SST y ambiental, y el correo
                                   que ya sale dirigido a ellos. A diferencia de las otras
@@ -1786,7 +1796,7 @@ export default function SupervisorPanel({
                                         contrato={contrato}
                                         onActualizado={(c) => {
                                           onContratoActualizado?.(c)
-                                          void onRefreshRegistros()
+                                          void onRefreshRegistros().catch(() => {})
                                         }}
                                       />
                                       <BorradorDeCorreo tipo="CORREO_CONTRATISTA" contrato={contrato} />
@@ -1933,11 +1943,11 @@ export default function SupervisorPanel({
           observaciones={revisionBorrador.observaciones}
           redactadasConIa={revisionBorrador.redactadasConIa}
           motivoNotasTalCual={revisionBorrador.motivoNotasTalCual}
-          onFirmar={() => {
+          onFirmar={(contrasena) => {
             const r = revisionBorrador
             setRevisionBorrador(null)
             ejecutarAccionSubPaso(r.stepId, r.subStepId, r.notas, r.datos, r.revision, {
-              firmar: { documentoId: r.documentoId, huella: r.huella },
+              firmar: { documentoId: r.documentoId, huella: r.huella, contrasena },
             })
           }}
           onUsarNotas={() => {

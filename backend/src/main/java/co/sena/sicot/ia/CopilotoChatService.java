@@ -1,5 +1,6 @@
 package co.sena.sicot.ia;
 
+import co.sena.sicot.dto.documento.DocumentoResponse;
 import co.sena.sicot.dto.etapa.EtapaResponse;
 import co.sena.sicot.dto.etapa.SubetapaResponse;
 import co.sena.sicot.dto.ia.ChatRequest;
@@ -7,6 +8,7 @@ import co.sena.sicot.dto.ia.ChatRequest.ChatTurno;
 import co.sena.sicot.dto.ia.ChatResponse;
 import co.sena.sicot.entity.Contrato;
 import co.sena.sicot.entity.enums.EstadoEtapa;
+import co.sena.sicot.entity.enums.EstadoSubetapa;
 import co.sena.sicot.exception.ResourceNotFoundException;
 import co.sena.sicot.service.ContratoService;
 import co.sena.sicot.service.Cronograma;
@@ -15,6 +17,7 @@ import co.sena.sicot.service.DocumentoService;
 import co.sena.sicot.service.EtapaService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.stereotype.Service;
@@ -54,6 +57,11 @@ import java.util.stream.Collectors;
  * {@link FichaDelContrato} (valor, fechas, días que quedan, atraso). Al modelo
  * le quedan las preguntas abiertas, y cada respuesta dice de dónde salió
  * ({@link ChatResponse.Fuente}).
+ *
+ * <p>Desde el 21-12-2026 (ADR-023) delante de todos va la conversación pura
+ * («hola», «gracias», «¿quién eres?») y detrás, antes del modelo,
+ * {@link RespuestasFrecuentes}, que decide por confianza. Cada mensaje anota
+ * su camino en {@link RegistroDeRutas}, para medir cuánta IA se ahorra.
  */
 @Service
 public class CopilotoChatService {
@@ -156,6 +164,8 @@ public class CopilotoChatService {
     private final CronogramaService cronogramaService;
     private final DocumentoService documentoService;
     private final Clock reloj;
+    private final RespuestasFrecuentes respuestasFrecuentes;
+    private final RegistroDeRutas registroDeRutas;
 
     /**
      * Preguntas del supervisor que están ahora mismo en Ollama o esperando
@@ -253,12 +263,27 @@ public class CopilotoChatService {
      */
     private final SolicitudesRepetibles<ChatResponse> solicitudes;
 
+    /** Sin las piezas de ADR-023 a la vista: las arma con sus valores por defecto. Para las pruebas. */
+    public CopilotoChatService(ContratoService contratoService, EtapaService etapaService,
+                               OllamaClient ollamaClient, GuiaDelPasoActual guiaDelPasoActual,
+                               FichaDeDocumentoFormal fichaDeDocumentoFormal, FichaDelContrato fichaDelContrato,
+                               OrdenDelSupervisor ordenDelSupervisor, CronogramaService cronogramaService,
+                               DocumentoService documentoService, Clock reloj, int esperaPrecalentadoSegundos) {
+        this(contratoService, etapaService, ollamaClient, guiaDelPasoActual, fichaDeDocumentoFormal,
+                fichaDelContrato, ordenDelSupervisor, cronogramaService, documentoService, reloj,
+                new RespuestasFrecuentes(reloj, guiaDelPasoActual), new RegistroDeRutas(), esperaPrecalentadoSegundos);
+    }
+
+    @Autowired
     public CopilotoChatService(ContratoService contratoService, EtapaService etapaService,
                                OllamaClient ollamaClient, GuiaDelPasoActual guiaDelPasoActual,
                                FichaDeDocumentoFormal fichaDeDocumentoFormal, FichaDelContrato fichaDelContrato,
                                OrdenDelSupervisor ordenDelSupervisor, CronogramaService cronogramaService,
                                DocumentoService documentoService, Clock reloj,
+                               RespuestasFrecuentes respuestasFrecuentes, RegistroDeRutas registroDeRutas,
                                @Value("${sicot.ia.timeout-seconds}") int esperaPrecalentadoSegundos) {
+        this.respuestasFrecuentes = respuestasFrecuentes;
+        this.registroDeRutas = registroDeRutas;
         this.contratoService = contratoService;
         this.etapaService = etapaService;
         this.ollamaClient = ollamaClient;
@@ -379,7 +404,13 @@ public class CopilotoChatService {
                     // Sin esperar a nadie (false): el precalentado ES el trabajo
                     // que los demás esperan. Si se esperara a sí mismo, se
                     // bloquearía para siempre.
-                    responder(id, "hola", List.of(), false, null);
+                    // Directo al modelo y no por responder(): «hola» lo contesta
+                    // ahora RespuestasFrecuentes sin modelo (ADR-023), y el
+                    // precalentado no calentaría nada.
+                    Contrato contrato = contratoService.buscar(id);
+                    List<EtapaResponse> etapas = etapaService.listarPorContrato(id);
+                    inferir(id, contrato.getNumeroContrato(), promptDelChat(contrato, etapas, List.of(), "hola",
+                            unaVez(() -> mensajeDelCronograma(id))), false, null);
                     log.info("Contexto del contrato {} precalentado en {} ms.",
                             id, System.currentTimeMillis() - inicio);
                 } catch (RuntimeException e) {
@@ -508,8 +539,16 @@ public class CopilotoChatService {
         // ContratoService.buscar ya exige que, si quien llama es SUPERVISOR, sea
         // el supervisor asignado a este contrato (ver SecurityUtils.verificarAccesoAlContrato).
         Contrato contrato = contratoService.buscar(contratoId);
+        // «Hola», «gracias», «¿quién eres?»: el mensaje entero es conversación y
+        // no hay nada que buscar en el contrato (ADR-023). Va después de
+        // buscar(), que es la comprobación de acceso al contrato.
+        Optional<RespuestasFrecuentes.Frecuente> conversacion = respuestasFrecuentes.conversacion(pregunta);
+        if (conversacion.isPresent()) {
+            return anotada(RegistroDeRutas.Ruta.CONVERSACION, contratoId, conversacion.get().respuesta());
+        }
         List<EtapaResponse> etapas = etapaService.listarPorContrato(contratoId);
         Supplier<Optional<String>> cronograma = unaVez(() -> mensajeDelCronograma(contratoId));
+        Supplier<List<DocumentoResponse>> documentos = unaVez(() -> documentoService.listarPorContrato(contratoId));
 
         // ATAJOS SIN MODELO. Lo que tiene respuesta fija se compone exacto, en
         // milisegundos y sin Ollama de por medio (ver cada clase para las
@@ -519,11 +558,9 @@ public class CopilotoChatService {
         // Las órdenes van primero: «genera el acta de inicio» nombra un
         // documento, pero no pregunta qué es. Ninguna ejecuta nada; devuelven el
         // botón para abrir la pantalla donde el supervisor decide.
-        Optional<ChatResponse> orden = ordenDelSupervisor.interpretar(pregunta, etapas,
-                () -> documentoService.listarPorContrato(contratoId), cronograma);
+        Optional<ChatResponse> orden = ordenDelSupervisor.interpretar(pregunta, etapas, documentos, cronograma);
         if (orden.isPresent()) {
-            log.info("Orden del contrato {} atendida sin modelo por OrdenDelSupervisor.", contratoId);
-            return orden.get();
+            return anotada(RegistroDeRutas.Ruta.ORDEN, contratoId, orden.get());
         }
         // La ficha de documento va antes que la guía, a propósito: «¿en qué paso
         // se genera el GCCON-F-031?» trae la señal «en qué paso» de la guía,
@@ -532,8 +569,20 @@ public class CopilotoChatService {
         // entran por ahí.
         Optional<Atajo> atajo = atajo(pregunta, contrato, etapas, cronograma);
         if (atajo.isPresent()) {
-            log.info("Pregunta del contrato {} resuelta sin modelo ({}).", contratoId, atajo.get().ruta());
-            return conLasOtrasPreguntas(atajo.get(), pregunta, contrato, etapas, cronograma);
+            Parcial parcial = conLasOtrasPreguntas(atajo.get(), pregunta, contrato, etapas, cronograma, documentos);
+            if (parcial.sinContestar().isEmpty() || !esPreguntaDelSupervisor) {
+                return anotada(atajo.get().ruta().enElRegistro(), contratoId, parcial.respuesta());
+            }
+            return conElRestoDelModelo(contratoId, contrato, etapas, historial, cronograma, parcial, alEscribir);
+        }
+        // Lo frecuente que ningún atajo de arriba contesta, por confianza: si la
+        // pregunta trae algo que esta tabla no explica, sigue al modelo.
+        Optional<RespuestasFrecuentes.Frecuente> frecuente =
+                respuestasFrecuentes.responder(pregunta, etapas, documentos);
+        if (frecuente.isPresent()) {
+            log.info("Pregunta del contrato {}: frecuente ({}, confianza {}).", contratoId,
+                    frecuente.get().tema(), "%.2f".formatted(frecuente.get().confianza()));
+            return anotada(RegistroDeRutas.Ruta.FRECUENTE, contratoId, frecuente.get().respuesta());
         }
 
         String prompt = promptDelChat(contrato, etapas, historial, pregunta, cronograma);
@@ -548,11 +597,27 @@ public class CopilotoChatService {
             log.info("Respuesta del contrato {}: se quitó una indicación de cargar en SICOT algo que no se carga.",
                     contratoId);
         }
+        if (esPreguntaDelSupervisor) {
+            registroDeRutas.anotar(RegistroDeRutas.Ruta.MODELO);
+        }
         return ChatResponse.delModelo(corregida);
     }
 
+    /** Anota el camino y devuelve la respuesta tal cual. */
+    private ChatResponse anotada(RegistroDeRutas.Ruta ruta, Long contratoId, ChatResponse respuesta) {
+        registroDeRutas.anotar(ruta);
+        log.info("Pregunta del contrato {} resuelta sin modelo ({}).", contratoId, ruta);
+        return respuesta;
+    }
+
     /** Qué atajo contestó, para saber qué más cubre su respuesta. */
-    private enum Ruta { CARGA_EN_SECOP, FICHA_DEL_DOCUMENTO, GUIA_DEL_PASO, FICHA_DEL_INSUMO, FICHA_DEL_CONTRATO }
+    private enum Ruta {
+        CARGA_EN_SECOP, FICHA_DEL_DOCUMENTO, GUIA_DEL_PASO, FICHA_DEL_INSUMO, FICHA_DEL_CONTRATO;
+
+        RegistroDeRutas.Ruta enElRegistro() {
+            return RegistroDeRutas.Ruta.valueOf(name());
+        }
+    }
 
     private record Atajo(Ruta ruta, ChatResponse respuesta) {
     }
@@ -599,33 +664,89 @@ public class CopilotoChatService {
     }
 
     /**
+     * Lo que contestó un atajo, con las partes del mensaje que ningún atajo
+     * contesta.
+     */
+    private record Parcial(ChatResponse respuesta, List<String> sinContestar) {
+    }
+
+    /**
      * «¿Qué es el acta de inicio y cuánto vale el contrato?»: el atajo contesta
      * la primera mitad, y la otra no puede desaparecer sin aviso. Si otro atajo
-     * la contesta, se añade; si no, se le dice que la pregunte aparte. No se
-     * manda entera al modelo para no perder la parte que ya es exacta.
+     * o {@link RespuestasFrecuentes} la contesta, se añade; si no, queda en
+     * {@link Parcial#sinContestar()} y se la pregunta al modelo, a ella sola
+     * (ver {@link #conElRestoDelModelo}). No se manda el mensaje entero al
+     * modelo para no perder la parte que ya es exacta.
      */
-    private ChatResponse conLasOtrasPreguntas(Atajo principal, String pregunta, Contrato contrato,
-                                              List<EtapaResponse> etapas, Supplier<Optional<String>> cronograma) {
+    private Parcial conLasOtrasPreguntas(Atajo principal, String pregunta, Contrato contrato,
+                                         List<EtapaResponse> etapas, Supplier<Optional<String>> cronograma,
+                                         Supplier<List<DocumentoResponse>> documentos) {
         List<String> otras = PreguntaNormalizada.otrasPreguntas(pregunta);
         if (otras.isEmpty()) {
-            return principal.respuesta();
+            return new Parcial(principal.respuesta(), List.of());
         }
         StringBuilder texto = new StringBuilder(principal.respuesta().respuesta());
         ChatResponse.Accion accion = principal.respuesta().accion();
+        List<String> sinContestar = new ArrayList<>();
         for (String trozo : otras) {
             if (cubre(principal.ruta(), trozo)) {
                 continue;
             }
-            Optional<Atajo> otro = atajo(trozo, contrato, etapas, cronograma)
-                    .filter(a -> a.ruta() != principal.ruta());
+            Optional<ChatResponse> otro = atajo(trozo, contrato, etapas, cronograma)
+                    .filter(a -> a.ruta() != principal.ruta())
+                    .map(Atajo::respuesta)
+                    .or(() -> respuestasFrecuentes.responder(trozo, etapas, documentos)
+                            .map(RespuestasFrecuentes.Frecuente::respuesta));
             if (otro.isPresent()) {
-                texto.append("\n\n").append(otro.get().respuesta().respuesta());
-                accion = accion != null ? accion : otro.get().respuesta().accion();
+                texto.append("\n\n").append(otro.get().respuesta());
+                accion = accion != null ? accion : otro.get().accion();
             } else {
-                texto.append("\n\nSobre «%s»: pregúntemelo por separado y se lo respondo.".formatted(trozo));
+                sinContestar.add(trozo);
             }
         }
-        return ChatResponse.delSistema(texto.toString(), accion);
+        return new Parcial(ChatResponse.delSistema(texto.toString(), accion), sinContestar);
+    }
+
+    /**
+     * «¿Cuánto vale el contrato? Y el contratista entregó incompleto, ¿qué
+     * hago?»: la primera parte la contestó SICOT; la segunda pide criterio y va
+     * al modelo, ella sola. Hasta el 21-12-2026 se le pedía al supervisor que la
+     * preguntara aparte, y eso costaba la misma inferencia y una vuelta más.
+     *
+     * <p>En vivo, los trozos que se van escribiendo son solo los del modelo, y
+     * el evento final trae la unión, que es la que queda en el chat. La parte
+     * exacta no se adelanta como trozo a propósito: con el primer trozo
+     * {@code RespuestaEnVivoDelCopiloto} deja de mandar los avisos de espera, y
+     * mientras el modelo lee el prompt (minutos la primera vez) un proxy
+     * cortaría la conexión.
+     *
+     * <p>Si el modelo no está disponible, la parte exacta no se pierde: se
+     * devuelve con un aviso sobre la otra.
+     */
+    private ChatResponse conElRestoDelModelo(Long contratoId, Contrato contrato, List<EtapaResponse> etapas,
+                                             List<ChatTurno> historial, Supplier<Optional<String>> cronograma,
+                                             Parcial parcial, Consumer<String> alEscribir) {
+        String exacta = parcial.respuesta().respuesta();
+        String resto = String.join("\n", parcial.sinContestar());
+        log.info("Pregunta del contrato {}: una parte resuelta sin modelo; {} parte(s) van al modelo.", contratoId,
+                parcial.sinContestar().size());
+        String prompt = promptDelChat(contrato, etapas, historial, resto, cronograma);
+        String delModelo;
+        try {
+            delModelo = CorrectorDeCargas.corregir(
+                    inferir(contratoId, contrato.getNumeroContrato(), prompt, true, alEscribir), resto, etapas);
+        } catch (IaNoDisponibleException | IaOcupadaException e) {
+            log.info("Pregunta del contrato {}: el modelo no pudo con la otra parte ({}); se entrega la exacta.",
+                    contratoId, e.getMessage());
+            registroDeRutas.anotar(RegistroDeRutas.Ruta.MIXTA);
+            String otras = parcial.sinContestar().stream().map(t -> "«" + t + "»").collect(Collectors.joining(", "));
+            return ChatResponse.delSistema(exacta + "\n\nSobre %s: el modelo de IA no está disponible en este "
+                    .formatted(otras) + "momento. Vuelva a preguntármelo en unos minutos.",
+                    parcial.respuesta().accion());
+        }
+        registroDeRutas.anotar(RegistroDeRutas.Ruta.MIXTA);
+        return new ChatResponse(exacta + "\n\n" + delModelo, ChatResponse.Fuente.MODELO,
+                parcial.respuesta().accion());
     }
 
     private boolean cubre(Ruta ruta, String trozo) {
@@ -718,27 +839,71 @@ public class CopilotoChatService {
     }
 
     /**
-     * El estado del contrato en pocas líneas: cada paso con su estado, y solo
-     * los sub-pasos del que está en curso. Los nombres de todos los sub-pasos
-     * ya van en las instrucciones; repetir aquí los 21 con su estado costaba
-     * unos 450 tokens por pregunta. Los del paso en curso se copian de la base
-     * y no de las instrucciones: en un contrato de antes del 15-10-2026 se
-     * llaman distinto.
+     * El estado del contrato en pocas líneas: cada paso con su estado, los
+     * sub-pasos solo del paso actual, y una frase que dice cuál es. Los nombres
+     * de todos los sub-pasos ya van en las instrucciones; repetir aquí los 21
+     * con su estado costaba unos 450 tokens por pregunta. Los del paso actual
+     * se copian de la base y no de las instrucciones: en un contrato de antes
+     * del 15-10-2026 se llaman distinto.
+     *
+     * <p>MDL-188 (18-09-2026): con la Bandeja en «Paso 3 de 6 — Inspección»,
+     * dos preguntas libres se contestaron como si el contrato fuera en el paso
+     * 4. Un sub-paso del 4 abierto antes de tiempo deja ese paso también «en
+     * curso», y el prompt listaba los dos con sus sub-pasos sin decir cuál era
+     * el actual: un modelo pequeño escogía el de más abajo. Ahora el paso
+     * actual se calcula con la misma regla que la Bandeja
+     * ({@link #pasoActual}), solo él lleva sus sub-pasos, y la frase final lo
+     * nombra.
      */
     static String estadoEnPocasLineas(List<EtapaResponse> etapas) {
+        Optional<EtapaResponse> actual = pasoActual(etapas);
         StringBuilder sb = new StringBuilder("Estado de este contrato en SICOT:");
         for (EtapaResponse e : etapas) {
             sb.append("\nPaso %d, %s: %s".formatted(e.numero(), e.nombre(), estadoDe(e.estado())));
-            if (e.estado() == EstadoEtapa.EN_CURSO && e.subEtapas() != null) {
-                sb.append(" (%d %%).".formatted(e.porcentaje()));
+            boolean esElActual = actual.isPresent() && actual.get() == e;
+            if (e.estado() == EstadoEtapa.EN_CURSO) {
+                sb.append(" (%d %%)".formatted(e.porcentaje()));
+            }
+            if (esElActual && e.subEtapas() != null && !e.subEtapas().isEmpty()) {
+                sb.append('.');
                 for (SubetapaResponse s : e.subEtapas()) {
                     sb.append("\n  %s %s: %s".formatted(s.codigo(), s.nombre(), estadoDe(s.estado())));
                 }
+            } else if (!esElActual && e.estado() == EstadoEtapa.EN_CURSO) {
+                sb.append(", con algún sub-paso adelantado; no es el paso actual.");
             } else {
                 sb.append('.');
             }
         }
+        sb.append(actual
+                .map(e -> "\nEl contrato va en el paso %d de %d (%s): responda sobre ese paso, salvo que el "
+                        .formatted(e.numero(), totalDePasos(etapas), e.nombre())
+                        + "supervisor pregunte por otro.")
+                .orElse(etapas.isEmpty() ? "" : "\nTodos los pasos están completados."));
         return sb.toString();
+    }
+
+    /** Cuántos pasos tiene el contrato: seis en el proceso actual, aunque falte alguno en la lista. */
+    private static int totalDePasos(List<EtapaResponse> etapas) {
+        return Math.max(etapas.size(), etapas.stream().mapToInt(EtapaResponse::numero).max().orElse(0));
+    }
+
+    /**
+     * El paso por el que va el contrato, con la misma regla que la Bandeja del
+     * supervisor (Bandeja.tsx, {@code pasoActivo}): el primero en curso y, si
+     * ninguno lo está, el primero con un sub-paso sin completar.
+     */
+    static Optional<EtapaResponse> pasoActual(List<EtapaResponse> etapas) {
+        if (etapas == null) {
+            return Optional.empty();
+        }
+        return etapas.stream()
+                .filter(e -> e.estado() == EstadoEtapa.EN_CURSO)
+                .findFirst()
+                .or(() -> etapas.stream()
+                        .filter(e -> e.subEtapas() != null
+                                && e.subEtapas().stream().anyMatch(s -> s.estado() != EstadoSubetapa.COMPLETADA))
+                        .findFirst());
     }
 
     private static String estadoDe(Enum<?> estado) {
@@ -804,6 +969,7 @@ public class CopilotoChatService {
                 %s""".formatted(contrato.getNumeroContrato(), etapa.numero(), etapa.nombre(), subpasos,
                 EntradaNoConfiable.bloque("DESCRIPCIÓN DEL SUPERVISOR", recortar(descripcion, MAX_CARACTERES_ENTRADA)));
         String revision = inferir(contratoId, contrato.getNumeroContrato(), prompt, true, alEscribir);
+        registroDeRutas.anotar(RegistroDeRutas.Ruta.REVISION_DEL_PASO);
         return ChatResponse.delModelo(revision + "\n\n" + AVISO_DE_LA_REVISION);
     }
 

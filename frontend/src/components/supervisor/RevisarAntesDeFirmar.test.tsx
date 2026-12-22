@@ -50,8 +50,21 @@ describe('RevisarAntesDeFirmar', () => {
     expect(documentos.verBorrador).toHaveBeenCalledWith(1, 9, 'Acta de Inicio — CTMA-2026-0184')
     expect(screen.queryByText('Usar mis notas tal cual')).not.toBeInTheDocument()
     expect(onFirmar).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), {
+      target: { value: 'Supervisor123*' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Firmar' }))
     expect(onFirmar).toHaveBeenCalledTimes(1)
+    expect(onFirmar).toHaveBeenCalledWith('Supervisor123*')
+  })
+
+  it('«Firmar» no hace nada sin escribir la contraseña', () => {
+    const { onFirmar } = montar()
+
+    expect(screen.getByRole('button', { name: 'Firmar' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Firmar' }))
+
+    expect(onFirmar).not.toHaveBeenCalled()
   })
 
   it('mientras abre el borrador no admite otro toque', async () => {

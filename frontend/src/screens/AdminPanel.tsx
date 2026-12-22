@@ -414,7 +414,11 @@ export default function AdminPanel({
           usuarioPreseleccionado={firmaUsuarioPreseleccionado}
           onClose={() => setFirmaModalOpen(false)}
           onCreate={(f) => {
-            setFirmas((fs) => [...fs, f])
+            // El servidor revoca la firma que la cuenta tuviera vigente antes de
+            // asignar la nueva (FirmaElectronicaService.crear). Hasta el
+            // 21-12-2026 aquí solo se añadía la nueva, y la tabla mostraba dos
+            // firmas «Vigente» para la misma persona hasta recargar la página.
+            setFirmas((fs) => [...fs.map((x) => (x.usuarioId === f.usuarioId ? { ...x, activa: false } : x)), f])
             setFirmaModalOpen(false)
             cargarSeguimiento()
           }}

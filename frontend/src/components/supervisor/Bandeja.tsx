@@ -231,12 +231,15 @@ export default function Bandeja({
   const pasoActivo =
     steps.find((s) => s.status === 'active') ?? steps.find((s) => s.subSteps.some((ss) => !ss.completed))
   const subPasoActual = pasoActivo?.subSteps.find((ss) => !ss.completed)
-  const todoCerrado = steps.length > 0 && steps.every((s) => s.subSteps.every((ss) => ss.completed))
-  const criticos = items.filter((i) => i.severidad === 'critica').length
-  const primerNombre = nombre.split(' ')[0]
-
   const todosLosSubPasos = steps.flatMap((s) => s.subSteps)
   const subPasosCerrados = todosLosSubPasos.filter((ss) => ss.completed).length
+  // «Cerrado» exige que haya algo cerrado: con etapas que llegan sin
+  // sub-pasos, `every` sobre listas vacías daba verdadero y la Bandeja decía
+  // «SUPERVISIÓN CERRADA» junto a un avance del 0 %. Es la misma cuenta que
+  // usa avanceGlobal: cerrado si y solo si el avance es 100 %.
+  const todoCerrado = todosLosSubPasos.length > 0 && subPasosCerrados === todosLosSubPasos.length
+  const criticos = items.filter((i) => i.severidad === 'critica').length
+  const primerNombre = nombre.split(' ')[0]
 
   const diasDeVigencia = contrato.fechaFin
     ? Math.ceil((new Date(contrato.fechaFin).getTime() - Date.now()) / 86400000)

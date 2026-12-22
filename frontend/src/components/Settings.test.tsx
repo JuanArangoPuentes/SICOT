@@ -156,3 +156,138 @@ describe('Configuración · servidor', () => {
     expect(onCambioDeServidor).not.toHaveBeenCalled()
   })
 })
+
+/** Lo que Configuración dejó guardado en este equipo. */
+const guardadas = () => JSON.parse(localStorage.getItem('sicot.prefs') ?? '{}') as Record<string, unknown>
+
+function abrirEn(seccion?: 'presets' | 'manual' | 'copiloto' | 'servidor') {
+  render(
+    <PrefsProvider>
+      <Settings open onClose={vi.fn()} initialSection={seccion} />
+    </PrefsProvider>,
+  )
+}
+
+// Cada control hace lo que dice y queda guardado: el supervisor lo ajusta una
+// vez y lo encuentra igual al volver a abrir SICOT.
+describe('Configuración guarda lo que se cambia', () => {
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('cerrada no pinta nada', () => {
+    const { container } = render(
+      <PrefsProvider>
+        <Settings open={false} onClose={vi.fn()} />
+      </PrefsProvider>,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('un preset cambia el tema entero y se marca como activo', () => {
+    abrirEn('presets')
+    fireEvent.click(screen.getByRole('button', { name: /Alto Contraste/ }))
+
+    expect(guardadas().preset).toBe('alto-contraste')
+    expect(screen.getByRole('button', { name: /Alto Contraste/ })).toHaveTextContent('ACTIVO')
+  })
+
+  it('se puede pasar de una sección a otra con sus pestañas', () => {
+    abrirEn('presets')
+    fireEvent.click(screen.getByRole('button', { name: 'Mi Copiloto IA' }))
+    expect(screen.getByLabelText('Nombre del asistente')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Personalización manual' }))
+    expect(screen.getByLabelText('Fuente principal')).toBeInTheDocument()
+  })
+
+  it('la personalización manual guarda colores, fuente, tamaño, peso y velocidad', () => {
+    abrirEn('manual')
+
+    fireEvent.change(screen.getByLabelText('Acento primario — código hexadecimal'), { target: { value: '#123456' } })
+    expect(guardadas().colorPrimary).toBe('#123456')
+    fireEvent.input(screen.getByLabelText('Acento énfasis — selector de color'), { target: { value: '#abcdef' } })
+    expect(guardadas().colorEmphasis).toBe('#abcdef')
+
+    const fuente = screen.getByLabelText('Fuente principal') as HTMLSelectElement
+    const otra = Array.from(fuente.options).find((o) => o.value !== fuente.value)!.value
+    fireEvent.change(fuente, { target: { value: otra } })
+    expect(guardadas().fontFamily).toBe(otra)
+
+    fireEvent.change(screen.getByLabelText(/^Tamaño base/), { target: { value: '17' } })
+    expect(guardadas().fontSize).toBe(17)
+    expect(screen.getByText('Tamaño base — 17px')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('Bold'))
+    expect(guardadas().fontWeight).toBe(700)
+
+    fireEvent.change(screen.getByLabelText(/^Velocidad de transiciones/), { target: { value: '0' } })
+    expect(guardadas().transitionMs).toBe(0)
+  })
+
+  it('Mi Copiloto IA guarda el avatar, el nombre y el modo', () => {
+    abrirEn('copiloto')
+
+    fireEvent.click(screen.getByRole('button', { name: /Experto Legal/ }))
+    expect(guardadas().avatarId).toBe('legal')
+
+    fireEvent.change(screen.getByLabelText('Nombre del asistente'), { target: { value: 'Lucía' } })
+    expect(guardadas().avatarName).toBe('Lucía')
+
+    fireEvent.click(screen.getByRole('button', { name: /Follower/ }))
+    expect(guardadas().avatarMode).toBe('follower')
+  })
+})
+
+describe('Configuración · servidor mal escrito o sin poder guardar', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('una dirección sin http:// ni https:// no se guarda y dice cómo escribirla', () => {
+    simularAplicacionEmpaquetada()
+    abrir('servidor')
+    fireEvent.change(screen.getByLabelText(/dirección del servidor/i), { target: { value: 'sicot.ejemplo.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar dirección' }))
+
+    expect(screen.getByText('Escriba una dirección completa, empezando por http:// o https://')).toBeInTheDocument()
+    expect(localStorage.getItem('sicot.servidor')).toBeNull()
+  })
+
+  it('vaciar el campo vuelve a la dirección de fábrica', () => {
+    localStorage.setItem('sicot.servidor', 'https://servidor.example')
+    simularAplicacionEmpaquetada()
+    abrir('servidor')
+    fireEvent.change(screen.getByLabelText(/dirección del servidor/i), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar dirección' }))
+
+    expect(localStorage.getItem('sicot.servidor')).toBeNull()
+  })
+
+  it('si el equipo no deja guardar, lo dice en vez de fingir que guardó', () => {
+    simularAplicacionEmpaquetada()
+    abrir('servidor')
+    fireEvent.change(screen.getByLabelText(/dirección del servidor/i), {
+      target: { value: 'https://sicot.ejemplo.com' },
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Sin espacio', 'QuotaExceededError')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar dirección' }))
+
+    expect(
+      screen.getByText('No se pudo guardar en este equipo. Revise los permisos del navegador.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/^Guardada\./)).not.toBeInTheDocument()
+  })
+
+  it('si el equipo no deja leer lo guardado, abre con el campo vacío', () => {
+    simularAplicacionEmpaquetada()
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Bloqueado', 'SecurityError')
+    })
+    abrir('servidor')
+
+    expect(screen.getByLabelText(/dirección del servidor/i)).toHaveValue('')
+  })
+})

@@ -42,6 +42,11 @@ name: CI
 #
 # El coste —que las acciones se quedan viejas— lo cubre Dependabot, que tiene el
 # ecosistema `github-actions` configurado y sube el SHA y su comentario a la vez.
+# Pero Dependabot IGNORA las versiones mayores (ver `.github/dependabot.yml`), y
+# los saltos de runtime de las acciones llegan justo así: el 18-12-2026 todas
+# seguían en Node 20, que GitHub ya marcaba como obsoleto, y se subieron a mano
+# a la mayor actual (checkout v7, setup-node v7, setup-java v6, cache v6,
+# upload-artifact v7, todas en Node 24) tras leer el changelog de cada una.
 # Al añadir una acción nueva, resolver su SHA así:
 #   gh api repos/OWNER/REPO/git/ref/tags/vX --jq '.object.sha'
 
@@ -118,10 +123,10 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configurar JDK 25
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
@@ -137,7 +142,7 @@ jobs:
         #
         # La clave cuelga del archivo que fija la versión: cambiarla invalida el
         # caché sola, que es justo lo que debe pasar.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
@@ -161,7 +166,7 @@ jobs:
 
       - name: Publicar reportes de pruebas
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reportes-pruebas-backend
           path: backend/target/surefire-reports/
@@ -170,7 +175,7 @@ jobs:
 
       - name: Publicar informe de cobertura
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cobertura-backend
           path: backend/target/site/jacoco/
@@ -185,10 +190,10 @@ jobs:
         working-directory: frontend
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configurar Node 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -230,7 +235,7 @@ jobs:
 
       - name: Publicar informe de cobertura del frontend
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cobertura-frontend
           path: frontend/coverage/
@@ -251,10 +256,10 @@ jobs:
     # hasta ahora no lo compilaba nadie en CI: un cambio que lo rompiera se
     # descubría al ejecutarlo a mano, o no se descubría.
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configurar Node 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -289,10 +294,10 @@ jobs:
     # Así, esto tarda ~3 minutos y puede exigirse de verdad; el informe completo
     # sigue publicándose aparte sin bloquear a nadie.
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configurar Node 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -322,7 +327,7 @@ jobs:
         run: npm audit --audit-level=high
 
       - name: Configurar JDK 25
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
@@ -331,7 +336,7 @@ jobs:
       - name: Caché del propio Maven
         # El mismo paso que en el job `backend`, con el motivo explicado allí:
         # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
@@ -400,10 +405,10 @@ jobs:
     # informe HTML detallado, que es lo que se mira cuando hay que entender un
     # hallazgo en vez de sólo saber que existe.
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configurar JDK 25
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
@@ -412,7 +417,7 @@ jobs:
       - name: Caché del propio Maven
         # El mismo paso que en el job `backend`, con el motivo explicado allí:
         # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
@@ -436,7 +441,7 @@ jobs:
 
       - name: Restaurar la base de la NVD
         id: restaurar-nvd
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/dependency-check-data
           key: nvd-dependency-check-${{ steps.fecha.outputs.hoy }}
@@ -458,7 +463,7 @@ jobs:
         if: >-
           steps.actualizar-nvd.outcome == 'success' &&
           steps.restaurar-nvd.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/dependency-check-data
           key: nvd-dependency-check-${{ steps.fecha.outputs.hoy }}
@@ -477,7 +482,7 @@ jobs:
 
       - name: Publicar informe de vulnerabilidades
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-check
           path: backend/target/dependency-check-report.html
@@ -494,7 +499,7 @@ jobs:
     # de como acción de GitHub para no añadir más código de terceros con acceso
     # al repositorio (ver la nota sobre acciones fijadas por SHA, arriba).
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Gitleaks recorre el historial: un secreto borrado en un commit
           # posterior sigue estando en los objetos de Git y sigue siendo válido
@@ -534,7 +539,7 @@ jobs:
     # los dos solo aparecía al desplegar. Se construyen sin publicar nada: el
     # objetivo es comprobar que compilan, no distribuirlas.
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Construir imagen del backend
         # REINTENTO CON ESPERA LARGA, y el motivo exacto importa.
@@ -720,6 +725,8 @@ jobs:
           # y una cadena base64 de 48 bytes es indistinguible de un secreto real
           # para gitleaks, que la marcaba y tumbaba el análisis de seguridad.
           JWT_SECRET: relleno-solo-para-ci-no-es-un-secreto
+          # Mismo motivo que JWT_SECRET arriba: en claro, no en base64.
+          FIRMA_HMAC_SECRET: relleno-solo-para-ci-tampoco-es-un-secreto
           # El proxy con TLS de ADR-009 exige un dominio explícito: sin él, el
           # despliegue no sabría para qué nombre pedir certificado. Aquí solo se
           # valida la estructura del archivo, así que basta un nombre de relleno.
@@ -755,6 +762,7 @@ jobs:
           # proyecto de desarrollo: el restore caía sobre la base de desarrollo
           # y el `down -v` la borraba.
           ENSAYO_JWT_SECRET=relleno-solo-para-ci \
+          ENSAYO_FIRMA_HMAC_SECRET=relleno-solo-para-ci-tampoco \
             docker compose -f docker-compose.yml -f docker-compose.ensayo.yml config --format json \
             | jq -e '.name == "sicot-ensayo"
                      and all(.volumes[]; .name | startswith("sicot-ensayo_"))
@@ -797,6 +805,7 @@ jobs:
           # y una cadena base64 de 48 bytes es indistinguible de un secreto real
           # para gitleaks, que la marcaba y tumbaba el análisis de seguridad.
           JWT_SECRET: relleno-solo-para-ci-no-es-un-secreto
+          FIRMA_HMAC_SECRET: relleno-solo-para-ci-tampoco-es-un-secreto
           SICOT_DOMINIO: sicot.ci.invalid
           RESPALDO_DIRECTORIO: /srv/sicot/respaldos
         run: |
@@ -854,7 +863,7 @@ jobs:
     # Corre en segundos y sin base de datos (la prueba sustituye docker y
     # pg_restore por dobles).
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Revisar los scripts con ShellCheck
         # Viene instalado en la imagen del runner. Desde «warning»: los avisos
@@ -915,10 +924,10 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configurar JDK 25
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
@@ -927,7 +936,7 @@ jobs:
       - name: Caché del propio Maven
         # El mismo paso que en el job `backend`, con el motivo explicado allí:
         # setup-java no cachea ~/.m2/wrapper y cada job se baja Maven otra vez.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
@@ -964,7 +973,7 @@ jobs:
           exit 1
 
       - name: Configurar Node 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -1010,7 +1019,7 @@ jobs:
 
       - name: Publicar el informe de Playwright
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: informe-e2e
           path: |

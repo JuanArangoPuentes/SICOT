@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Genera el borrador (estado PENDIENTE) de un documento formal del supervisor.
@@ -457,6 +458,14 @@ public class GeneracionDocumentoService {
                     "; las observaciones van tal como las escribió el supervisor (eran demasiado largas para"
                             + " redactarlas con la IA)",
                     "sus notas son demasiado largas para que el Copiloto las redacte en este equipo");
+        }
+
+        // «Ninguna», «todo bien»: la fórmula de siempre, sin esperar minutos al
+        // modelo para que escriba lo mismo (ADR-023).
+        Optional<String> formal = ObservacionesSinModelo.formal(completas);
+        if (formal.isPresent()) {
+            return new Observaciones(formal.get(), false,
+                    "; las observaciones del supervisor («%s») se escribieron sin el modelo".formatted(completas));
         }
 
         String redactado;

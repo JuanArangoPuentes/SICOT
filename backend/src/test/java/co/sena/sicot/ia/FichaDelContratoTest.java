@@ -198,4 +198,82 @@ class FichaDelContratoTest {
         assertThat(ficha.preguntaPorEntregas("¿cómo acuerdo las fechas con el contratista?")).isFalse();
         assertThat(ficha.preguntaPorEntregas("¿cuándo vence el contrato?")).isFalse();
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Cada dato suelto y los bordes de las fechas (MDL-149)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("el objeto, el supervisor y el número, cada uno por su lado")
+    void elObjetoElSupervisorYElNumero() {
+        assertThat(responder("¿cuál es el objeto?").respuesta())
+                .isEqualTo("Objeto: Suministro de materiales para el lote 8.");
+        assertThat(responder("¿quién es el supervisor?").respuesta()).isEqualTo("Supervisor: Alex Zapata.");
+        assertThat(responder("¿cuál es el número del contrato?").respuesta())
+                .isEqualTo("Contrato Nro.: CO1.PCCNTR.7986334.");
+
+        contrato.setSupervisor(null);
+        assertThat(responder("quien supervisa").respuesta()).isEqualTo("Supervisor: sin asignar.");
+    }
+
+    @Test
+    @DisplayName("preguntar por las alertas da el cronograma y el botón, sin decir cuántas hay")
+    void lasAlertas() {
+        ChatResponse r = responder("¿tengo alertas?");
+
+        assertThat(r.respuesta()).isEqualTo("""
+                Cronograma: Va con un atraso de 52 puntos.
+                Las alertas de este contrato están en la pestaña Alertas; con el botón de abajo la abre.""");
+        assertThat(r.accion()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("lo que no es de la ficha (pólizas, «si…», más de 200 letras) sigue de largo")
+    void loQueNoEsDeLaFichaSigueDeLargo() {
+        assertThat(ficha.responder("¿cuál es el valor de la póliza?", contrato, cronograma)).isEmpty();
+        assertThat(ficha.responder("cuanto vale el contrato si lo prorrogan", contrato, cronograma)).isEmpty();
+        assertThat(ficha.responder("cuanto vale el contrato " + "x".repeat(200), contrato, cronograma)).isEmpty();
+        assertThat(ficha.responder("cuanto vale el contrato", null, cronograma)).isEmpty();
+        assertThat(ficha.cubre("¿cuál es el objeto?")).isTrue();
+        assertThat(ficha.cubre("¿qué opina del contratista?")).isFalse();
+    }
+
+    @Test
+    @DisplayName("los días que quedan: hoy, uno, vencido hace un día y un contrato que aún no inicia")
+    void losBordesDeLosDiasQueQuedan() {
+        LocalDate hoy = LocalDate.of(2026, 10, 1);
+        assertThat(FichaDelContrato.diasRestantes(null, hoy, hoy)).isEqualTo("Hoy es 01/10/2026: el plazo termina hoy.");
+        assertThat(FichaDelContrato.diasRestantes(null, hoy.plusDays(1), hoy))
+                .isEqualTo("Hoy es 01/10/2026: queda 1 día calendario hasta la fecha de terminación.");
+        assertThat(FichaDelContrato.diasRestantes(null, hoy.minusDays(1), hoy))
+                .isEqualTo("Hoy es 01/10/2026: el plazo terminó hace 1 día.");
+        assertThat(FichaDelContrato.diasRestantes(hoy.plusDays(5), hoy.plusDays(90), hoy))
+                .isEqualTo("Hoy es 01/10/2026: quedan 90 días calendario hasta la fecha de terminación. El contrato "
+                        + "todavía no ha iniciado: empieza en 5 días.");
+    }
+
+    @Test
+    @DisplayName("las entregas: hoy es una, o ya pasaron todas")
+    void losBordesDeLasEntregas() {
+        LocalDate hoy = LocalDate.of(2026, 10, 1);
+        List<EntregaAcordada> dos = List.of(
+                new EntregaAcordada(contrato, 1, LocalDate.of(2026, 9, 1), "Ítems 1 a 20"),
+                new EntregaAcordada(contrato, 2, hoy, "Ítems 21 a 35"));
+
+        assertThat(FichaDelContrato.entregas(dos, hoy)).endsWith("\nHoy es la entrega n.º 2.");
+        assertThat(FichaDelContrato.entregas(dos, hoy.plusDays(3)))
+                .endsWith("\nTodas ya pasaron: la última fue el 01/10/2026.");
+        assertThat(FichaDelContrato.entregas(List.of(dos.get(1)), hoy.minusDays(1)))
+                .endsWith("\nLa próxima es la n.º 2, el 01/10/2026 (en 1 día).");
+    }
+
+    @Test
+    @DisplayName("el teléfono del contratista sale cuando está registrado")
+    void elTelefonoDelContratista() {
+        contrato.setTelefonoContratista(" 3001234567 ");
+        contrato.setCorreoContratista("ventas@supernova.example");
+
+        assertThat(responder("datos del contratista").respuesta())
+                .endsWith("Correo del contratista: ventas@supernova.example. Teléfono: 3001234567.");
+    }
 }

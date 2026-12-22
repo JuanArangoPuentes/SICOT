@@ -163,6 +163,54 @@ class CopilotoChatServiceTest {
     }
 
     /**
+     * MDL-188: con la Bandeja en «Paso 3 de 6 — Inspección», el modelo contestó
+     * como si el contrato fuera en el paso 4. Con un sub-paso del 4 abierto
+     * antes de tiempo, los dos pasos quedan «en curso»; el prompt los listaba
+     * con sus sub-pasos y no decía cuál era el actual.
+     */
+    @Test
+    @DisplayName("con dos pasos en curso, el prompt nombra el de la Bandeja y solo detalla ese (MDL-188)")
+    void conDosPasosEnCursoElPromptNombraElDeLaBandeja() {
+        given(etapaService.listarPorContrato(1L)).willReturn(contratoEnElPaso3ConEl4Adelantado());
+
+        servicio.responder(1L, "¿cómo documento una visita de inspección al contratista?", null);
+
+        assertThat(promptCapturado())
+                .contains("El contrato va en el paso 3 de 6 (Inspección): responda sobre ese paso, salvo que el "
+                        + "supervisor pregunte por otro.")
+                .contains("3.1 Verificación física de la entrega: completado")
+                .contains("3.2 Evidencia fotográfica: pendiente")
+                .contains("Paso 4, Recepción: en curso (33 %), con algún sub-paso adelantado; no es el paso actual.")
+                .doesNotContain("4.1 Verificar la planilla PILA: completado")
+                .doesNotContain("4.2 Verificar la factura electrónica: pendiente");
+    }
+
+    @Test
+    @DisplayName("el paso actual sigue la regla de la Bandeja: primero el en curso, luego el que tiene algo sin cerrar")
+    void elPasoActualSigueLaReglaDeLaBandeja() {
+        List<EtapaResponse> conDosEnCurso = contratoEnElPaso3ConEl4Adelantado();
+        assertThat(CopilotoChatService.pasoActual(conDosEnCurso)).map(EtapaResponse::numero).contains(3);
+
+        // Ninguno «en curso» (p. ej. un sub-paso reabierto en un paso cerrado):
+        // el primero con un sub-paso sin completar.
+        List<EtapaResponse> sinEnCurso = List.of(
+                new EtapaResponse(1L, 1, "Designación", EstadoEtapa.COMPLETADA, 100, List.of(
+                        new SubetapaResponse(11L, "1.1", "Designación", null, EstadoSubetapa.COMPLETADA, "Apoyo"))),
+                new EtapaResponse(2L, 2, "Acta de Inicio", EstadoEtapa.PENDIENTE, 0, List.of(
+                        new SubetapaResponse(21L, "2.1", "Acta", null, EstadoSubetapa.PENDIENTE, "Supervisor"))));
+        assertThat(CopilotoChatService.pasoActual(sinEnCurso)).map(EtapaResponse::numero).contains(2);
+        assertThat(CopilotoChatService.estadoEnPocasLineas(sinEnCurso))
+                .contains("El contrato va en el paso 2 de 2 (Acta de Inicio)")
+                .contains("  2.1 Acta: pendiente");
+
+        List<EtapaResponse> cerrado = List.of(sinEnCurso.get(0));
+        assertThat(CopilotoChatService.pasoActual(cerrado)).isEmpty();
+        assertThat(CopilotoChatService.estadoEnPocasLineas(cerrado))
+                .endsWith("\nTodos los pasos están completados.");
+        assertThat(CopilotoChatService.pasoActual(null)).isEmpty();
+    }
+
+    /**
      * La limitación de la interfaz —no existe forma de adjuntar archivos en un
      * sub-paso de verificación— es real y va en el prompt a propósito: sin ella
      * el modelo sugiere «súbalo en SICOT», que es una instrucción imposible de
@@ -212,7 +260,9 @@ class CopilotoChatServiceTest {
      */
     @Test
     void elPromptDiceQueEn31Y32SiSeCarganLasFotosDeLaEntrega() {
-        servicio.responder(1L, "¿dónde subo la foto de la entrega?", null);
+        // «¿Dónde subo la foto de la entrega?» ya no llega al modelo desde el
+        // 21-12-2026 (la contesta OrdenDelSupervisor, ADR-023); esta sí.
+        servicio.responder(1L, "el contratista mandó las fotos por WhatsApp, ¿sirven igual?", null);
 
         // Y desde el 15-10-2026 también se carga algo en el 2.1: el acta firmada
         // y la evidencia de su envío. Decir que 3.1 y 3.2 eran los únicos
@@ -329,7 +379,7 @@ class CopilotoChatServiceTest {
     void unContratoSinContratistaSeDeclaraSinRegistrarEnVezDeQuedarEnBlanco() {
         contrato.setContratista(null);
 
-        servicio.responder(1L, "hola", null);
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", null);
 
         assertThat(promptCapturado()).contains("Contratista: sin registrar");
     }
@@ -400,7 +450,7 @@ class CopilotoChatServiceTest {
 
     @Test
     void unHistorialVacioNoAnadeUnBloqueDeConversacionPrevia() {
-        servicio.responder(1L, "hola", List.of());
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", List.of());
 
         assertThat(promptCapturado()).doesNotContain("CONVERSACIÓN PREVIA");
     }
@@ -411,7 +461,7 @@ class CopilotoChatServiceTest {
                 new ChatTurno("user", "   "),
                 new ChatTurno("ai", null));
 
-        servicio.responder(1L, "hola", historial);
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", historial);
 
         assertThat(promptCapturado()).doesNotContain("CONVERSACIÓN PREVIA");
     }
@@ -457,7 +507,7 @@ class CopilotoChatServiceTest {
 
     @Test
     void seLePideTextoLibreAlModeloYNoJson() {
-        servicio.responder(1L, "hola", null);
+        servicio.responder(1L, "¿qué riesgos ve en este contrato?", null);
 
         verify(ollamaClient).generar(anyString(), org.mockito.ArgumentMatchers.eq(false));
     }
@@ -771,6 +821,26 @@ class CopilotoChatServiceTest {
         verify(ollamaClient, never()).generar(anyString(), anyBoolean());
     }
 
+    /**
+     * Los cinco mensajes con que MDL-248 describe al supervisor en el teléfono,
+     * tal como los escribe: sin tildes, sin signos y con «q» por «que». Todos
+     * tienen respuesta en lo que SICOT ya sabe, así que ninguno espera al modelo.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"genera el acta de inicio", "llevame al paso 3", "muestrame las alertas",
+            "cuanto vale el contrato", "en q paso voy", "Llévame al paso 3", "Cuánto vale el contrato?",
+            "¿En qué paso voy?"})
+    @DisplayName("las órdenes cortas del teléfono (MDL-248) se contestan sin modelo")
+    void lasOrdenesCortasDelTelefonoSeContestanSinModelo(String mensaje) {
+        given(etapaService.listarPorContrato(1L)).willReturn(contratoEnElPaso2());
+
+        ChatResponse r = servicio.responder(1L, mensaje, null);
+
+        assertThat(r.fuente()).as(mensaje).isEqualTo(ChatResponse.Fuente.SISTEMA);
+        assertThat(r.respuesta()).as(mensaje).isNotBlank();
+        verify(ollamaClient, never()).generar(anyString(), anyBoolean());
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // Preguntas dobles: ninguna mitad desaparece sin aviso
     // ─────────────────────────────────────────────────────────────────────────
@@ -785,14 +855,140 @@ class CopilotoChatServiceTest {
         verify(ollamaClient, never()).generar(anyString(), anyBoolean());
     }
 
+    /**
+     * Hasta el 21-12-2026 se le pedía que la preguntara aparte, y eso costaba
+     * la misma inferencia y una vuelta más (ADR-023). Ahora la parte exacta
+     * sale del atajo y solo el resto va al modelo.
+     */
     @Test
-    @DisplayName("si ningún atajo contesta la segunda mitad, se pide que la pregunte aparte")
-    void laSegundaMitadSinAtajoSeAvisa() {
-        String r = servicio.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null).respuesta();
+    @DisplayName("si ningún atajo contesta la segunda mitad, va al modelo ella sola")
+    void laSegundaMitadSinAtajoVaAlModeloElla() {
+        ChatResponse r = servicio.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null);
 
-        assertThat(r).startsWith("Acta de Inicio (GCCON-F-018).")
-                .endsWith("Sobre «dónde consigo la póliza»: pregúntemelo por separado y se lo respondo.");
+        assertThat(r.respuesta()).startsWith("Acta de Inicio (GCCON-F-018).")
+                .endsWith("\n\nTodavía no, le falta 4.2.")
+                .doesNotContain("pregúntemelo por separado");
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.MODELO);
+        String pregunta = bloqueDeLaPregunta(promptCapturado());
+        assertThat(pregunta).contains("dónde consigo la póliza").doesNotContain("acta de inicio");
+    }
+
+    @Test
+    @DisplayName("un caso contado después de una pregunta común no se pierde: va al modelo")
+    void elCasoDespuesDeUnaPreguntaComunNoSePierde() {
+        ChatResponse r = servicio.responder(1L,
+                "¿Cuánto vale el contrato? Y el contratista entregó incompleto, ¿qué hago?", null);
+
+        assertThat(r.respuesta()).startsWith("Valor del contrato: $10.000.000,00")
+                .endsWith("Todavía no, le falta 4.2.");
+        assertThat(bloqueDeLaPregunta(promptCapturado()))
+                .contains("el contratista entregó incompleto")
+                .doesNotContain("Cuánto vale");
+    }
+
+    /**
+     * La parte exacta no se adelanta como trozo: con el primer trozo dejan de
+     * salir los avisos de espera, y un proxy cortaría mientras el modelo lee.
+     */
+    @Test
+    @DisplayName("en vivo, los trozos son solo del modelo y la respuesta final une las dos partes")
+    void enVivoLosTrozosSonDelModeloYLaFinalLasUne() {
+        given(ollamaClient.generarEnVivo(anyString(), org.mockito.ArgumentMatchers.any())).willAnswer(i -> {
+            java.util.function.Consumer<String> alEscribir = i.getArgument(1);
+            alEscribir.accept("Revise la póliza ");
+            alEscribir.accept("en el SECOP II.");
+            return "Revise la póliza en el SECOP II.";
+        });
+        List<String> trozos = new ArrayList<>();
+
+        ChatResponse r = servicio.atender(1L, new ChatRequest("¿Qué es el acta de inicio y dónde consigo la póliza?",
+                null, null, null), trozos::add);
+
+        assertThat(trozos).containsExactly("Revise la póliza ", "en el SECOP II.");
+        assertThat(r.respuesta()).startsWith("Acta de Inicio (GCCON-F-018).")
+                .endsWith("\n\nRevise la póliza en el SECOP II.");
+    }
+
+    @Test
+    @DisplayName("si el modelo no está, la parte exacta de un mensaje mixto no se pierde")
+    void siElModeloNoEstaLaParteExactaNoSePierde() {
+        given(ollamaClient.generar(anyString(), anyBoolean()))
+                .willThrow(new IaNoDisponibleException("Ollama no responde"));
+
+        ChatResponse r = servicio.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null);
+
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.SISTEMA);
+        assertThat(r.respuesta()).startsWith("Acta de Inicio (GCCON-F-018).")
+                .endsWith("Sobre «dónde consigo la póliza»: el modelo de IA no está disponible en este momento. "
+                        + "Vuelva a preguntármelo en unos minutos.");
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ADR-023: lo común sin IA, y cada mensaje anota su camino
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @ParameterizedTest(name = "«{0}» no toca el modelo")
+    @ValueSource(strings = {"hola", "gracias", "¿quién eres?", "¿qué porcentaje llevo?", "¿qué documentos tengo?",
+            "¿cómo firmo el informe de supervisión?", "¿cómo cambio mi contraseña?", "¿qué es el RUT?",
+            "¿qué hora es?"})
+    @DisplayName("las preguntas comunes medidas el 21-12-2026 se contestan sin modelo")
+    void lasPreguntasComunesNoTocanElModelo(String pregunta) {
+        ChatResponse r = servicio.responder(1L, pregunta, null);
+
+        assertThat(r.fuente()).isEqualTo(ChatResponse.Fuente.SISTEMA);
         verify(ollamaClient, never()).generar(anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("cada mensaje anota por qué camino se contestó, y la revisión cuenta como IA")
+    void cadaMensajeAnotaSuCamino() {
+        RegistroDeRutas registro = new RegistroDeRutas();
+        CopilotoChatService conRegistro = new CopilotoChatService(contratoService, etapaService, ollamaClient,
+                new GuiaDelPasoActual(), new FichaDeDocumentoFormal(), new FichaDelContrato(reloj),
+                new OrdenDelSupervisor(), cronogramaService, documentoService, reloj,
+                new RespuestasFrecuentes(reloj, new GuiaDelPasoActual()), registro, 5);
+
+        conRegistro.responder(1L, "hola", null);
+        conRegistro.responder(1L, "¿en qué paso voy?", null);
+        conRegistro.responder(1L, "¿qué porcentaje llevo?", null);
+        conRegistro.responder(1L, "¿qué riesgos ve en este contrato?", null);
+        conRegistro.responder(1L, "¿Qué es el acta de inicio y dónde consigo la póliza?", null);
+
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.CONVERSACION)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.GUIA_DEL_PASO)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.FRECUENTE)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.MODELO)).isEqualTo(1);
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.MIXTA)).isEqualTo(1);
+        assertThat(registro.proporcionSinIa()).isEqualTo(3.0 / 5);
+    }
+
+    /**
+     * El precalentado mandaba «hola» por responder(); desde que «hola» lo
+     * contesta RespuestasFrecuentes, eso habría dejado el precalentado sin
+     * calentar nada. Tiene que seguir llegando al modelo, con el prefijo del
+     * contrato, y sin contarse como una pregunta del supervisor.
+     */
+    @Test
+    @DisplayName("el precalentado sigue llegando al modelo aunque «hola» ya no lo necesite")
+    void elPrecalentadoSigueLlegandoAlModelo() {
+        RegistroDeRutas registro = new RegistroDeRutas();
+        CopilotoChatService conRegistro = new CopilotoChatService(contratoService, etapaService, ollamaClient,
+                new GuiaDelPasoActual(), new FichaDeDocumentoFormal(), new FichaDelContrato(reloj),
+                new OrdenDelSupervisor(), cronogramaService, documentoService, reloj,
+                new RespuestasFrecuentes(reloj, new GuiaDelPasoActual()), registro, 5);
+
+        conRegistro.precalentar(1L);
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(ollamaClient, timeout(5_000)).generar(prompt.capture(), anyBoolean());
+        assertThat(prompt.getValue()).contains("CO1.PCCNTR.7986334").contains("hola");
+        assertThat(registro.proporcionSinIa()).isZero();
+        assertThat(registro.cuantos(RegistroDeRutas.Ruta.MODELO)).isZero();
+    }
+
+    private static String bloqueDeLaPregunta(String prompt) {
+        int desde = prompt.indexOf("PREGUNTA DEL SUPERVISOR");
+        return prompt.substring(desde, prompt.indexOf("Recuerde:", desde));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1063,6 +1259,33 @@ class CopilotoChatServiceTest {
                                 EstadoSubetapa.PENDIENTE, "Supervisor"),
                         new SubetapaResponse(43L, "4.3", "Firma del Acta de Recibo (GIL-F-010)", null,
                                 EstadoSubetapa.PENDIENTE, "Supervisor"))));
+    }
+
+    /**
+     * Va en el paso 3 (la Bandeja dice «Paso 3 de 6 — Inspección») y tiene el
+     * 4.1 cerrado antes de tiempo, así que el paso 4 también está «en curso».
+     */
+    private static List<EtapaResponse> contratoEnElPaso3ConEl4Adelantado() {
+        return List.of(
+                new EtapaResponse(1L, 1, "Designación de la supervisión", EstadoEtapa.COMPLETADA, 100, List.of(
+                        new SubetapaResponse(11L, "1.1", "Designación", null, EstadoSubetapa.COMPLETADA, "Apoyo"))),
+                new EtapaResponse(2L, 2, "Acta de Inicio", EstadoEtapa.COMPLETADA, 100, List.of(
+                        new SubetapaResponse(21L, "2.1", "Acta de Inicio", null, EstadoSubetapa.COMPLETADA,
+                                "Supervisor"))),
+                new EtapaResponse(3L, 3, "Inspección", EstadoEtapa.EN_CURSO, 50, List.of(
+                        new SubetapaResponse(31L, "3.1", "Verificación física de la entrega", null,
+                                EstadoSubetapa.COMPLETADA, "Supervisor"),
+                        new SubetapaResponse(32L, "3.2", "Evidencia fotográfica", null,
+                                EstadoSubetapa.PENDIENTE, "Supervisor"))),
+                new EtapaResponse(4L, 4, "Recepción", EstadoEtapa.EN_CURSO, 33, List.of(
+                        new SubetapaResponse(41L, "4.1", "Verificar la planilla PILA", null,
+                                EstadoSubetapa.COMPLETADA, "Supervisor"),
+                        new SubetapaResponse(42L, "4.2", "Verificar la factura electrónica", null,
+                                EstadoSubetapa.PENDIENTE, "Supervisor"),
+                        new SubetapaResponse(43L, "4.3", "Firma del Acta de Recibo", null,
+                                EstadoSubetapa.PENDIENTE, "Supervisor"))),
+                new EtapaResponse(5L, 5, "Certificación", EstadoEtapa.PENDIENTE, 0, List.of()),
+                new EtapaResponse(6L, 6, "Cierre", EstadoEtapa.PENDIENTE, 0, List.of()));
     }
 
     /** Un reloj que la prueba hace avanzar, para la caducidad de las respuestas guardadas. */

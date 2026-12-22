@@ -525,8 +525,8 @@ class GuiaDelPasoActualTest {
                 Sub-paso 2.3: Verificación de especificaciones en SECOP II, del paso 2: INICIO — Acta de Inicio y \
                 arranque (GCCON-F-018).
 
-                Qué es: Con el enlace del proceso, verificar en el SECOP II las cantidades, las especificaciones y \
-                los valores del contrato, y compararlos con lo que está registrado en SICOT.
+                Qué es: Entrando al contrato en el SECOP II con su usuario, verificar las cantidades, las \
+                especificaciones y los valores del contrato, y compararlos con lo que está registrado en SICOT.
 
                 Para qué sirve: Es lo que le deja empezar a supervisar sobre datos ciertos: lo que reciba después \
                 se compara contra esto. SICOT le muestra lo que publica el SECOP y le señala lo que no coincide.
@@ -534,9 +534,10 @@ class GuiaDelPasoActualTest {
                 Responsable: Supervisor.
 
                 En SICOT: debajo de este sub-paso verá lo que el SECOP II publica del contrato y lo que no coincide \
-                con lo registrado en SICOT. Las cantidades y las especificaciones no vienen en esos datos: abra el \
-                proceso en el SECOP II con el enlace del sub-paso y revíselas en la oferta económica y el estudio \
-                previo del expediente; cuando esté todo revisado, márquelo como completado.
+                con lo registrado en SICOT. Las cantidades y las especificaciones no vienen en esos datos: entre al \
+                SECOP II con su usuario, haga clic en «Contratos», busque el número del contrato y haga clic en \
+                «Detalle» (los pasos, con capturas, están debajo de este sub-paso), y revíselas en la oferta \
+                económica y el estudio previo; cuando esté todo revisado, márquelo como completado.
 
                 Cómo va: está pendiente. Antes de él, en ese mismo paso, sigue pendiente:
 

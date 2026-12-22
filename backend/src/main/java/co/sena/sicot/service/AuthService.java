@@ -221,6 +221,42 @@ public class AuthService {
                 guardado.getEmail(), guardado.getRol(), guardado.isContrasenaTemporal());
     }
 
+    /**
+     * Confirma que esa contraseña es la de esa cuenta, sin cambiar nada.
+     *
+     * <p>Es la reautenticación que exige firmar un documento (revisión del
+     * 16-12-2026, a pedido de Juan): la sesión abierta demuestra quién entró
+     * hace hasta 8 horas, no quién está frente al teclado en este instante. Un
+     * equipo con la sesión abierta y sin bloquear dejaba firmar a cualquiera a
+     * nombre del supervisor, sin que nada lo distinguiera de una firma
+     * legítima.
+     *
+     * <p>Mismo límite de intentos que el login y el cambio de contraseña
+     * ({@link LoginAttemptService}): sin él, «firmar» sería una forma más de
+     * adivinar la contraseña sin que nada la frene.
+     *
+     * @param origen dirección de red de la petición, para el límite por IP
+     * @throws BusinessException si la contraseña no es correcta. 400 y no 401:
+     *         la sesión sigue siendo válida, lo que falla es un dato del
+     *         formulario, y un 401 haría que la aplicación cerrara la sesión.
+     */
+    public void confirmarContrasena(Usuario usuario, String contrasena, String origen) {
+        String correo = usuario.getEmail();
+        loginAttemptService.reservarIntento(correo, origen);
+        boolean correcta;
+        try {
+            correcta = coincide(contrasena, usuario.getPassword());
+        } catch (RuntimeException e) {
+            loginAttemptService.liberarIntento(correo, origen);
+            throw e;
+        }
+        if (!correcta) {
+            log.warn("Reautenticación para firmar rechazada para {}: la contraseña no coincide.", correo);
+            throw new BusinessException("La contraseña no es correcta: no se firmó.");
+        }
+        loginAttemptService.registrarExito(correo, origen);
+    }
+
     private boolean coincide(String password, String hash) {
         // Una contraseña pegada desde el correo de credenciales (o desde un
         // chat) suele arrastrar un espacio al final, que no se ve en el campo.
