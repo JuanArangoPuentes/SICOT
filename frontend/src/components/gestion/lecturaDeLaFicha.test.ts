@@ -16,6 +16,13 @@ describe('parseValor', () => {
     expect(parseValor('1.234')).toBe(1234)
   })
 
+  it('lee la coma de miles y el punto decimal, como lo muestra el SECOP, sin multiplicar por cien', () => {
+    expect(parseValor('45,900,300.00')).toBe(45900300)
+    expect(parseValor('$ 29,462.51')).toBe(29462.51)
+    expect(parseValor('$45,900,300')).toBe(45900300)
+    expect(parseValor('1,500')).toBe(1500)
+  })
+
   it('saca la cifra del texto que trae la extracción', () => {
     expect(parseValor('DIEZ MILLONES DE PESOS ($10.000.000 COP)')).toBe(10000000)
   })
