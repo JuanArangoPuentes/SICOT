@@ -249,6 +249,15 @@ describe('Bandeja', () => {
       expect(screen.getByText('No se pudieron consultar las alertas del contrato')).toBeInTheDocument()
     })
 
+    // «Recargue la página» no sirve en la app de escritorio ni en el teléfono.
+    it('si no se pudieron consultar las alertas, deja volver a consultarlas', () => {
+      const onReintentarAlertas = vi.fn()
+      montar({ errorAlertas: true, onReintentarAlertas })
+      expect(screen.queryByText(/Recargue la página/)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Volver a consultar' }))
+      expect(onReintentarAlertas).toHaveBeenCalled()
+    })
+
     it('cuenta el total y los críticos, y pinta la etiqueta de cada severidad', () => {
       montar({
         items: [

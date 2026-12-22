@@ -197,6 +197,7 @@ export default function Bandeja({
   avanceGlobal,
   items,
   errorAlertas,
+  onReintentarAlertas,
   cronograma,
   registros,
   onIrAContrato,
@@ -216,6 +217,8 @@ export default function Bandeja({
   items: ItemBandeja[]
   /** El servicio de alertas no respondió: no se puede afirmar que no haya ninguna. */
   errorAlertas: boolean
+  /** Vuelve a pedir las alertas. «Recargue la página» no sirve en la app de escritorio ni en el teléfono. */
+  onReintentarAlertas?: () => void
   /**
    * El cronograma lo calcula el backend (FR-002): aquí solo se pinta. `null`
    * mientras no ha llegado o el contrato no tiene datos suficientes — en ese
@@ -593,8 +596,18 @@ export default function Bandeja({
                     No se pudieron consultar las alertas del contrato
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.5 }}>
-                    Puede haber alertas pendientes que no se están mostrando aquí. Recargue la página para reintentar.
+                    Puede haber alertas pendientes que no se están mostrando aquí.
                   </div>
+                  {onReintentarAlertas && (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={onReintentarAlertas}
+                      style={{ marginTop: 8, padding: '6px 12px', fontSize: 12 }}
+                    >
+                      Volver a consultar
+                    </button>
+                  )}
                 </div>
               </div>
             )}

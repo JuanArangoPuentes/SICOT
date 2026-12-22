@@ -161,6 +161,19 @@ describe('AdminPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron consultar las cuentas')
   })
 
+  // «Recargue la página» no sirve en la app de escritorio ni en el teléfono.
+  it('si no se pudieron consultar las cuentas, «Volver a consultar» las pide otra vez', async () => {
+    const { getUsuarios } = await import('@/services/usuarioService')
+    vi.mocked(getUsuarios).mockRejectedValueOnce(new Error('servidor caído')).mockResolvedValueOnce([ALEX])
+
+    montar({ vista: 'usuarios' })
+    const aviso = await screen.findByRole('alert')
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Volver a consultar' }))
+
+    expect(await screen.findByText(ALEX.email)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   describe('la firma del supervisor desde el avance', () => {
     it('al supervisor sin firma se le asigna desde su propia tarjeta', async () => {
       const { getSeguimiento } = await import('@/services/seguimientoService')
@@ -306,6 +319,18 @@ describe('AdminPanel', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron consultar las firmas')
       expect(screen.queryByText('Aún no hay firmas asignadas')).not.toBeInTheDocument()
+    })
+
+    it('si no se pudieron consultar las firmas, «Volver a consultar» las pide otra vez', async () => {
+      const { getFirmas } = await import('@/services/firmaService')
+      vi.mocked(getFirmas).mockRejectedValueOnce(new Error('servidor caído')).mockResolvedValueOnce([])
+
+      montar({ vista: 'firmas' })
+      const aviso = await screen.findByRole('alert')
+      fireEvent.click(within(aviso).getByRole('button', { name: 'Volver a consultar' }))
+
+      expect(await screen.findByText('Aún no hay firmas asignadas')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
   })
 

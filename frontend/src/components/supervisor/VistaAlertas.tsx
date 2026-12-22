@@ -16,6 +16,7 @@ export default function VistaAlertas({
   alertaCronograma,
   alertasApi,
   errorAlertas,
+  onReintentarAlertas,
   destinoDe,
   onIrA,
 }: {
@@ -23,6 +24,8 @@ export default function VistaAlertas({
   alertaCronograma: LiveAlert | null
   alertasApi: AlertaResponse[]
   errorAlertas: boolean
+  /** Vuelve a pedir las alertas. «Recargue la página» no sirve en la app de escritorio ni en el teléfono. */
+  onReintentarAlertas?: () => void
   destinoDe: (tipo: TipoAlerta) => DestinoDeAlerta | null
   onIrA: (destino: DestinoDeAlerta) => void
 }) {
@@ -97,8 +100,18 @@ export default function VistaAlertas({
             No se pudieron consultar las alertas
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-            Puede haber alertas pendientes que no se están mostrando. Recargue la página para reintentar.
+            Puede haber alertas pendientes que no se están mostrando.
           </div>
+          {onReintentarAlertas && (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={onReintentarAlertas}
+              style={{ marginTop: 10, padding: '6px 12px', fontSize: 12 }}
+            >
+              Volver a consultar
+            </button>
+          )}
         </div>
       ) : (
         alertasApi.filter((a) => !a.leida).length === 0 &&
