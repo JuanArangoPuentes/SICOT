@@ -163,6 +163,54 @@ class CopilotoChatServiceTest {
     }
 
     /**
+     * MDL-188: con la Bandeja en «Paso 3 de 6 — Inspección», el modelo contestó
+     * como si el contrato fuera en el paso 4. Con un sub-paso del 4 abierto
+     * antes de tiempo, los dos pasos quedan «en curso»; el prompt los listaba
+     * con sus sub-pasos y no decía cuál era el actual.
+     */
+    @Test
+    @DisplayName("con dos pasos en curso, el prompt nombra el de la Bandeja y solo detalla ese (MDL-188)")
+    void conDosPasosEnCursoElPromptNombraElDeLaBandeja() {
+        given(etapaService.listarPorContrato(1L)).willReturn(contratoEnElPaso3ConEl4Adelantado());
+
+        servicio.responder(1L, "¿cómo documento una visita de inspección al contratista?", null);
+
+        assertThat(promptCapturado())
+                .contains("El contrato va en el paso 3 de 6 (Inspección): responda sobre ese paso, salvo que el "
+                        + "supervisor pregunte por otro.")
+                .contains("3.1 Verificación física de la entrega: completado")
+                .contains("3.2 Evidencia fotográfica: pendiente")
+                .contains("Paso 4, Recepción: en curso (33 %), con algún sub-paso adelantado; no es el paso actual.")
+                .doesNotContain("4.1 Verificar la planilla PILA: completado")
+                .doesNotContain("4.2 Verificar la factura electrónica: pendiente");
+    }
+
+    @Test
+    @DisplayName("el paso actual sigue la regla de la Bandeja: primero el en curso, luego el que tiene algo sin cerrar")
+    void elPasoActualSigueLaReglaDeLaBandeja() {
+        List<EtapaResponse> conDosEnCurso = contratoEnElPaso3ConEl4Adelantado();
+        assertThat(CopilotoChatService.pasoActual(conDosEnCurso)).map(EtapaResponse::numero).contains(3);
+
+        // Ninguno «en curso» (p. ej. un sub-paso reabierto en un paso cerrado):
+        // el primero con un sub-paso sin completar.
+        List<EtapaResponse> sinEnCurso = List.of(
+                new EtapaResponse(1L, 1, "Designación", EstadoEtapa.COMPLETADA, 100, List.of(
+                        new SubetapaResponse(11L, "1.1", "Designación", null, EstadoSubetapa.COMPLETADA, "Apoyo"))),
+                new EtapaResponse(2L, 2, "Acta de Inicio", EstadoEtapa.PENDIENTE, 0, List.of(
+                        new SubetapaResponse(21L, "2.1", "Acta", null, EstadoSubetapa.PENDIENTE, "Supervisor"))));
+        assertThat(CopilotoChatService.pasoActual(sinEnCurso)).map(EtapaResponse::numero).contains(2);
+        assertThat(CopilotoChatService.estadoEnPocasLineas(sinEnCurso))
+                .contains("El contrato va en el paso 2 de 2 (Acta de Inicio)")
+                .contains("  2.1 Acta: pendiente");
+
+        List<EtapaResponse> cerrado = List.of(sinEnCurso.get(0));
+        assertThat(CopilotoChatService.pasoActual(cerrado)).isEmpty();
+        assertThat(CopilotoChatService.estadoEnPocasLineas(cerrado))
+                .endsWith("\nTodos los pasos están completados.");
+        assertThat(CopilotoChatService.pasoActual(null)).isEmpty();
+    }
+
+    /**
      * La limitación de la interfaz —no existe forma de adjuntar archivos en un
      * sub-paso de verificación— es real y va en el prompt a propósito: sin ella
      * el modelo sugiere «súbalo en SICOT», que es una instrucción imposible de
@@ -1191,6 +1239,33 @@ class CopilotoChatServiceTest {
                                 EstadoSubetapa.PENDIENTE, "Supervisor"),
                         new SubetapaResponse(43L, "4.3", "Firma del Acta de Recibo (GIL-F-010)", null,
                                 EstadoSubetapa.PENDIENTE, "Supervisor"))));
+    }
+
+    /**
+     * Va en el paso 3 (la Bandeja dice «Paso 3 de 6 — Inspección») y tiene el
+     * 4.1 cerrado antes de tiempo, así que el paso 4 también está «en curso».
+     */
+    private static List<EtapaResponse> contratoEnElPaso3ConEl4Adelantado() {
+        return List.of(
+                new EtapaResponse(1L, 1, "Designación de la supervisión", EstadoEtapa.COMPLETADA, 100, List.of(
+                        new SubetapaResponse(11L, "1.1", "Designación", null, EstadoSubetapa.COMPLETADA, "Apoyo"))),
+                new EtapaResponse(2L, 2, "Acta de Inicio", EstadoEtapa.COMPLETADA, 100, List.of(
+                        new SubetapaResponse(21L, "2.1", "Acta de Inicio", null, EstadoSubetapa.COMPLETADA,
+                                "Supervisor"))),
+                new EtapaResponse(3L, 3, "Inspección", EstadoEtapa.EN_CURSO, 50, List.of(
+                        new SubetapaResponse(31L, "3.1", "Verificación física de la entrega", null,
+                                EstadoSubetapa.COMPLETADA, "Supervisor"),
+                        new SubetapaResponse(32L, "3.2", "Evidencia fotográfica", null,
+                                EstadoSubetapa.PENDIENTE, "Supervisor"))),
+                new EtapaResponse(4L, 4, "Recepción", EstadoEtapa.EN_CURSO, 33, List.of(
+                        new SubetapaResponse(41L, "4.1", "Verificar la planilla PILA", null,
+                                EstadoSubetapa.COMPLETADA, "Supervisor"),
+                        new SubetapaResponse(42L, "4.2", "Verificar la factura electrónica", null,
+                                EstadoSubetapa.PENDIENTE, "Supervisor"),
+                        new SubetapaResponse(43L, "4.3", "Firma del Acta de Recibo", null,
+                                EstadoSubetapa.PENDIENTE, "Supervisor"))),
+                new EtapaResponse(5L, 5, "Certificación", EstadoEtapa.PENDIENTE, 0, List.of()),
+                new EtapaResponse(6L, 6, "Cierre", EstadoEtapa.PENDIENTE, 0, List.of()));
     }
 
     /** Un reloj que la prueba hace avanzar, para la caducidad de las respuestas guardadas. */

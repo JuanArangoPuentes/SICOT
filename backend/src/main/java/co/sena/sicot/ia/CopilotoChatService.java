@@ -8,6 +8,7 @@ import co.sena.sicot.dto.ia.ChatRequest.ChatTurno;
 import co.sena.sicot.dto.ia.ChatResponse;
 import co.sena.sicot.entity.Contrato;
 import co.sena.sicot.entity.enums.EstadoEtapa;
+import co.sena.sicot.entity.enums.EstadoSubetapa;
 import co.sena.sicot.exception.ResourceNotFoundException;
 import co.sena.sicot.service.ContratoService;
 import co.sena.sicot.service.Cronograma;
@@ -838,27 +839,71 @@ public class CopilotoChatService {
     }
 
     /**
-     * El estado del contrato en pocas líneas: cada paso con su estado, y solo
-     * los sub-pasos del que está en curso. Los nombres de todos los sub-pasos
-     * ya van en las instrucciones; repetir aquí los 21 con su estado costaba
-     * unos 450 tokens por pregunta. Los del paso en curso se copian de la base
-     * y no de las instrucciones: en un contrato de antes del 15-10-2026 se
-     * llaman distinto.
+     * El estado del contrato en pocas líneas: cada paso con su estado, los
+     * sub-pasos solo del paso actual, y una frase que dice cuál es. Los nombres
+     * de todos los sub-pasos ya van en las instrucciones; repetir aquí los 21
+     * con su estado costaba unos 450 tokens por pregunta. Los del paso actual
+     * se copian de la base y no de las instrucciones: en un contrato de antes
+     * del 15-10-2026 se llaman distinto.
+     *
+     * <p>MDL-188 (18-09-2026): con la Bandeja en «Paso 3 de 6 — Inspección»,
+     * dos preguntas libres se contestaron como si el contrato fuera en el paso
+     * 4. Un sub-paso del 4 abierto antes de tiempo deja ese paso también «en
+     * curso», y el prompt listaba los dos con sus sub-pasos sin decir cuál era
+     * el actual: un modelo pequeño escogía el de más abajo. Ahora el paso
+     * actual se calcula con la misma regla que la Bandeja
+     * ({@link #pasoActual}), solo él lleva sus sub-pasos, y la frase final lo
+     * nombra.
      */
     static String estadoEnPocasLineas(List<EtapaResponse> etapas) {
+        Optional<EtapaResponse> actual = pasoActual(etapas);
         StringBuilder sb = new StringBuilder("Estado de este contrato en SICOT:");
         for (EtapaResponse e : etapas) {
             sb.append("\nPaso %d, %s: %s".formatted(e.numero(), e.nombre(), estadoDe(e.estado())));
-            if (e.estado() == EstadoEtapa.EN_CURSO && e.subEtapas() != null) {
-                sb.append(" (%d %%).".formatted(e.porcentaje()));
+            boolean esElActual = actual.isPresent() && actual.get() == e;
+            if (e.estado() == EstadoEtapa.EN_CURSO) {
+                sb.append(" (%d %%)".formatted(e.porcentaje()));
+            }
+            if (esElActual && e.subEtapas() != null && !e.subEtapas().isEmpty()) {
+                sb.append('.');
                 for (SubetapaResponse s : e.subEtapas()) {
                     sb.append("\n  %s %s: %s".formatted(s.codigo(), s.nombre(), estadoDe(s.estado())));
                 }
+            } else if (!esElActual && e.estado() == EstadoEtapa.EN_CURSO) {
+                sb.append(", con algún sub-paso adelantado; no es el paso actual.");
             } else {
                 sb.append('.');
             }
         }
+        sb.append(actual
+                .map(e -> "\nEl contrato va en el paso %d de %d (%s): responda sobre ese paso, salvo que el "
+                        .formatted(e.numero(), totalDePasos(etapas), e.nombre())
+                        + "supervisor pregunte por otro.")
+                .orElse(etapas.isEmpty() ? "" : "\nTodos los pasos están completados."));
         return sb.toString();
+    }
+
+    /** Cuántos pasos tiene el contrato: seis en el proceso actual, aunque falte alguno en la lista. */
+    private static int totalDePasos(List<EtapaResponse> etapas) {
+        return Math.max(etapas.size(), etapas.stream().mapToInt(EtapaResponse::numero).max().orElse(0));
+    }
+
+    /**
+     * El paso por el que va el contrato, con la misma regla que la Bandeja del
+     * supervisor (Bandeja.tsx, {@code pasoActivo}): el primero en curso y, si
+     * ninguno lo está, el primero con un sub-paso sin completar.
+     */
+    static Optional<EtapaResponse> pasoActual(List<EtapaResponse> etapas) {
+        if (etapas == null) {
+            return Optional.empty();
+        }
+        return etapas.stream()
+                .filter(e -> e.estado() == EstadoEtapa.EN_CURSO)
+                .findFirst()
+                .or(() -> etapas.stream()
+                        .filter(e -> e.subEtapas() != null
+                                && e.subEtapas().stream().anyMatch(s -> s.estado() != EstadoSubetapa.COMPLETADA))
+                        .findFirst());
     }
 
     private static String estadoDe(Enum<?> estado) {
