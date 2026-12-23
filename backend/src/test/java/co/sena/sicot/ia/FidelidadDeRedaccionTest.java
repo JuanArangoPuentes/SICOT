@@ -847,4 +847,26 @@ class FidelidadDeRedaccionTest {
         assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas("La entrega fue el seis de enero.",
                 "la entrega fue el 5 de enero")).isFalse();
     }
+
+    /**
+     * «en buen estado» califica igual que «bien»: redactado «con daños» la
+     * valoración se pierde, y antes ninguna comprobación lo veía (revisión del
+     * 23-12-2026). Dicho con otras palabras sigue valiendo.
+     */
+    @Test
+    void elBuenEstadoDeLasNotasNoSePierdeEnLaRedaccion() {
+        String notas = "se recibieron las sillas en buen estado";
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas con daños.", notas)).isFalse();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas.", notas)).isFalse();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas en buen estado.", notas))
+                .isTrue();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Las sillas llegaron en perfecto estado.", notas))
+                .isTrue();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas sin daños.", notas)).isTrue();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Llegaron en óptimas condiciones.",
+                "llegaron en buenas condiciones")).isTrue();
+        // «buenos días» no califica nada.
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se saludó al proveedor.",
+                "buenos dias al proveedor")).isTrue();
+    }
 }

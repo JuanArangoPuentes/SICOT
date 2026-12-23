@@ -1399,12 +1399,37 @@ public final class FidelidadDeRedaccion {
         for (int i = 0; i < deNotas.size(); i++) {
             String w = deNotas.get(i);
             String antes = i > 0 ? deNotas.get(i - 1) : "";
+            String despues = i + 1 < deNotas.size() ? deNotas.get(i + 1) : "";
             bien |= w.equals("bien") && !antes.equals("si") && !antes.equals("mas");
+            // «en buen estado», «en buenas condiciones»: el mismo «bien» con
+            // otra palabra. Sin esto, «se recibieron en buen estado» redactado
+            // «se recibieron con daños» pasaba todas las comprobaciones
+            // (revisión del 23-12-2026). Solo delante de estado o condición:
+            // «buenos días» no califica nada.
+            bien |= BUEN.contains(w) && ESTADO_O_CONDICION.contains(despues);
             mal |= MAL.contains(w);
         }
-        Set<String> deLaRedaccion = new HashSet<>(fichas(redactado));
-        return (!bien || deLaRedaccion.contains("bien") || dice(deLaRedaccion, BIEN_CON_OTRA_PALABRA))
+        List<String> fichasDeLaRedaccion = fichas(redactado);
+        Set<String> deLaRedaccion = new HashSet<>(fichasDeLaRedaccion);
+        return (!bien || deLaRedaccion.contains("bien") || dice(deLaRedaccion, BIEN_CON_OTRA_PALABRA)
+                        || diceQueSinDanos(fichasDeLaRedaccion))
                 && (!mal || deLaRedaccion.stream().anyMatch(MAL::contains) || dice(deLaRedaccion, MAL_CON_OTRA_PALABRA));
+    }
+
+    private static final Set<String> BUEN = Set.of("buen", "buena", "buenas", "buenos");
+    private static final Set<String> ESTADO_O_CONDICION = Set.of("estado", "estados", "condicion", "condiciones");
+
+    /** «sin daños», «sin defectos», «sin novedad»: otra forma de decir que estaba bien. */
+    private static final Set<String> SIN_QUE = Set.of("dano", "danos", "defecto", "defectos", "novedad", "novedades",
+            "averia", "averias", "rayon", "rayones", "golpe", "golpes");
+
+    private static boolean diceQueSinDanos(List<String> fichas) {
+        for (int i = 0; i + 1 < fichas.size(); i++) {
+            if (fichas.get(i).equals("sin") && SIN_QUE.contains(fichas.get(i + 1))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ── Sentido invertido ───────────────────────────────────────────────────
