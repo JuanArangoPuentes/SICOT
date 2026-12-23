@@ -136,8 +136,6 @@ export function IconCheckCircle({ size = 40, style, className }: IconProps) {
   )
 }
 
-
-
 export function IconLock({ size = 32, style, className }: IconProps) {
   return (
     <svg
@@ -417,7 +415,6 @@ export function IconHistory({ size = 18, style, className }: IconProps) {
     </svg>
   )
 }
-
 
 export function IconChevron({ size = 14, style, className }: IconProps) {
   return (
