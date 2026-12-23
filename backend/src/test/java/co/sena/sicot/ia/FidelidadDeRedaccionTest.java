@@ -781,5 +781,36 @@ class FidelidadDeRedaccionTest {
         assertThat(FidelidadDeRedaccion.sinCifrasInventadas("Se entregó.", null, datos)).isTrue();
         assertThat(FidelidadDeRedaccion.motivoDeInfidelidad("   ", "notas", datos)).isEqualTo("venía vacía");
     }
-}
 
+    /**
+     * Las equivalencias de escritura que normalizarCifras iguala, una por una
+     * (MDL-149): unidades con exponente y horas en palabras con «y media» o
+     * «y cuarto».
+     */
+    @Test
+    void normalizarCifrasIgualaUnidadesYHorasEscritasDeOtraForma() {
+        assertThat(FidelidadDeRedaccion.normalizarCifras("120 m2")).matches("120\\s+metros cuadrados");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("120 m²")).matches("120\\s+metros cuadrados");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("3 km2")).matches("3\\s+kilometros cuadrados");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("40 cm3")).matches("40\\s+centimetros cubicos");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("8 m³")).matches("8\\s+metros cubicos");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("$4'500.000")).contains("4.500.000");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("a las tres y media de la tarde")).contains("3:30 pm");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("a las 4 y cuarto de la mañana")).contains("4:15 am");
+        assertThat(FidelidadDeRedaccion.normalizarCifras("a las diez de la noche")).contains("10 pm");
+    }
+
+    /**
+     * «Las doce de la noche» es la medianoche: 12 am, no 12 pm, que es el
+     * mediodía. Antes salía 12 pm, y una redacción fiel de «a las 12 am» se
+     * descartaba por cambiar la hora (revisión del 23-12-2026).
+     */
+    @Test
+    void lasDoceDeLaNocheSonLas12Am() {
+        assertThat(FidelidadDeRedaccion.normalizarCifras("a las doce de la noche")).contains("12 am");
+        assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas(
+                "La bodega se cerró a las doce de la noche.", "a las 12 am se cerro la bodega")).isTrue();
+        assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas(
+                "La bodega se cerró a las doce de la noche.", "a las 12 pm se cerro la bodega")).isFalse();
+    }
+}

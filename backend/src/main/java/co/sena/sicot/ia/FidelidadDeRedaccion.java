@@ -1982,7 +1982,10 @@ public final class FidelidadDeRedaccion {
             int h = hora.group(1).matches("\\d+") ? Integer.parseInt(hora.group(1))
                     : HORAS_EN_LETRAS.indexOf(hora.group(1));
             String minutos = hora.group(2) == null ? "" : hora.group(2).equals("media") ? ":30" : ":15";
-            String meridiano = hora.group(3).equals("manana") ? " am" : " pm";
+            // «Las doce de la noche» es la medianoche, 12 am; con «noche» a
+            // secas salía 12 pm, que es el mediodía (revisión del 23-12-2026).
+            String meridiano = hora.group(3).equals("manana") || h == 12 && hora.group(3).equals("noche")
+                    ? " am" : " pm";
             hora.appendReplacement(conHoras, h + minutos + meridiano);
         }
         hora.appendTail(conHoras);
