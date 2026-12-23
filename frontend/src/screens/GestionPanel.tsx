@@ -719,6 +719,21 @@ export default function GestionPanel({
     setInvitacion(null)
   }
 
+  // El contrato quedó creado pero no todos sus adjuntos: la ventana se queda
+  // abierta con el aviso hasta que Gestión la cierre (ver crear).
+  const adjuntosFallaron = uploadState === 'done' && adjuntosSubidos < archivosSeleccionados.length
+
+  // Cerrar la ventana de carga. Si quedó pendiente la invitación del
+  // supervisor designado sin cuenta, se abre ahora: no se abrió antes para no
+  // tapar el aviso de los adjuntos que fallaron.
+  const cerrarCarga = () => {
+    setShowModal(false)
+    if (invitacionPendiente) {
+      abrirAsignacion(invitacionPendiente.contrato, invitacionPendiente.nombre)
+      setInvitacionPendiente(null)
+    }
+  }
+
   // El aviso «Ficha procesada» guarda una copia del supervisor del contrato
   // recién cargado. Sin esto, tras la invitación que se abre sola seguía
   // diciendo «Sin asignar» con el supervisor ya puesto en la tabla.
@@ -1086,15 +1101,13 @@ export default function GestionPanel({
       {showModal && (
         <Modal
           title="Cargar nueva ficha de contrato"
-          onClose={() => {
-            setShowModal(false)
-            if (invitacionPendiente) {
-              abrirAsignacion(invitacionPendiente.contrato, invitacionPendiente.nombre)
-              setInvitacionPendiente(null)
-            }
-          }}
+          onClose={cerrarCarga}
           width={480}
-          hideClose={uploadState === 'done'}
+          // Se esconde la «×» solo mientras la ventana se va a cerrar sola. Si
+          // un adjunto falló se queda abierta para leer el aviso, y sin «×» ni
+          // botón la única salida era Escape o tocar fuera, que nadie adivina
+          // (revisión del 23-12-2026).
+          hideClose={uploadState === 'done' && !adjuntosFallaron}
         >
           {uploadState === 'idle' && (
             <div>
@@ -1528,6 +1541,11 @@ export default function GestionPanel({
                     ? `${adjuntosSubidos} documento${adjuntosSubidos === 1 ? '' : 's'} adjunto${adjuntosSubidos === 1 ? '' : 's'} al contrato.`
                     : `Se adjuntaron ${adjuntosSubidos} de ${archivosSeleccionados.length} documentos. El contrato quedó creado; los demás no se pudieron cargar (revise su tamaño y su tipo).`}
                 </p>
+              )}
+              {adjuntosFallaron && (
+                <button type="button" className="btn-green" style={{ marginTop: 16 }} onClick={cerrarCarga}>
+                  {invitacionPendiente ? `Invitar a ${invitacionPendiente.nombre}` : 'Cerrar'}
+                </button>
               )}
             </div>
           )}
