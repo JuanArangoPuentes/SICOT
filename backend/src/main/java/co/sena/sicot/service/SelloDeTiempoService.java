@@ -100,6 +100,18 @@ public class SelloDeTiempoService {
     }
 
     /**
+     * Si se fijó el certificado de la autoridad (FIRMA_TSA_CERTIFICADO_ARCHIVO).
+     * Sin él, un sello {@link Estado#VALIDO} solo dice que el token está bien
+     * firmado por el certificado que trae dentro, no que lo emitió la autoridad
+     * de verdad: cualquiera con acceso de escritura a la base podría guardar un
+     * token hecho con un certificado propio y la fecha que quisiera. Quien lea
+     * la verificación tiene que saberlo (revisión de seguridad del 23-12-2026).
+     */
+    public boolean autoridadFijada() {
+        return certificadoAceptado != null;
+    }
+
+    /**
      * Pide un sello para esta firma. Nunca lanza: cualquier problema con la
      * autoridad se registra en el log y devuelve vacío.
      */

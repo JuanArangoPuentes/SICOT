@@ -110,6 +110,9 @@ freeTSA, `tsa.crt` en su página), móntelo en el contenedor y defina
 `FIRMA_TSA_CERTIFICADO_ARCHIVO` con su ruta. Sin él, SICOT comprueba que el
 token esté bien firmado por el certificado que trae dentro, pero no quién es
 esa autoridad.
+Por eso, mientras no esté definido, la verificación de cada documento sellado
+lo dice: «Este servidor no tiene fijado el certificado de esa autoridad, así
+que SICOT no puede confirmar que el sello lo emitió ella».
 
 ### 4. Reiniciar y comprobar
 

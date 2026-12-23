@@ -42,6 +42,7 @@ class SelloDeTiempoServiceTest {
         SelloDeTiempoService.Sello sello = servicio.sellar(FIRMA).orElseThrow();
 
         assertThat(servicio.habilitado()).isTrue();
+        assertThat(servicio.autoridadFijada()).isFalse();
         assertThat(sello.autoridad()).isEqualTo(AUTORIDAD);
         assertThat(sello.fecha()).isBetween(antes, Instant.now().plusSeconds(1));
         assertThat(servicio.verificar(FIRMA, sello.tokenBase64())).isEqualTo(SelloDeTiempoService.Estado.VALIDO);
@@ -114,6 +115,7 @@ class SelloDeTiempoServiceTest {
         String deLaBuena = fijado.sellar(FIRMA).orElseThrow().tokenBase64();
         String deLaOtra = con(otra).sellar(FIRMA).orElseThrow().tokenBase64();
 
+        assertThat(fijado.autoridadFijada()).isTrue();
         assertThat(fijado.verificar(FIRMA, deLaBuena)).isEqualTo(SelloDeTiempoService.Estado.VALIDO);
         assertThat(fijado.verificar(FIRMA, deLaOtra)).isEqualTo(SelloDeTiempoService.Estado.INVALIDO);
         // Y no se guarda un sello de otra autoridad aunque se lo devuelvan.
