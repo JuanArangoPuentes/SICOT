@@ -137,11 +137,14 @@ export function formatBytes(bytes: number): string {
 
 /**
  * Los días que le quedan a un contrato, como los leen las tarjetas de
- * vigencia: «Vencido», «1 día» o «N días» (con null, la raya de «sin dato»).
+ * vigencia: «Vencido», «Último día», «1 día» o «N días» (con null, la raya de «sin dato»).
  */
 export function vigenciaEnPalabras(dias: number | null): string {
   if (dias === null) return '—'
   if (dias < 0) return 'Vencido'
+  // El día de la fecha de fin el contrato sigue vigente: «0 días» se leía
+  // como vencido (revisión del 23-12-2026).
+  if (dias === 0) return 'Último día'
   return diasEnPalabras(dias)
 }
 

@@ -104,10 +104,10 @@ describe('hoyEnElCentro', () => {
 })
 
 describe('vigenciaEnPalabras', () => {
-  it('dice vencido, 1 día en singular, N días o la raya sin dato', () => {
+  it('dice vencido, último día, 1 día en singular, N días o la raya sin dato', () => {
     expect(vigenciaEnPalabras(null)).toBe('—')
     expect(vigenciaEnPalabras(-3)).toBe('Vencido')
-    expect(vigenciaEnPalabras(0)).toBe('0 días')
+    expect(vigenciaEnPalabras(0)).toBe('Último día')
     expect(vigenciaEnPalabras(1)).toBe('1 día')
     expect(vigenciaEnPalabras(45)).toBe('45 días')
   })
