@@ -120,8 +120,15 @@ class RespuestaEnVivoDelCopilotoTest {
             return ChatResponse.delSistema("Hola, supervisor.");
         });
 
-        String ndjson = salida.toString(StandardCharsets.UTF_8);
-        assertThat(ndjson).contains("\"tipo\":\"texto\",\"t\":\"Hola, \"").contains("\"t\":\"supervisor.\"");
-        assertThat(ndjson.strip().lines().reduce((a, b) -> b).orElseThrow()).contains("\"tipo\":\"fin\"");
+        // Se leen como JSON y no como texto: el evento sale de un Map.of, cuyo
+        // orden de claves cambia de una ejecución a otra.
+        List<JsonNode> lista = Arrays.stream(salida.toString(StandardCharsets.UTF_8).split("\n"))
+                .filter(l -> !l.isBlank())
+                .map(json::readTree)
+                .toList();
+        assertThat(lista).filteredOn(e -> e.get("tipo").asString().equals("texto"))
+                .extracting(e -> e.get("t").asString())
+                .containsExactly("Hola, ", "supervisor.");
+        assertThat(lista.getLast().get("tipo").asString()).isEqualTo("fin");
     }
 }
