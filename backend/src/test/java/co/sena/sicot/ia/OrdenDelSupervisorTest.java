@@ -107,6 +107,12 @@ class OrdenDelSupervisorTest {
             por favor llévame al 4.3            | ABRIR_DOCUMENTO     | 4.3
             ¿me puedes abrir el paso 4?         | IR_A_PASO           |
             q me abras el paso 5                |                     |
+            llévame al paso tres                | IR_A_PASO           |
+            abre el paso cuatro                 | IR_A_PASO           |
+            firma el 3.4                        | ABRIR_DOCUMENTO     | 3.4
+            genera el documento del 4.3         | ABRIR_DOCUMENTO     | 4.3
+            marca como completado el 3.4        | ABRIR_DOCUMENTO     | 3.4
+            firma el 3.3                        | IR_A_SUBPASO        | 3.3
             """)
     @DisplayName("cada orden de la matriz abre la pantalla que corresponde")
     void cadaOrdenAbreLaPantallaQueCorresponde(String pregunta, TipoAccion tipo, String subpaso) {
