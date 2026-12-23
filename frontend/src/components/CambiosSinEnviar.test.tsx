@@ -139,6 +139,51 @@ describe('CambiosSinEnviar', () => {
     expect(screen.getByRole('button', { name: 'Enviar la mía de todos modos' })).toBeInTheDocument()
   })
 
+  it('en un conflicto de contactos SST y ambientales también enseña las dos versiones', () => {
+    cambios = [
+      {
+        ...BASE,
+        id: 1,
+        estado: 'rechazado',
+        motivo: 'Mientras usted estaba sin conexión, alguien cambió esta lista en el servidor.',
+        intencion: {
+          tipo: 'contactos-sst-ambiental',
+          contratoId: 1,
+          contactos: [{ rol: 'SST', nombre: null, correo: 'sst@proveedor.co' }],
+        },
+        enElServidor: { contratoId: 1, contactos: [{ rol: 'AMBIENTAL', nombre: null, correo: 'amb@proveedor.co' }] },
+      },
+    ]
+    render(<CambiosSinEnviar />)
+
+    expect(screen.getByText(/Lo suyo: sst@proveedor\.co \(SST\)/)).toBeInTheDocument()
+    expect(screen.getByText(/En el servidor ahora: amb@proveedor\.co \(AMBIENTAL\)/)).toBeInTheDocument()
+  })
+
+  it('si una de las dos listas quedó vacía lo dice así, sin una lista en blanco', () => {
+    cambios = [
+      {
+        ...conflictoDeEntregas(1),
+        intencion: { tipo: 'entregas-acordadas', contratoId: 1, entregas: [] },
+        enElServidor: { contratoId: 1, entregas: [] },
+      },
+      {
+        ...BASE,
+        id: 2,
+        estado: 'rechazado',
+        motivo: 'Mientras usted estaba sin conexión, alguien cambió esta lista en el servidor.',
+        intencion: { tipo: 'contactos-sst-ambiental', contratoId: 1, contactos: [] },
+        enElServidor: { contratoId: 1, contactos: [] },
+      },
+    ]
+    render(<CambiosSinEnviar />)
+
+    expect(screen.getByText(/Usted las borró\./)).toBeInTheDocument()
+    expect(screen.getByText(/En el servidor ahora no hay fechas de entrega\./)).toBeInTheDocument()
+    expect(screen.getByText(/Usted los borró\./)).toBeInTheDocument()
+    expect(screen.getByText(/En el servidor ahora no hay contactos\./)).toBeInTheDocument()
+  })
+
   it('un rechazo que NO es conflicto ofrece reintentar, no «enviar la mía»', () => {
     // Un 400 del servidor no tiene dos versiones que comparar: ofrecer
     // «enviar la mía de todos modos» insinuaría que se puede forzar algo que
