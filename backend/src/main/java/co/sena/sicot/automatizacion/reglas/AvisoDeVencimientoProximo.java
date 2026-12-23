@@ -83,11 +83,23 @@ public class AvisoDeVencimientoProximo implements ReglaDeCalendario {
                     new PayloadDeTarea.CrearAlerta(
                             TipoAlerta.VENCIMIENTO,
                             prioridadPara(umbral),
-                            "Al contrato %s le quedan %d día(s) de plazo (vence el %s). Objeto: %s."
-                                    .formatted(contrato.numeroContrato(), diasRestantes,
+                            "Al contrato %s %s (vence el %s). Objeto: %s."
+                                    .formatted(contrato.numeroContrato(), plazoQueQueda(diasRestantes),
                                             FECHA.format(contrato.fechaFin()), contrato.objeto()))));
         }
         return tareas;
+    }
+
+    /**
+     * «le quedan 0 día(s)» se leía como un plazo ya agotado el día en que el
+     * contrato todavía está vigente: la fecha de fin cuenta (revisión del
+     * 23-12-2026).
+     */
+    static String plazoQueQueda(long dias) {
+        if (dias == 0) {
+            return "está en su último día de plazo";
+        }
+        return dias == 1 ? "le queda 1 día de plazo" : "le quedan %d días de plazo".formatted(dias);
     }
 
     /**

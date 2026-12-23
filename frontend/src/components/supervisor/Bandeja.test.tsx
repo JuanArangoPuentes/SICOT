@@ -359,7 +359,7 @@ describe('Bandeja · vigencia de noche', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-15T20:00:00-05:00'))
     montar({ contrato: contrato({ fechaFin: '2026-12-15' }) })
-    expect(screen.getByText('0 días')).toBeInTheDocument()
+    expect(screen.getByText('Último día')).toBeInTheDocument()
     expect(screen.queryByText('Vencido')).not.toBeInTheDocument()
   })
 })

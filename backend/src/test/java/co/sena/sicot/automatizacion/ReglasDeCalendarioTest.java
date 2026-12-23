@@ -67,6 +67,23 @@ class ReglasDeCalendarioTest {
         assertThat(tareas).hasSize(3);
     }
 
+    /** El día de la fecha de fin el contrato sigue vigente: no «le quedan 0 día(s)». */
+    @Test
+    void elDiaDeLaFechaDeFinDiceQueEsElUltimoDiaDePlazo() {
+        AvisoDeVencimientoProximo regla = new AvisoDeVencimientoProximo(propiedades);
+
+        List<TareaSolicitada> hoy = regla.evaluar(contrato(HOY.minusDays(80), HOY), HOY);
+        List<TareaSolicitada> manana = regla.evaluar(contrato(HOY.minusDays(80), HOY.plusDays(1)), HOY);
+        List<TareaSolicitada> enCinco = regla.evaluar(contrato(HOY.minusDays(80), HOY.plusDays(5)), HOY);
+
+        assertThat(hoy).isNotEmpty().allSatisfy(t -> assertThat(((PayloadDeTarea.CrearAlerta) t.payload()).mensaje())
+                .contains("está en su último día de plazo").doesNotContain("0 día"));
+        assertThat(manana).allSatisfy(t -> assertThat(((PayloadDeTarea.CrearAlerta) t.payload()).mensaje())
+                .contains("le queda 1 día de plazo"));
+        assertThat(enCinco).allSatisfy(t -> assertThat(((PayloadDeTarea.CrearAlerta) t.payload()).mensaje())
+                .contains("le quedan 5 días de plazo"));
+    }
+
     @Test
     void laPrioridadSubeAMedidaQueSeAgotaElPlazo() {
         AvisoDeVencimientoProximo regla = new AvisoDeVencimientoProximo(propiedades);
