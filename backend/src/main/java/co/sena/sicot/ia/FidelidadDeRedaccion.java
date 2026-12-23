@@ -1399,12 +1399,37 @@ public final class FidelidadDeRedaccion {
         for (int i = 0; i < deNotas.size(); i++) {
             String w = deNotas.get(i);
             String antes = i > 0 ? deNotas.get(i - 1) : "";
+            String despues = i + 1 < deNotas.size() ? deNotas.get(i + 1) : "";
             bien |= w.equals("bien") && !antes.equals("si") && !antes.equals("mas");
+            // «en buen estado», «en buenas condiciones»: el mismo «bien» con
+            // otra palabra. Sin esto, «se recibieron en buen estado» redactado
+            // «se recibieron con daños» pasaba todas las comprobaciones
+            // (revisión del 23-12-2026). Solo delante de estado o condición:
+            // «buenos días» no califica nada.
+            bien |= BUEN.contains(w) && ESTADO_O_CONDICION.contains(despues);
             mal |= MAL.contains(w);
         }
-        Set<String> deLaRedaccion = new HashSet<>(fichas(redactado));
-        return (!bien || deLaRedaccion.contains("bien") || dice(deLaRedaccion, BIEN_CON_OTRA_PALABRA))
+        List<String> fichasDeLaRedaccion = fichas(redactado);
+        Set<String> deLaRedaccion = new HashSet<>(fichasDeLaRedaccion);
+        return (!bien || deLaRedaccion.contains("bien") || dice(deLaRedaccion, BIEN_CON_OTRA_PALABRA)
+                        || diceQueSinDanos(fichasDeLaRedaccion))
                 && (!mal || deLaRedaccion.stream().anyMatch(MAL::contains) || dice(deLaRedaccion, MAL_CON_OTRA_PALABRA));
+    }
+
+    private static final Set<String> BUEN = Set.of("buen", "buena", "buenas", "buenos");
+    private static final Set<String> ESTADO_O_CONDICION = Set.of("estado", "estados", "condicion", "condiciones");
+
+    /** «sin daños», «sin defectos», «sin novedad»: otra forma de decir que estaba bien. */
+    private static final Set<String> SIN_QUE = Set.of("dano", "danos", "defecto", "defectos", "novedad", "novedades",
+            "averia", "averias", "rayon", "rayones", "golpe", "golpes");
+
+    private static boolean diceQueSinDanos(List<String> fichas) {
+        for (int i = 0; i + 1 < fichas.size(); i++) {
+            if (fichas.get(i).equals("sin") && SIN_QUE.contains(fichas.get(i + 1))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ── Sentido invertido ───────────────────────────────────────────────────
@@ -1956,6 +1981,37 @@ public final class FidelidadDeRedaccion {
             "siete", "ocho", "nueve", "diez", "once", "doce");
 
     /**
+     * «el cinco de enero», «el primero de marzo», «el treinta y uno de mayo»:
+     * el día escrito en letras delante de un mes. Sin esto, una redacción fiel
+     * de «el 5 de enero» se tomaba por una fecha cambiada y por un 5 inventado
+     * (revisión del 23-12-2026).
+     */
+    private static final Pattern DIA_EN_LETRAS_DE_UN_MES = Pattern.compile("(?<![\\p{L}\\d])(primero|uno|dos|tres"
+            + "|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete"
+            + "|dieciocho|diecinueve|veinte|veintiuno|veintiun|veintidos|veintitres|veinticuatro|veinticinco"
+            + "|veintiseis|veintisiete|veintiocho|veintinueve|treinta y uno|treinta y un|treinta)\\s+de\\s+"
+            + "(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)"
+            + "(?!\\p{L})");
+
+    /** «10 por ciento», «diez por ciento»: lo de antes decide si es un porcentaje. */
+    private static final Pattern POR_CIENTO = Pattern.compile(
+            "(?<![\\p{L}\\d])(\\d+(?:[.,]\\d+)?|\\p{L}+)\\s+por\\s+ciento(?!\\p{L})");
+
+    private static final List<String> DIAS_EN_LETRAS = List.of("", "uno", "dos", "tres", "cuatro", "cinco", "seis",
+            "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete",
+            "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidos", "veintitres", "veinticuatro",
+            "veinticinco", "veintiseis", "veintisiete", "veintiocho", "veintinueve", "treinta");
+
+    private static int diaEnLetras(String palabra) {
+        return switch (palabra) {
+            case "primero" -> 1;
+            case "veintiun" -> 21;
+            case "treinta y uno", "treinta y un" -> 31;
+            default -> DIAS_EN_LETRAS.indexOf(palabra);
+        };
+    }
+
+    /**
      * La normalización de las comprobaciones de cifras, fechas y horas, con
      * las equivalencias de escritura que no cambian lo que se dice. En la
      * medición con qwen2.5:7b del 01-10-2026 se descartaban redacciones
@@ -1968,6 +2024,28 @@ public final class FidelidadDeRedaccion {
      */
     static String normalizarCifras(String s) {
         String t = normalizar(s).replaceAll("(?<=\\d)['’](?=\\d{3}(?!\\d))", ".");
+        // «diez por ciento» es «10 %»: el «ciento» se leía como un 100
+        // inventado (revisión del 23-12-2026). Solo detrás de una cifra o de un
+        // número en letras: en «por ciento veinte millones» el «ciento» es parte
+        // del valor.
+        Matcher porciento = POR_CIENTO.matcher(t);
+        StringBuilder conPorcentajes = new StringBuilder();
+        while (porciento.find()) {
+            String antes = porciento.group(1);
+            boolean esCantidad = antes.matches("\\d+(?:[.,]\\d+)?") || esPalabraNumerica(antes);
+            porciento.appendReplacement(conPorcentajes,
+                    Matcher.quoteReplacement(esCantidad ? antes + " %" : porciento.group()));
+        }
+        porciento.appendTail(conPorcentajes);
+        t = conPorcentajes.toString();
+        Matcher dia = DIA_EN_LETRAS_DE_UN_MES.matcher(t);
+        StringBuilder conDias = new StringBuilder();
+        while (dia.find()) {
+            String mes = dia.group(2).equals("setiembre") ? "septiembre" : dia.group(2);
+            dia.appendReplacement(conDias, diaEnLetras(dia.group(1)) + " de " + mes);
+        }
+        dia.appendTail(conDias);
+        t = conDias.toString();
         Matcher unidad = UNIDAD_CON_EXPONENTE.matcher(t);
         StringBuilder conUnidades = new StringBuilder();
         while (unidad.find()) {

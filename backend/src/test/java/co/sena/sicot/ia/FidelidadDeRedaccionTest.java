@@ -813,4 +813,60 @@ class FidelidadDeRedaccionTest {
         assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas(
                 "La bodega se cerró a las doce de la noche.", "a las 12 pm se cerro la bodega")).isFalse();
     }
+
+    /**
+     * «diez por ciento» por «10 %»: el «ciento» se leía como un 100 que las
+     * notas no daban, y la redacción fiel se descartaba (revisión del
+     * 23-12-2026). Un porcentaje distinto sigue viéndose.
+     */
+    @Test
+    void elPorcentajeEnLetrasNoInventaUnCien() {
+        List<String> datos = List.of();
+        assertThat(FidelidadDeRedaccion.sinCifrasInventadas(
+                "Se entregó el diez por ciento del pedido.", "se entrego el 10 % del pedido", datos)).isTrue();
+        assertThat(FidelidadDeRedaccion.sinCifrasInventadas(
+                "Se entregó el veinte por ciento del pedido.", "se entrego el 10 % del pedido", datos)).isFalse();
+    }
+
+    /**
+     * El día de una fecha escrito en letras: «el cinco de enero» por «el 5 de
+     * enero» se tomaba por una fecha cambiada y un 5 inventado (revisión del
+     * 23-12-2026). Otro día sigue siendo otra fecha.
+     */
+    @Test
+    void elDiaEnLetrasEsLaMismaFecha() {
+        List<String> datos = List.of();
+        assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas("La entrega fue el cinco de enero.",
+                "la entrega fue el 5 de enero")).isTrue();
+        assertThat(FidelidadDeRedaccion.sinCifrasInventadas("La entrega fue el cinco de enero.",
+                "la entrega fue el 5 de enero", datos)).isTrue();
+        assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas("Se firmó el primero de marzo.",
+                "se firmo el 1 de marzo")).isTrue();
+        assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas("Se cerró el treinta y uno de mayo.",
+                "se cerro el 31 de mayo")).isTrue();
+        assertThat(FidelidadDeRedaccion.sinFechasNiHorasCambiadas("La entrega fue el seis de enero.",
+                "la entrega fue el 5 de enero")).isFalse();
+    }
+
+    /**
+     * «en buen estado» califica igual que «bien»: redactado «con daños» la
+     * valoración se pierde, y antes ninguna comprobación lo veía (revisión del
+     * 23-12-2026). Dicho con otras palabras sigue valiendo.
+     */
+    @Test
+    void elBuenEstadoDeLasNotasNoSePierdeEnLaRedaccion() {
+        String notas = "se recibieron las sillas en buen estado";
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas con daños.", notas)).isFalse();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas.", notas)).isFalse();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas en buen estado.", notas))
+                .isTrue();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Las sillas llegaron en perfecto estado.", notas))
+                .isTrue();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se recibieron las sillas sin daños.", notas)).isTrue();
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Llegaron en óptimas condiciones.",
+                "llegaron en buenas condiciones")).isTrue();
+        // «buenos días» no califica nada.
+        assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se saludó al proveedor.",
+                "buenos dias al proveedor")).isTrue();
+    }
 }
