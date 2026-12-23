@@ -348,6 +348,93 @@ describe('GestionPanel', () => {
       expect(screen.queryByText('No se pudo crear el contrato.')).not.toBeInTheDocument()
       expect(crearContrato).toHaveBeenCalledTimes(1)
     })
+
+    function elegirDosArchivos(container: HTMLElement) {
+      const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+      fireEvent.change(input, {
+        target: {
+          files: [
+            new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' }),
+            new File(['%PDF'], 'polizas.pdf', { type: 'application/pdf' }),
+          ],
+        },
+      })
+    }
+
+    /**
+     * Con un adjunto fallido la ventana se queda abierta para leer el aviso,
+     * pero escondía la «×» como cuando se cierra sola: sin botón, la única
+     * salida era Escape o tocar fuera (revisión del 23-12-2026).
+     */
+    it('si un adjunto no se carga, avisa cuántos entraron y deja cerrar con un botón', async () => {
+      const { extraerDatosContrato, subirDocumento } = await import('@/services/documentoService')
+      const { crearContrato } = await import('@/services/contratoService')
+      vi.mocked(extraerDatosContrato).mockResolvedValue(FICHA)
+      vi.mocked(subirDocumento)
+        .mockReset()
+        .mockResolvedValueOnce(undefined as never)
+        .mockRejectedValueOnce(new Error('413'))
+      vi.mocked(crearContrato).mockResolvedValue(contrato({ numeroContrato: FICHA.idContrato }))
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirDosArchivos(container)
+      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      await screen.findByDisplayValue('Tres (03) meses')
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+
+      expect(await screen.findByText(/Se adjuntaron 1 de 2 documentos/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+      await waitFor(() => expect(screen.queryByText('Contrato creado.')).not.toBeInTheDocument())
+    })
+
+    it('con todos los adjuntos cargados no ofrece botón: la ventana se cierra sola', async () => {
+      const { extraerDatosContrato, subirDocumento } = await import('@/services/documentoService')
+      const { crearContrato } = await import('@/services/contratoService')
+      vi.mocked(extraerDatosContrato).mockResolvedValue(FICHA)
+      vi.mocked(subirDocumento)
+        .mockReset()
+        .mockResolvedValue(undefined as never)
+      vi.mocked(crearContrato).mockResolvedValue(contrato({ numeroContrato: FICHA.idContrato }))
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirDosArchivos(container)
+      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      await screen.findByDisplayValue('Tres (03) meses')
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+
+      expect(await screen.findByText(/2 documentos adjuntos al contrato/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByText('Contrato creado.')).not.toBeInTheDocument(), { timeout: 3000 })
+    })
+
+    it('si un adjunto falla y la designación nombra a alguien sin cuenta, el botón abre su invitación', async () => {
+      const { extraerDatosContrato, subirDocumento } = await import('@/services/documentoService')
+      const { crearContrato } = await import('@/services/contratoService')
+      vi.mocked(extraerDatosContrato).mockResolvedValue({ ...FICHA, supervisorDesignado: 'Alex Fernando Zapata Rios' })
+      vi.mocked(subirDocumento)
+        .mockReset()
+        .mockResolvedValueOnce(undefined as never)
+        .mockRejectedValueOnce(new Error('413'))
+      vi.mocked(crearContrato).mockResolvedValue(
+        contrato({ numeroContrato: FICHA.idContrato, supervisorId: null, supervisorNombre: null }),
+      )
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      elegirDosArchivos(container)
+      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      await screen.findByDisplayValue('Tres (03) meses')
+      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+
+      expect(await screen.findByText(/Se adjuntaron 1 de 2 documentos/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Invitar a Alex Fernando Zapata Rios' }))
+
+      expect(await screen.findByLabelText('Invitar a uno nuevo por su correo')).toBeChecked()
+      expect(screen.getByPlaceholderText('Nombre y apellidos')).toHaveValue('Alex Fernando Zapata Rios')
+    })
   })
 
   describe('activar y corregir el contrato', () => {
