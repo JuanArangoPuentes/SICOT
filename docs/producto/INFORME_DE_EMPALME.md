@@ -241,7 +241,7 @@ decide. Propone, y una persona confirma.
 | Commits | 697 (al 30-11-2026) |
 | Backend | 253 archivos Java, ~32.800 líneas (sin contar las pruebas) |
 | Frontend | 143 archivos TypeScript, ~30.600 líneas (con las pruebas) |
-| Pruebas automáticas | **1 164 en el backend, 479 en el frontend** — todas en verde el 30-11-2026 |
+| Pruebas automáticas | **1 599 en el backend (una omitida), 980 en el frontend** — todas en verde en `develop` el 23-12-2026 |
 | Migraciones de base de datos | 20 (V1 y V9 a V27) |
 | Endpoints de la API | 63 en 18 controladores, inventariados y vigilados por una prueba |
 | Decisiones registradas (ADR) | 18 |

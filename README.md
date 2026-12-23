@@ -289,7 +289,7 @@ escritorio y en teléfono; la prueba del script de respaldo y un informe OWASP. 
 en rojo no se fusiona. Qué hace cada trabajo y cuáles son obligatorios:
 [`CONTRIBUTING.md`](./CONTRIBUTING.md#pull-requests).
 
-Al 30-11-2026: **1 164 pruebas del backend y 479 del frontend**, todas en verde.
+Al 23-12-2026, en `develop`: **1 599 pruebas del backend (una omitida) y 980 del frontend**, todas en verde.
 
 ## Distribución a los usuarios finales
 
