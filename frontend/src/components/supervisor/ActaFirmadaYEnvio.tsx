@@ -26,6 +26,9 @@ interface Props {
 
 type Pieza = 'acta' | 'evidencia'
 
+/** El mismo tope que el servidor (ArchivoValidator.TAMANIO_MAXIMO_BYTES). */
+const TAMANIO_MAXIMO_BYTES = 20 * 1024 * 1024
+
 /**
  * Qué hay cargado en el paso, por el nombre con que lo guarda este mismo
  * componente. El acta es el PDF con su nombre (o, si no hay ninguno así, un PDF
@@ -58,6 +61,17 @@ export default function ActaFirmadaYEnvio({ contratoId, subetapaApiId, documento
     if (!archivo) return
     if (pieza === 'acta' && archivo.type !== 'application/pdf' && !archivo.name.toLowerCase().endsWith('.pdf')) {
       setError('El acta firmada tiene que ser el PDF que le envió Contratación, firmado.')
+      return
+    }
+    // Se mira antes de subir: un escaneo de 30 MB viajaba entero por los datos
+    // del teléfono para que el servidor lo rechazara al final, y lo que
+    // volvía no decía cuánto pesaba ni cuánto se admite (revisión del
+    // 23-12-2026). Mismo aviso que la foto de evidencia.
+    if (archivo.size > TAMANIO_MAXIMO_BYTES) {
+      setError(
+        `El archivo pesa ${(archivo.size / 1024 / 1024).toFixed(1)} MB y el máximo son 20 MB. ` +
+          'Escanéelo con menos resolución o expórtelo de nuevo y cárguelo.',
+      )
       return
     }
     setError(null)
