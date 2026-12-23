@@ -492,7 +492,12 @@ public class DocumentoService {
             };
             mensaje += switch (sello) {
                 case VALIDO -> " Sello de tiempo de " + documento.getFirmaSelloTsa() + ": "
-                        + FECHA_DEL_SELLO.format(documento.getFirmaSelloFecha()) + " (hora de Colombia).";
+                        + FECHA_DEL_SELLO.format(documento.getFirmaSelloFecha()) + " (hora de Colombia)."
+                        // Sin certificado fijado, VALIDO no prueba quién selló:
+                        // ver SelloDeTiempoService.autoridadFijada.
+                        + (selloDeTiempo.autoridadFijada() ? ""
+                                : " Este servidor no tiene fijado el certificado de esa autoridad, así que SICOT no "
+                                + "puede confirmar que el sello lo emitió ella: compruébelo con su certificado.");
                 case INVALIDO -> " ATENCIÓN: su sello de tiempo no es válido para esta firma.";
                 case SIN_SELLO -> firmaDeSicot == FirmaCriptograficaService.Estado.SIN_FIRMA ? ""
                         : " No tiene sello de tiempo de una autoridad externa.";

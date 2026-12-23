@@ -136,43 +136,6 @@ export function IconCheckCircle({ size = 40, style, className }: IconProps) {
   )
 }
 
-export function IconDownload({ size = 14, style, className }: IconProps) {
-  return (
-    <svg
-      className={className}
-      style={{ ...base(size), ...style }}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="7 10 12 15 17 10" />
-      <line x1="12" y1="15" x2="12" y2="3" />
-    </svg>
-  )
-}
-
-export function IconTrash({ size = 14, style, className }: IconProps) {
-  return (
-    <svg
-      className={className}
-      style={{ ...base(size), ...style }}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <polyline points="3 6 5 6 21 6" />
-      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-    </svg>
-  )
-}
-
 export function IconLock({ size = 32, style, className }: IconProps) {
   return (
     <svg
@@ -449,26 +412,6 @@ export function IconHistory({ size = 18, style, className }: IconProps) {
       <path d="M3 3v5h5" />
       <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8" />
       <path d="M12 7v5l4 2" />
-    </svg>
-  )
-}
-
-export function IconGrid({ size = 18, style, className }: IconProps) {
-  return (
-    <svg
-      className={className}
-      style={{ ...base(size), ...style }}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-      <rect x="3" y="14" width="7" height="7" rx="1.5" />
-      <rect x="14" y="14" width="7" height="7" rx="1.5" />
     </svg>
   )
 }

@@ -111,7 +111,9 @@ class FirmaCriptograficaYSelloDeTiempoIntegrationTest extends PruebaDeIntegracio
         assertThat(verificacion.get("mensaje").asString())
                 .contains("firma criptográfica de SICOT")
                 .contains("Sello de tiempo de https://tsa.prueba.invalid/tsr")
-                .contains("hora de Colombia");
+                .contains("hora de Colombia")
+                // Sin FIRMA_TSA_CERTIFICADO_ARCHIVO, VALIDO no prueba quién selló.
+                .contains("no tiene fijado el certificado de esa autoridad");
 
         // Lo que se le entrega a un tercero basta para comprobarlo sin SICOT.
         byte[] clavePublica = Base64.getDecoder().decode(verificacion.get("clavePublica").asString());
