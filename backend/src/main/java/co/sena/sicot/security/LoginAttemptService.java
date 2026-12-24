@@ -5,6 +5,7 @@ import co.sena.sicot.exception.DemasiadasSolicitudesException;
 import co.sena.sicot.vigilancia.AvisoDeSeguridad;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
@@ -84,6 +85,14 @@ public class LoginAttemptService {
     private final AvisoDeSeguridad seguridad;
 
     /**
+     * De dónde sale la hora. Siempre el reloj del sistema, salvo en las
+     * pruebas: sin poder adelantarlo, nada comprobaba que el bloqueo se
+     * levanta a los 15 minutos ni que una cuenta que ya llegó al tope no queda
+     * atrapada para siempre, que fue un error real (ver {@link #reservar}).
+     */
+    private final Clock reloj;
+
+    /**
      * Para las pruebas unitarias, que no tienen dónde anotar nada.
      *
      * <p>Lo que sigue NO es un detalle de estilo: va anotado con
@@ -101,7 +110,13 @@ public class LoginAttemptService {
 
     @org.springframework.beans.factory.annotation.Autowired
     public LoginAttemptService(AvisoDeSeguridad seguridad) {
+        this(seguridad, Clock.systemUTC());
+    }
+
+    /** Para las pruebas que necesitan adelantar el reloj. Spring usa el de arriba. */
+    LoginAttemptService(AvisoDeSeguridad seguridad, Clock reloj) {
         this.seguridad = seguridad == null ? AvisoDeSeguridad.NINGUNO : seguridad;
+        this.reloj = reloj;
     }
 
     /**
@@ -205,7 +220,7 @@ public class LoginAttemptService {
             purgarEntradasCaducadas();
         }
         intentos.compute(clave, (k, actual) -> {
-            Instant ahora = Instant.now();
+            Instant ahora = Instant.now(reloj);
             if (actual != null && actual.bloqueadoEn(ahora)) {
                 // Lanzar dentro de compute deja la entrada como estaba: un
                 // intento rechazado no suma ni alarga el bloqueo.
@@ -239,8 +254,13 @@ public class LoginAttemptService {
         });
     }
 
+    /** Cuántas claves se están vigilando ahora. Solo para las pruebas del tope. */
+    int clavesVigiladas() {
+        return intentos.size();
+    }
+
     private void purgarEntradasCaducadas() {
-        Instant ahora = Instant.now();
+        Instant ahora = Instant.now(reloj);
         intentos.values().removeIf(estado -> estado.caducado(ahora));
     }
 
