@@ -41,6 +41,15 @@ export interface NavGroup {
 
 const RAIL_KEY = 'sicot.rail.collapsed'
 
+/**
+ * Nombre de una entrada para el lector de pantalla: «Alertas, 3». Abierta, el
+ * rótulo y el contador son dos `span` seguidos y se leían «Alertas3»;
+ * contraída, no hay rótulo y el contador es un punto.
+ */
+function nombreDeEntrada(item: NavItem): string {
+  return item.count !== undefined && item.count > 0 ? `${item.label}, ${item.count}` : item.label
+}
+
 function leerColapsada(): boolean {
   try {
     return localStorage.getItem(RAIL_KEY) === '1'
@@ -170,9 +179,15 @@ export default function AppShell({
                   onClick={() => {
                     if (!item.disabled) onNavigate(item.id)
                   }}
-                  disabled={item.disabled}
+                  // `aria-disabled` y no `disabled`: un botón deshabilitado no
+                  // recibe el foco, y quien navega con el teclado nunca oía en
+                  // el `title` por qué la entrada está inactiva.
                   aria-current={activeId === item.id ? 'page' : undefined}
                   aria-disabled={item.disabled || undefined}
+                  // Sin esto, contraída, un lector de pantalla leía el `title`
+                  // (que en las inactivas es la explicación, no el nombre) y
+                  // nada del contador.
+                  aria-label={nombreDeEntrada(item)}
                   title={item.title ?? item.label}
                   style={{
                     ...(compacta ? { justifyContent: 'center', padding: '10px 0' } : {}),
