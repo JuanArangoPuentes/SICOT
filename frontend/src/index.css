@@ -122,7 +122,7 @@ table {
   --chip-gray: #9db0c4;
   --chip-green-bg: rgba(63, 197, 90, 0.14);
   --chip-green: #4fd26c;
-  --chip-red-bg: rgba(242, 88, 91, 0.14);
+  --chip-red-bg: rgba(242, 88, 91, 0.06);
   --chip-red: #f2686b;
 
   --alert-leve: #e5a93c;

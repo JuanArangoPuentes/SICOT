@@ -60,7 +60,7 @@ describe('AppShell', () => {
 
   it('abierto, el nombre lleva el contador solo cuando hay algo que contar, separado del rótulo', () => {
     armazon()
-    expect(menu().getByRole('button', { name: 'Bandeja, 3' })).toBeInTheDocument()
+    expect(menu().getByRole('button', { name: 'Bandeja 3' })).toBeInTheDocument()
     expect(menu().getByRole('button', { name: 'Alertas' })).toBeInTheDocument()
   })
 
@@ -100,7 +100,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Expandir el menú' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Expandir el menú' }))
     expect(localStorage.getItem('sicot.rail.collapsed')).toBe('0')
-    expect(menu().getByRole('button', { name: 'Bandeja, 3' })).toBeInTheDocument()
+    expect(menu().getByRole('button', { name: 'Bandeja 3' })).toBeInTheDocument()
   })
 
   it('en un teléfono muestra los rótulos aunque en el escritorio se haya contraído', () => {

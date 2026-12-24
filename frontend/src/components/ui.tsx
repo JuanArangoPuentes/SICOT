@@ -706,7 +706,10 @@ export function UserMenu({
         type="button"
         className="usermenu-texto"
         aria-expanded={open}
-        aria-label={`Abrir menú de ${label}`}
+        // Sin aria-label: el nombre es lo que se ve (nombre y correo). Con
+        // «Abrir menú de …» el correo visible no estaba en el nombre, y quien
+        // maneja el equipo por voz no sabía qué decir (WCAG 2.5.3). Que abre
+        // algo lo dice aria-expanded; el círculo de al lado conserva su nombre.
         style={{
           lineHeight: 1.3,
           cursor: 'pointer',

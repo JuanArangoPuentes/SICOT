@@ -218,6 +218,15 @@ export const usePrefs = () => useContext(Ctx)
 
 const STORAGE_KEY = 'sicot.prefs'
 
+/**
+ * Cuánto del rojo de alerta lleva el fondo de una ficha roja (en conflicto).
+ * 0,06 y no 0,14: con el tema oscuro, su texto rojo quedaba en 4,32:1 sobre
+ * una tarjeta, por debajo del 4,5:1 de WCAG AA (axe en el navegador,
+ * 24-12-2026), y en el tema claro en 4,00:1 sobre el fondo. prefs.test.tsx lo
+ * mide en los cuatro temas.
+ */
+export const ALFA_DEL_FONDO_ROJO = 0.06
+
 /** Preferencias que NO son de apariencia — sobreviven a un cambio de tema. */
 const CLAVES_NO_VISUALES = ['avatarId', 'avatarName', 'avatarMode'] as const
 
@@ -401,7 +410,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     r.setProperty('--chip-green', hex)
     r.setProperty('--chip-green-bg', toRgba(hex, 0.14))
     r.setProperty('--chip-red', prefs.colorAlertCritica)
-    r.setProperty('--chip-red-bg', toRgba(prefs.colorAlertCritica, 0.14))
+    r.setProperty('--chip-red-bg', toRgba(prefs.colorAlertCritica, ALFA_DEL_FONDO_ROJO))
     r.setProperty('--info', prefs.colorSecondary)
 
     // Alerts

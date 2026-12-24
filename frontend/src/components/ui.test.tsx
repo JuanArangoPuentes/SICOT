@@ -18,8 +18,10 @@ describe('UserMenu', () => {
         />
       </div>,
     )
-    // Dos botones lo abren: el círculo con la inicial y el nombre.
-    const [boton, nombre] = screen.getAllByRole('button', { name: 'Abrir menú de Alex Zapata' })
+    // Dos botones lo abren: el círculo con la inicial y el nombre. El del
+    // nombre se llama como lo que muestra, nombre y correo (WCAG 2.5.3).
+    const boton = screen.getByRole('button', { name: 'Abrir menú de Alex Zapata' })
+    const nombre = screen.getByRole('button', { name: /Alex Zapata.*supervisor@soy\.sena\.edu\.co/ })
     return { onLogout, boton, nombre }
   }
 

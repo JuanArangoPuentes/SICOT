@@ -42,11 +42,12 @@ export interface NavGroup {
 const RAIL_KEY = 'sicot.rail.collapsed'
 
 /**
- * Nombre de una entrada para el lector de pantalla: «Alertas, 3». Abierta, el
- * rótulo y el contador son dos `span` seguidos y se leían «Alertas3»;
- * contraída, no hay rótulo y el contador es un punto.
+ * Nombre de una entrada contraída para el lector de pantalla: «Alertas, 3».
+ * Contraída no hay rótulo y el contador es un punto. Abierta no se usa: el
+ * nombre sale del texto visible, que es lo que pide WCAG 2.5.3 («el nombre
+ * contiene lo que se lee en pantalla»; axe en el navegador, 24-12-2026).
  */
-function nombreDeEntrada(item: NavItem): string {
+function nombreContraido(item: NavItem): string {
   return item.count !== undefined && item.count > 0 ? `${item.label}, ${item.count}` : item.label
 }
 
@@ -187,7 +188,7 @@ export default function AppShell({
                   // Sin esto, contraída, un lector de pantalla leía el `title`
                   // (que en las inactivas es la explicación, no el nombre) y
                   // nada del contador.
-                  aria-label={nombreDeEntrada(item)}
+                  aria-label={compacta ? nombreContraido(item) : undefined}
                   title={item.title ?? item.label}
                   style={{
                     ...(compacta ? { justifyContent: 'center', padding: '10px 0' } : {}),
@@ -196,6 +197,10 @@ export default function AppShell({
                 >
                   <span className="nav-icon">{item.icon}</span>
                   {!compacta && <span className="rail-label">{item.label}</span>}
+                  {/* El espacio no se ve (es un contenedor flex) pero separa
+                      rótulo y contador en el nombre: «Alertas 3» y no
+                      «Alertas3». */}
+                  {!compacta && item.count !== undefined && item.count > 0 && ' '}
                   {!compacta && item.count !== undefined && item.count > 0 && (
                     <span className={`nav-count ${item.countTone === 'alert' ? 'alert' : 'normal'}`}>{item.count}</span>
                   )}
@@ -249,7 +254,10 @@ export default function AppShell({
                 style={{ transform: collapsed ? 'none' : 'rotate(180deg)', transition: 'transform var(--t)' }}
               />
             </span>
-            {!compacta && <span className="rail-label">Contraer menú</span>}
+            {/* Las mismas palabras que su aria-label: con «Contraer menú» a la
+                vista y «Contraer el menú» como nombre, quien maneja el equipo
+                por voz no sabía qué decir (WCAG 2.5.3). */}
+            {!compacta && <span className="rail-label">Contraer el menú</span>}
           </button>
         </div>
       </nav>
