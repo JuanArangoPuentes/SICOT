@@ -985,4 +985,71 @@ describe('GestionPanel', () => {
       expect(screen.getByDisplayValue('Nueva@sena.edu.co')).toBeInTheDocument()
     })
   })
+
+  /**
+   * Los formularios de crear y de corregir un contrato tenían cada campo bajo
+   * un <div> con su nombre, sin ninguna relación con el <input>: un lector de
+   * pantalla anunciaba «editar texto» diecinueve veces seguidas, sin decir de
+   * qué, y la Resolución 1519 de 2020 lo exige. `getByLabelText` falla si la
+   * etiqueta no está asociada al campo, así que esto es la prueba exacta.
+   */
+  describe('accesibilidad de los formularios del contrato', () => {
+    it('cada campo de la corrección se encuentra por su nombre', async () => {
+      const { getContratos } = await import('@/services/contratoService')
+      vi.mocked(getContratos).mockResolvedValue([contrato()])
+
+      montar()
+      fireEvent.click(await screen.findByTitle('Corregir los datos generales de CTMA-2026-0184'))
+
+      expect(screen.getByLabelText('Número de contrato')).toHaveValue('CTMA-2026-0184')
+      expect(screen.getByLabelText('Objeto')).toHaveValue('Suministro e instalación de mobiliario para las aulas')
+      expect(screen.getByLabelText('Contratista')).toHaveValue('Maderas del Norte S.A.S.')
+      expect(screen.getByLabelText('Fin de la vigencia')).toHaveValue('2026-09-30')
+      expect(screen.getByLabelText('Tipo de contrato')).toHaveValue('Suministro de Bienes')
+      expect(screen.getByLabelText('Centro de costo')).toHaveValue('CTMA-01')
+    })
+
+    it('un toque fuera de la corrección no descarta lo escrito', async () => {
+      const { getContratos } = await import('@/services/contratoService')
+      vi.mocked(getContratos).mockResolvedValue([contrato()])
+
+      montar()
+      fireEvent.click(await screen.findByTitle('Corregir los datos generales de CTMA-2026-0184'))
+      fireEvent.change(screen.getByLabelText('Objeto'), { target: { value: 'Objeto corregido a mano' } })
+      // El telón es el padre del diálogo: es donde cae un toque fuera.
+      fireEvent.click(screen.getByRole('dialog').parentElement!)
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(screen.getByLabelText('Objeto')).toHaveValue('Objeto corregido a mano')
+    })
+
+    it('cada campo de la revisión de una ficha nueva se encuentra por su nombre', async () => {
+      const { extraerDatosContrato } = await import('@/services/documentoService')
+      vi.mocked(extraerDatosContrato).mockRejectedValue(new Error('sin IA'))
+
+      const { container } = montar()
+      fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
+      const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' })] } })
+
+      // Con la extracción caída se llega directo a la revisión manual.
+      fireEvent.change(await screen.findByLabelText('ID Contrato'), { target: { value: 'CO1.PCCNTR.1' } })
+      expect(screen.getByLabelText('ID Contrato')).toHaveValue('CO1.PCCNTR.1')
+      for (const nombre of [
+        'Objeto',
+        'Proveedor / Contratista',
+        'Valor',
+        'Vigencia (dd/mm/aaaa – dd/mm/aaaa)',
+        'Enlace del proceso en SECOP II',
+        'Tipo de contrato',
+        'Centro de costo',
+        'Supervisor asignado',
+      ]) {
+        expect(screen.getByLabelText(nombre)).toBeInTheDocument()
+      }
+
+      fireEvent.click(screen.getByRole('dialog').parentElement!)
+      expect(screen.getByLabelText('ID Contrato')).toHaveValue('CO1.PCCNTR.1')
+    })
+  })
 })
