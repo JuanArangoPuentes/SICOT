@@ -442,7 +442,11 @@ public class InformeSemanalDelServidor {
                         || m.getHeapUsadoMb() > masMemoria.getHeapUsadoMb())) {
                 masMemoria = m;
             }
-            if (m.getPeticionesConError() != null) errores = Math.max(errores, m.getPeticionesConError());
+            // Es el acumulado desde el arranque (MuestreadorDeRendimiento), así
+            // que vale el de la muestra más reciente. Con el máximo, una semana
+            // con un reinicio contaba los errores de ANTES del reinicio y los
+            // daba por «desde el último arranque» (revisión del 24-12-2026).
+            if (m.getPeticionesConError() != null) errores = m.getPeticionesConError();
         }
 
         t.append("   ").append(plural(rendimiento.size(), "muestra tomada", "muestras tomadas")).append(".\n");
