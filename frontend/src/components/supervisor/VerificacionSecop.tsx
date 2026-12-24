@@ -22,9 +22,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { verificarEnSecop } from '@/services/contratoService'
-import { ApiError } from '@/services/api/client'
+import { motivoDelServidor } from '@/services/api/errores'
 import { fechaDelCentro, formatBytes, formatCOP, formatFecha } from '@/services/format'
-import type { VerificacionSecopResponse } from '@/services/api/types'
+import type { FichaSecop, VerificacionSecopResponse } from '@/services/api/types'
 import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
 import { BOTON, BOTON_SECUNDARIO, EnlaceExterno } from './enlacesExternos'
 
@@ -53,10 +53,7 @@ export default function VerificacionSecop({
     verificarEnSecop(contratoId)
       .then((datos) => setEstado({ fase: 'lista', datos }))
       .catch((e) =>
-        setEstado({
-          fase: 'error',
-          mensaje: e instanceof ApiError ? e.message : 'No se pudo consultar la verificación.',
-        }),
+        setEstado({ fase: 'error', mensaje: motivoDelServidor(e, 'No se pudo consultar la verificación.') }),
       )
   }, [contratoId])
 
@@ -86,6 +83,7 @@ export default function VerificacionSecop({
 
   const { datos } = estado
   const f = datos.ficha
+  const { comparados, sinPublicar } = f ? queSeComparo(f) : { comparados: [], sinPublicar: [] }
   return (
     <div style={caja}>
       <ComoAbrirElContratoEnSecop numeroContrato={numeroContrato} despues={DENTRO_DEL_CONTRATO} />
@@ -100,10 +98,11 @@ export default function VerificacionSecop({
           </span>
 
           {datos.diferencias.length === 0 ? (
-            <span style={{ fontSize: 12, color: 'var(--accent)' }}>
-              Lo registrado en SICOT coincide con lo publicado: valor, fecha de terminación, contratista, NIT,
-              representante legal y supervisor.
-            </span>
+            comparados.length > 0 && (
+              <span style={{ fontSize: 12, color: 'var(--accent)' }}>
+                Lo registrado en SICOT coincide con lo publicado: {enumerar(comparados)}.
+              </span>
+            )
           ) : (
             <div>
               <span style={{ fontSize: 12, color: 'var(--alert-leve)' }}>
@@ -130,6 +129,17 @@ export default function VerificacionSecop({
                 </tbody>
               </table>
             </div>
+          )}
+          {/* El backend no compara lo que el SECOP no publica, y hasta el
+              24-12-2026 la pantalla decía igual que todo coincidía «valor,
+              fecha de terminación, contratista, NIT, representante legal y
+              supervisor»: un visto bueno sobre datos que nadie había mirado. */}
+          {sinPublicar.length > 0 && (
+            <span style={{ fontSize: 11.5, color: 'var(--alert-leve)' }}>
+              {comparados.length === 0
+                ? `El SECOP II no publica ninguno de los datos que SICOT compara (${enumerar(sinPublicar)}): verifíquelos usted en el contrato.`
+                : `El SECOP II no publica ${enumerar(sinPublicar)}: no se ${sinPublicar.length === 1 ? 'comparó' : 'compararon'}, verifíque${sinPublicar.length === 1 ? 'lo' : 'los'} usted en el contrato.`}
+            </span>
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 12px', fontSize: 11.5 }}>
@@ -223,6 +233,31 @@ export default function VerificacionSecop({
     </div>
   )
 }
+
+/**
+ * Los datos que el backend compara (VerificacionSecopService.comparar), en el
+ * mismo orden. Solo compara los que el SECOP publica: «no publicado» no es una
+ * diferencia, pero tampoco es una coincidencia.
+ */
+export function queSeComparo(f: FichaSecop): { comparados: string[]; sinPublicar: string[] } {
+  const campos: [string, unknown][] = [
+    ['valor', f.valor],
+    ['fecha de terminación', f.fechaFin],
+    ['contratista', f.proveedor],
+    ['NIT', f.documentoProveedor],
+    ['representante legal', f.representanteLegal],
+    ['supervisor', f.supervisor],
+  ]
+  const publicado = (v: unknown) => v != null && !(typeof v === 'string' && v.trim() === '')
+  return {
+    comparados: campos.filter(([, v]) => publicado(v)).map(([n]) => n),
+    sinPublicar: campos.filter(([, v]) => !publicado(v)).map(([n]) => n),
+  }
+}
+
+/** «a», «a y b», «a, b y c». */
+const enumerar = (nombres: string[]) =>
+  nombres.length <= 1 ? (nombres[0] ?? '') : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
 
 const TABLA: React.CSSProperties = { borderCollapse: 'collapse', fontSize: 11.5, marginTop: 4 }
 const TH: React.CSSProperties = {
