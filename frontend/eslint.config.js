@@ -52,7 +52,12 @@ export default tseslint.config(
       ...react.configs.flat.recommended.rules,
       ...react.configs.flat['jsx-runtime'].rules,
       ...reactHooks.configs.recommended.rules,
-      ...jsxA11y.flatConfigs.recommended.rules,
+      // `strict` y no `recommended` (24-12-2026): el código ya no tenía nada que
+      // corregir con él, y quita las excepciones que dejaban poner onClick o
+      // tabIndex en elementos que no son controles, o volver interactivo un
+      // <li> o una <td> con `role`. Así no vuelven a entrar sin que el lint lo
+      // diga.
+      ...jsxA11y.flatConfigs.strict.rules,
 
       // El contrato de la Resolución 1519 que de verdad se incumplía: 48
       // `<input>` y 3 `htmlFor` en todo `src/`. Se suben a error para que el
