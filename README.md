@@ -147,8 +147,10 @@ Esto añade:
   Docker.
 - Adminer no arranca por defecto (agregar `--profile tools` al comando de
   arriba para usarlo puntualmente).
-- `DB_PASSWORD`, `JWT_SECRET`, `SICOT_DOMINIO` y `RESPALDO_DIRECTORIO`
-  obligatorias, y el perfil `prod` fijado de forma literal.
+- `DB_PASSWORD`, `JWT_SECRET`, `FIRMA_HMAC_SECRET`, `SICOT_DOMINIO` y
+  `RESPALDO_DIRECTORIO` obligatorias, y el perfil `prod` fijado de forma
+  literal. La firma criptográfica (`FIRMA_CLAVE_PRIVADA`) es opcional
+  ([`FIRMA_CRIPTOGRAFICA.md`](./docs/operacion/FIRMA_CRIPTOGRAFICA.md)).
 
 En el `.env` del servidor conviene descomentar `COMPOSE_FILE` (ver
 [`.env.example`](./.env.example)): así cualquier `docker compose …` de esa
@@ -289,7 +291,7 @@ escritorio y en teléfono; la prueba del script de respaldo y un informe OWASP. 
 en rojo no se fusiona. Qué hace cada trabajo y cuáles son obligatorios:
 [`CONTRIBUTING.md`](./CONTRIBUTING.md#pull-requests).
 
-Al 23-12-2026, en `develop`: **1 599 pruebas del backend (una omitida) y 980 del frontend**, todas en verde.
+Al 24-12-2026, en `develop`: **1 625 pruebas del backend (una omitida), 1 000 del frontend y 40 de extremo a extremo** (escritorio y teléfono), todas en verde.
 
 ## Distribución a los usuarios finales
 
