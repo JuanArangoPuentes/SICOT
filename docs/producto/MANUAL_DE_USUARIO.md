@@ -286,7 +286,9 @@ desde su cuenta.
 abiertos del SECOP II y muestra valor, plazo, fechas, obligación ambiental, lo
 pagado y lo pendiente, las garantías registradas y cómo está inscrito el
 contratista en el registro de proveedores. Lo que no coincide con lo registrado
-en SICOT se señala en una tabla **En SICOT / En el SECOP II**. La verificación
+en SICOT se señala en una tabla **En SICOT / En el SECOP II**. SICOT solo compara
+lo que el SECOP publica: si no publica, por ejemplo, el representante legal o el
+supervisor, lo dice («El SECOP II no publica…») y esos datos los verifica usted. La verificación
 sigue siendo suya: **Cómo abrir este contrato en el SECOP II** le da los pasos,
 con las capturas de Alex, para entrar con su usuario, buscar el contrato por su
 número y abrirlo con **Detalle**; ahí, en **Documentos del Proveedor** y
