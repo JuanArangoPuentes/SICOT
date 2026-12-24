@@ -135,16 +135,21 @@ export const PRESETS: Record<PresetId, { label: string; desc: string; patch: The
       transitionMs: 200,
     },
   },
+  // Hasta el 24-12-2026 la barra lateral y la cabecera de este tema eran azul
+  // casi negro (#12222E) con el texto oscuro del tema encima: el título de la
+  // pantalla quedaba a 1,0:1 —invisible— y el menú a 2,3:1. El texto tenue, el
+  // verde y el ámbar tampoco llegaban al 4,5:1 que pide WCAG AA. prefs.test.tsx
+  // mide los cuatro temas.
   'claro-institucional': {
     label: 'Claro Institucional',
     desc: 'Fondo claro con acento verde SENA — para oficinas con mucha luz o impresión de pantalla',
     patch: {
-      colorPrimary: '#2C9A3C',
-      colorEmphasis: '#218030',
-      colorAccentTech: '#9A6A10',
+      colorPrimary: '#217A2F',
+      colorEmphasis: '#1A6526',
+      colorAccentTech: '#7F5709',
       colorSecondary: '#126E8F',
       colorBackground: '#F4F6F8',
-      colorBgRail: '#12222E',
+      colorBgRail: '#FFFFFF',
       colorBgCard: '#FFFFFF',
       colorBgElevated: '#EDF1F5',
       colorBgSurface: '#F0F4F7',
@@ -152,8 +157,8 @@ export const PRESETS: Record<PresetId, { label: string; desc: string; patch: The
       colorBorder: '#D8DFE6',
       colorText: '#14202B',
       colorTextSecondary: '#4B5B6B',
-      colorTextMuted: '#7A8B9B',
-      colorAlertLeve: '#B8780A',
+      colorTextMuted: '#5E6E7E',
+      colorAlertLeve: '#946100',
       colorAlertCritica: '#C83030',
       fontFamily: 'IBM Plex Sans',
       fontSize: 15,
@@ -232,11 +237,39 @@ const CLAVES_NO_VISUALES = ['avatarId', 'avatarName', 'avatarMode'] as const
  * configuración del navegador) se ignora y se cae a los valores por defecto:
  * no poder restaurar el tema jamás debe impedir que la aplicación arranque.
  */
+/** Los colores del tema claro que se cambiaron el 24-12-2026 (ver PRESETS). */
+const CLARO_ANTERIOR: Partial<Record<keyof Prefs, string>> = {
+  colorPrimary: '#2C9A3C',
+  colorEmphasis: '#218030',
+  colorAccentTech: '#9A6A10',
+  colorBgRail: '#12222E',
+  colorTextMuted: '#7A8B9B',
+  colorAlertLeve: '#B8780A',
+}
+
+/**
+ * Quien ya había elegido el tema claro lo tiene guardado con los colores
+ * viejos, y sin esto seguiría sin ver el título de la cabecera. Se cambia solo
+ * el color que sigue siendo el del tema: el que la persona ajustó a mano en
+ * Personalización se respeta. No se sube THEME_VERSION porque eso borraría lo
+ * personalizado de todos los temas.
+ */
+function alDiaConElTemaClaro(p: Partial<Prefs>): Partial<Prefs> {
+  if (p.preset !== 'claro-institucional') return p
+  const nuevo = PRESETS['claro-institucional'].patch as Record<string, unknown>
+  const resultado = { ...p } as Record<string, unknown>
+  for (const [clave, viejo] of Object.entries(CLARO_ANTERIOR)) {
+    const actual = resultado[clave]
+    if (typeof actual === 'string' && actual.toUpperCase() === viejo) resultado[clave] = nuevo[clave]
+  }
+  return resultado as Partial<Prefs>
+}
+
 function cargarPrefs(): Prefs {
   try {
     const guardado = localStorage.getItem(STORAGE_KEY)
     if (!guardado) return DEFAULT_PREFS
-    const previo = vigentes(JSON.parse(guardado) as Record<string, unknown>)
+    const previo = alDiaConElTemaClaro(vigentes(JSON.parse(guardado) as Record<string, unknown>))
     if (previo.themeVersion !== THEME_VERSION) {
       const conservadas: Partial<Prefs> = {}
       for (const clave of CLAVES_NO_VISUALES) {

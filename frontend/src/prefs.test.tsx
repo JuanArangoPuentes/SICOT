@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PREFS, PrefsProvider, THEME_VERSION, usePrefs } from './prefs'
+import { DEFAULT_PREFS, PRESETS, PrefsProvider, THEME_VERSION, usePrefs, type Prefs, type PresetId } from './prefs'
 
 function Mostrar() {
   const { prefs } = usePrefs()
@@ -56,5 +56,90 @@ describe('preferencias guardadas', () => {
     expect(enPantalla.avatarName).toBe('Mi asistente')
     expect(enPantalla.avatarId).toBe(DEFAULT_PREFS.avatarId)
     expect(enPantalla.avatarMode).toBe(DEFAULT_PREFS.avatarMode)
+  })
+})
+
+/** Relación de contraste de WCAG 2.1 entre dos colores #RRGGBB. */
+function contraste(a: string, b: string): number {
+  const luminancia = (hex: string) => {
+    const n = parseInt(hex.replace('#', ''), 16)
+    const canal = (v: number) => {
+      const s = v / 255
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * canal((n >> 16) & 255) + 0.7152 * canal((n >> 8) & 255) + 0.0722 * canal(n & 255)
+  }
+  const [claro, oscuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x)
+  return (claro + 0.05) / (oscuro + 0.05)
+}
+
+// La Resolución 1519 de 2020 remite a WCAG 2.1 AA: 4,5:1 para el texto normal.
+// El 24-12-2026 el tema claro tenía el título de la cabecera a 1,0:1 (texto
+// oscuro sobre la barra casi negra) y el menú a 2,3:1, sin que nada lo midiera.
+describe('contraste de los temas', () => {
+  const TEXTOS: (keyof Prefs)[] = [
+    'colorText',
+    'colorTextSecondary',
+    'colorTextMuted',
+    'colorPrimary',
+    'colorAccentTech',
+    'colorSecondary',
+    'colorAlertLeve',
+    'colorAlertCritica',
+  ]
+  // La barra lateral y la cabecera llevan el mismo texto que el contenido.
+  const FONDOS: (keyof Prefs)[] = [
+    'colorBackground',
+    'colorBgRail',
+    'colorBgCard',
+    'colorBgElevated',
+    'colorBgSurface',
+    'colorBgInput',
+  ]
+
+  for (const id of Object.keys(PRESETS) as PresetId[]) {
+    it(`${PRESETS[id].label}: todo texto llega a 4,5:1 sobre todo fondo`, () => {
+      const tema = { ...DEFAULT_PREFS, ...PRESETS[id].patch }
+      const fallos: string[] = []
+      for (const texto of TEXTOS) {
+        for (const fondo of FONDOS) {
+          const r = contraste(tema[texto] as string, tema[fondo] as string)
+          if (r < 4.5) fallos.push(`${texto} sobre ${fondo}: ${r.toFixed(2)}`)
+        }
+      }
+      expect(fallos).toEqual([])
+    })
+  }
+})
+
+describe('quien ya usaba el tema claro', () => {
+  it('recibe los colores nuevos y conserva lo que personalizó', () => {
+    const { enPantalla } = cargar({
+      ...DEFAULT_PREFS,
+      ...PRESETS['claro-institucional'].patch,
+      themeVersion: THEME_VERSION,
+      preset: 'claro-institucional',
+      colorBgRail: '#12222E',
+      colorTextMuted: '#7a8b9b',
+      colorPrimary: '#2C9A3C',
+      // Este lo cambió a mano: no se toca.
+      colorAlertLeve: '#A0522D',
+    })
+
+    expect(enPantalla.colorBgRail).toBe(PRESETS['claro-institucional'].patch.colorBgRail)
+    expect(enPantalla.colorTextMuted).toBe(PRESETS['claro-institucional'].patch.colorTextMuted)
+    expect(enPantalla.colorPrimary).toBe(PRESETS['claro-institucional'].patch.colorPrimary)
+    expect(enPantalla.colorAlertLeve).toBe('#A0522D')
+  })
+
+  it('en otro tema no cambia nada aunque un color coincida con el claro viejo', () => {
+    const { enPantalla } = cargar({
+      ...DEFAULT_PREFS,
+      themeVersion: THEME_VERSION,
+      preset: 'oscuro-institucional',
+      colorBgRail: '#12222E',
+    })
+
+    expect(enPantalla.colorBgRail).toBe('#12222E')
   })
 })
