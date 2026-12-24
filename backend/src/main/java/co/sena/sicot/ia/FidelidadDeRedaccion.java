@@ -226,6 +226,8 @@ public final class FidelidadDeRedaccion {
                         ? "perdía lo que sus notas califican de bien o de mal"
                 : !sinSentidoInvertido(corregido, recortadas)
                         ? "decía lo contrario de sus notas"
+                : !sinPendientesDadosPorHechos(corregido, recortadas)
+                        ? "daba por hecho lo que sus notas dejan pendiente"
                 : !sinAfirmacionesAgregadas(corregido, recortadas)
                         ? "afirmaba sobre plazos, cumplimiento o calidad algo que sus notas no dicen"
                 : !sinNombresAgregados(corregido, recortadas, datos)
@@ -1912,6 +1914,90 @@ public final class FidelidadDeRedaccion {
             boolean negada = (j >= 0 && NIEGAN_LA_SIGUIENTE.contains(fs.get(j))) || (amplia && negadaEnLaClausula(fs, i));
             r.computeIfAbsent(p, k -> new int[2])[negada ? 1 : 0]++;
         }
+    }
+
+    // ── Lo pendiente, dado por hecho ────────────────────────────────────────
+
+    /**
+     * Cláusulas para lo pendiente: como {@link #FIN_DE_CLAUSULA}, pero sin cortar
+     * en el punto o la coma de una cifra («$2.500.000», «4,5»).
+     */
+    private static final Pattern FIN_DE_CLAUSULA_CON_CIFRAS =
+            Pattern.compile("(?<!\\d)[.,](?!\\d)|[.,](?=\\s)|[;:!?()]|(?<![a-z])(?:y|e|pero|aunque|mientras)(?![a-z])");
+
+    /** Lo que en las notas deja algo por hacer: «faltan 5 mesas», «pago de $2.500.000 pendiente». */
+    private static final List<String> DEJAN_PENDIENTE = List.of("falt", "pendient");
+
+    /** Lo que en la redacción lo sigue dejando por hacer, o lo niega. */
+    private static final List<String> SIGUE_PENDIENTE = List.of("falt", "pendient", "resta", "queda", "adeud",
+            "debe");
+    private static final Set<String> SIGUE_PENDIENTE_PALABRAS = Set.of("no", "sin", "aun", "todavia", "ni",
+            "ningun", "ninguna", "ninguno", "nunca");
+
+    /**
+     * ¿Da la redacción por hecho algo que las notas dejan pendiente? «Entregaron
+     * 20 sillas, faltan 5 mesas» redactado «se recibieron 20 sillas y 5 mesas»,
+     * o «pago de $2.500.000 pendiente» redactado «pago de $2.500.000
+     * realizado»: las cifras son las mismas y nada se niega, así que ninguna
+     * otra comprobación lo veía (sonda del 24-12-2026).
+     *
+     * <p>Se mira por cláusulas: de las cifras que en las notas van en una
+     * cláusula con «falta» o «pendiente», alguna tiene que aparecer en la
+     * redacción en una cláusula que la siga dejando pendiente o la niegue («quedan pendientes 5
+     * mesas», «las 5 mesas no han llegado», «resta pagar $2.500.000»). Si la
+     * redacción no repite la cifra, aquí no se juzga: de eso se ocupa
+     * {@link #conservaLasCifras}.
+     */
+    public static boolean sinPendientesDadosPorHechos(String redactado, String notas) {
+        List<List<String>> clausulasNotas = clausulasConCifras(notas);
+        List<List<String>> clausulasTexto = clausulasConCifras(redactado);
+        List<String> textoNorm = clausulasTexto.stream().map(c -> c.get(0)).toList();
+        for (List<String> clausula : clausulasNotas) {
+            List<String> fs = fichas(clausula.get(0));
+            if (fs.stream().noneMatch(f -> DEJAN_PENDIENTE.stream().anyMatch(f::startsWith))) {
+                continue;
+            }
+            // Basta con que UNA de sus cifras siga pendiente: «de las 12 sillas
+            // faltan 2» → «de las 12 sillas, faltan 2» deja el 12 en otra
+            // cláusula, y es fiel.
+            boolean algunaAparece = false;
+            boolean algunaSiguePendiente = false;
+            for (String cifra : clausula.subList(1, clausula.size())) {
+                for (int i = 0; i < clausulasTexto.size(); i++) {
+                    List<String> otra = clausulasTexto.get(i);
+                    if (!otra.subList(1, otra.size()).contains(cifra)) {
+                        continue;
+                    }
+                    algunaAparece = true;
+                    List<String> fr = fichas(textoNorm.get(i));
+                    if (fr.stream().anyMatch(f -> SIGUE_PENDIENTE_PALABRAS.contains(f)
+                            || SIGUE_PENDIENTE.stream().anyMatch(f::startsWith))) {
+                        algunaSiguePendiente = true;
+                    }
+                }
+            }
+            if (algunaAparece && !algunaSiguePendiente) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Cada cláusula, con su texto normalizado primero y después los valores de sus cifras. */
+    private static List<List<String>> clausulasConCifras(String texto) {
+        List<List<String>> r = new ArrayList<>();
+        for (String c : FIN_DE_CLAUSULA_CON_CIFRAS.split(normalizarCifras(texto == null ? "" : texto))) {
+            List<String> fila = new ArrayList<>();
+            fila.add(c);
+            // Sin fechas ni horas: «el 15/03/2026 falta la factura» deja
+            // pendiente la factura, no el día. Las fechas tienen su propia
+            // comprobación (sinFechasNiHorasCambiadas).
+            String sinFechas = HORA.matcher(FECHA_LARGA.matcher(FECHA.matcher(c).replaceAll(" ")).replaceAll(" "))
+                    .replaceAll(" ");
+            fila.addAll(valoresEnOrden(sinFechas));
+            r.add(fila);
+        }
+        return r;
     }
 
     // ── Afirmaciones agregadas ──────────────────────────────────────────────

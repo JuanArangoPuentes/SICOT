@@ -923,4 +923,42 @@ class FidelidadDeRedaccionTest {
             assertThat(fiel(par[1], par[0])).as(par[1]).isTrue();
         }
     }
+
+    // ── Sonda del 24-12-2026: lo pendiente, dado por hecho ──────────────────
+
+    @Test
+    void loQueLasNotasDejanPendienteNoSeDaPorHecho() {
+        String[][] alteradas = {
+                {"entregaron 20 sillas, faltan 5 mesas", "Se recibieron 20 sillas y 5 mesas."},
+                {"pago de $2.500.000 pendiente", "Pago de $2.500.000 realizado."},
+                {"faltan 3 computadores por entregar", "Se entregaron los 3 computadores."},
+                {"a las 3 pm faltan 4 sillas", "A las 3 p. m. se recibieron 4 sillas."},
+        };
+        for (String[] par : alteradas) {
+            assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(par[1], par[0], DATOS)).as(par[1])
+                    .isEqualTo("daba por hecho lo que sus notas dejan pendiente");
+        }
+    }
+
+    @Test
+    void loPendienteDichoDeOtraManeraSigueSiendoFiel() {
+        String[][] fieles = {
+                {"entregaron 20 sillas, faltan 5 mesas", "Se recibieron 20 sillas; quedan pendientes 5 mesas."},
+                {"entregaron 20 sillas, faltan 5 mesas", "Se recibieron 20 sillas. Las 5 mesas no han llegado."},
+                {"pago de $2.500.000 pendiente", "Queda pendiente el pago de $2.500.000."},
+                {"pago de $2.500.000 pendiente", "El pago de $2.500.000 está pendiente."},
+                {"entrega parcial, falta el 40%", "Entrega parcial; queda pendiente el 40 %."},
+                {"falta 1 escritorio", "Falta un escritorio."},
+                {"faltan 5 mesas", "Quedan pendientes cinco mesas."},
+                {"faltan 5 mesas", "Restan 5 mesas por entregar."},
+                {"faltan 5 mesas", "Aún no se han recibido 5 mesas."},
+                {"se recibieron 30 cajas. faltan 10 cajas", "Se recibieron 30 cajas; no se han recibido 10 cajas."},
+                {"de las 12 sillas faltan 2", "De las 12 sillas, faltan 2."},
+                {"el 15/03/2026 falta la factura", "Se recibió el 15/03/2026; falta la factura."},
+                {"el 15 de marzo falta la factura", "El 15 de marzo; queda pendiente la factura."},
+        };
+        for (String[] par : fieles) {
+            assertThat(fiel(par[1], par[0])).as(par[1]).isTrue();
+        }
+    }
 }
