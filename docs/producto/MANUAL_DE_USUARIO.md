@@ -110,7 +110,7 @@ En el mismo menú está **Cerrar sesión**.
 ### 2.5 Lo que es igual para todos los roles
 
 - **La barra lateral** (en el teléfono, la fila de abajo) lleva a cada vista.
-  **Contraer menú** la deja solo con íconos.
+  **Contraer el menú** la deja solo con íconos.
 - **Configuración**, al pie de la barra, tiene cuatro secciones: **Presets** y
   **Personalización manual** (colores, letra, tamaño), **Mi Copiloto IA**
   (nombre y avatar del asistente) y **Servidor**. Los cambios de apariencia se
