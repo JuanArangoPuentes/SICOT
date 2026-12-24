@@ -59,6 +59,16 @@ export default tseslint.config(
       // CI los bloquee, no solo los avise.
       'jsx-a11y/label-has-associated-control': ['error', { assert: 'either', depth: 3 }],
 
+      // Tres reglas que hoy no señalan nada y se encienden para que siga así
+      // (24-12-2026): un elemento enfocable escondido al lector de pantalla
+      // (el teclado llega a algo que no se anuncia), un `lang` inválido (el
+      // lector lee el español con pronunciación de otro idioma) y `==` entre
+      // valores que no son null (la comparación floja que convierte '0' en 0).
+      // `== null` sigue permitido: es el modismo para «null o undefined».
+      'jsx-a11y/no-aria-hidden-on-focusable': 'error',
+      'jsx-a11y/lang': 'error',
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
+
       // Un `any` suelto es deuda, no un error que rompa el arranque: queda
       // como aviso para que el CI no se cierre por él, pero se vea.
       '@typescript-eslint/no-explicit-any': 'warn',

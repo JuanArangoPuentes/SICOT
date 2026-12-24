@@ -1103,6 +1103,9 @@ export default function GestionPanel({
           title="Cargar nueva ficha de contrato"
           onClose={cerrarCarga}
           width={480}
+          // La revisión tiene diecinueve campos: un toque fuera borraba todo lo
+          // corregido a mano. Se sigue cerrando con «×» y con Escape.
+          cerrarAlTocarFuera={false}
           // Se esconde la «×» solo mientras la ventana se va a cerrar sola. Si
           // un adjunto falló se queda abierta para leer el aviso, y sin «×» ni
           // botón la única salida era Escape o tocar fuera, que nadie adivina
@@ -1413,8 +1416,10 @@ export default function GestionPanel({
                   },
                   { label: 'Enlace del proceso en SECOP II', value: enlaceSecop, onChange: setEnlaceSecop, mono: true },
                 ].map((f) => (
-                  <div key={f.label}>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>{f.label}</div>
+                  <label key={f.label} style={{ display: 'block' }}>
+                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                      {f.label}
+                    </span>
                     <input
                       type="text"
                       value={f.value}
@@ -1426,41 +1431,51 @@ export default function GestionPanel({
                         fontSize: 13,
                       }}
                     />
-                  </div>
+                  </label>
                 ))}
                 <div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Tipo de contrato</div>
-                  <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
-                    <option value="">— Sin especificar —</option>
-                    {CONTRACT_TYPES.map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
+                  <label style={{ display: 'block' }}>
+                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                      Tipo de contrato
+                    </span>
+                    <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
+                      <option value="">— Sin especificar —</option>
+                      {CONTRACT_TYPES.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                  </label>
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 5 }}>
                     Todos los contratos siguen las mismas 6 etapas; la 1 y la 2 son las del proceso real del supervisor.
                   </div>
                 </div>
-                <div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Centro de costo</div>
+                <label style={{ display: 'block' }}>
+                  <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                    Centro de costo
+                  </span>
                   <select value={centro} onChange={(e) => setCentro(e.target.value)}>
                     <option value="">— Sin especificar —</option>
                     {CENTROS_COSTO.map((c) => (
                       <option key={c}>{c}</option>
                     ))}
                   </select>
-                </div>
+                </label>
                 <div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Supervisor asignado</div>
-                  <select value={supervisor} onChange={(e) => setSupervisor(e.target.value)}>
-                    <option value="">
-                      {supervisores.length === 0 ? '— Sin asignar —' : '— Elija el supervisor —'}
-                    </option>
-                    {supervisores.map((s) => (
-                      <option key={s.id} value={String(s.id)}>
-                        {s.nombre}
+                  <label style={{ display: 'block' }}>
+                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                      Supervisor asignado
+                    </span>
+                    <select value={supervisor} onChange={(e) => setSupervisor(e.target.value)}>
+                      <option value="">
+                        {supervisores.length === 0 ? '— Sin asignar —' : '— Elija el supervisor —'}
                       </option>
-                    ))}
-                  </select>
+                      {supervisores.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {extraccion?.supervisorDesignado && (
                     <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 5 }}>
                       La designación nombra a: <strong>{extraccion.supervisorDesignado}</strong>
@@ -1554,7 +1569,15 @@ export default function GestionPanel({
 
       {/* Corrección de los datos generales (PUT /api/contratos/{id}) */}
       {contratoEnEdicion && edicion && (
-        <Modal title={`Corregir ${contratoEnEdicion.numeroContrato}`} onClose={cerrarEdicion} width={520}>
+        // Sin cerrar al tocar fuera: son veinte campos, y un toque en el telón
+        // —fácil de dar sin querer en un portátil táctil o en un teléfono—
+        // descartaba la corrección entera sin aviso (revisión del 24-12-2026).
+        <Modal
+          title={`Corregir ${contratoEnEdicion.numeroContrato}`}
+          onClose={cerrarEdicion}
+          width={520}
+          cerrarAlTocarFuera={false}
+        >
           {/* Se dice que lo vacío queda vacío porque estos campos alimentan los
               documentos del supervisor: un campo en blanco sale como pendiente
               en el documento, no lo rellena nadie. */}
@@ -1564,8 +1587,10 @@ export default function GestionPanel({
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {CAMPOS_DE_TEXTO.map((f) => (
-              <div key={f.campo}>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>{f.label}</div>
+              <label key={f.campo} style={{ display: 'block' }}>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                  {f.label}
+                </span>
                 <input
                   type="text"
                   value={edicion[f.campo]}
@@ -1577,21 +1602,25 @@ export default function GestionPanel({
                     fontSize: 13,
                   }}
                 />
-              </div>
+              </label>
             ))}
             {CAMPOS_DE_FECHA.map((f) => (
-              <div key={f.campo}>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>{f.label}</div>
+              <label key={f.campo} style={{ display: 'block' }}>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                  {f.label}
+                </span>
                 <input
                   type="date"
                   value={edicion[f.campo]}
                   onChange={(e) => setEdicion({ ...edicion, [f.campo]: e.target.value })}
                   style={{ width: '100%', padding: '8px 12px', fontFamily: 'var(--font-mono)', fontSize: 13 }}
                 />
-              </div>
+              </label>
             ))}
-            <div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Tipo de contrato</div>
+            <label style={{ display: 'block' }}>
+              <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                Tipo de contrato
+              </span>
               <select
                 value={edicion.tipoContrato}
                 onChange={(e) => setEdicion({ ...edicion, tipoContrato: e.target.value })}
@@ -1603,9 +1632,11 @@ export default function GestionPanel({
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Centro de costo</div>
+            </label>
+            <label style={{ display: 'block' }}>
+              <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                Centro de costo
+              </span>
               <select
                 value={edicion.centroCosto}
                 onChange={(e) => setEdicion({ ...edicion, centroCosto: e.target.value })}
@@ -1617,7 +1648,7 @@ export default function GestionPanel({
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
           </div>
 
           {errorEditar && (
