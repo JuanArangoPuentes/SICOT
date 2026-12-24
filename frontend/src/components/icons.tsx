@@ -15,6 +15,8 @@ const base = (size: number) => ({ width: size, height: size, flexShrink: 0 }) as
 export function IconSettings({ size = 14, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -33,6 +35,8 @@ export function IconSettings({ size = 14, style, className }: IconProps) {
 export function IconPlay({ size = 12, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -47,6 +51,8 @@ export function IconPlay({ size = 12, style, className }: IconProps) {
 export function IconClipboardList({ size = 26, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -66,6 +72,8 @@ export function IconClipboardList({ size = 26, style, className }: IconProps) {
 export function IconFileText({ size = 32, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -86,6 +94,8 @@ export function IconFileText({ size = 32, style, className }: IconProps) {
 export function IconUpload({ size = 32, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -105,6 +115,8 @@ export function IconUpload({ size = 32, style, className }: IconProps) {
 export function IconLoader({ size = 28, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), animation: 'spin 0.9s linear infinite', ...style }}
       viewBox="0 0 24 24"
@@ -121,6 +133,8 @@ export function IconLoader({ size = 28, style, className }: IconProps) {
 export function IconCheckCircle({ size = 40, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -139,6 +153,8 @@ export function IconCheckCircle({ size = 40, style, className }: IconProps) {
 export function IconLock({ size = 32, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -157,6 +173,8 @@ export function IconLock({ size = 32, style, className }: IconProps) {
 export function IconSignature({ size = 34, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -175,6 +193,8 @@ export function IconSignature({ size = 34, style, className }: IconProps) {
 export function IconUsers({ size = 20, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -195,6 +215,8 @@ export function IconUsers({ size = 20, style, className }: IconProps) {
 export function IconAlertTriangle({ size = 16, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -218,6 +240,8 @@ export function IconAlertTriangle({ size = 16, style, className }: IconProps) {
 export function IconAvatarProfesional({ size = 24, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -238,6 +262,8 @@ export function IconAvatarProfesional({ size = 24, style, className }: IconProps
 export function IconAvatarLegal({ size = 24, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -260,6 +286,8 @@ export function IconAvatarLegal({ size = 24, style, className }: IconProps) {
 export function IconAvatarBot({ size = 24, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -282,6 +310,8 @@ export function IconAvatarBot({ size = 24, style, className }: IconProps) {
 export function IconAvatarGestor({ size = 24, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -302,6 +332,8 @@ export function IconAvatarGestor({ size = 24, style, className }: IconProps) {
 export function IconAvatarSena({ size = 24, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -345,6 +377,8 @@ export function AvatarIcon({ id, size = 24, style, className }: IconProps & { id
 export function IconInbox({ size = 18, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -363,6 +397,8 @@ export function IconInbox({ size = 18, style, className }: IconProps) {
 export function IconContract({ size = 18, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -382,6 +418,8 @@ export function IconContract({ size = 18, style, className }: IconProps) {
 export function IconBell({ size = 18, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -400,6 +438,8 @@ export function IconBell({ size = 18, style, className }: IconProps) {
 export function IconHistory({ size = 18, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -419,6 +459,8 @@ export function IconHistory({ size = 18, style, className }: IconProps) {
 export function IconChevron({ size = 14, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -436,6 +478,8 @@ export function IconChevron({ size = 14, style, className }: IconProps) {
 export function IconArrowRight({ size = 14, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -454,6 +498,8 @@ export function IconArrowRight({ size = 14, style, className }: IconProps) {
 export function IconCheck({ size = 14, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -471,6 +517,8 @@ export function IconCheck({ size = 14, style, className }: IconProps) {
 export function IconLogout({ size = 14, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"
@@ -490,6 +538,8 @@ export function IconLogout({ size = 14, style, className }: IconProps) {
 export function IconClock({ size = 16, style, className }: IconProps) {
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       className={className}
       style={{ ...base(size), ...style }}
       viewBox="0 0 24 24"

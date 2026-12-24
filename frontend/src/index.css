@@ -486,6 +486,12 @@ input[type='radio'] {
   background: rgba(255, 255, 255, 0.045);
   color: var(--text-primary);
 }
+/* Las entradas inactivas siguen recibiendo el foco (aria-disabled, no
+   disabled) para que el teclado llegue a su explicación, pero no se iluminan. */
+.nav-item[aria-disabled='true']:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
 .nav-item.active {
   background: var(--accent-soft);
   color: var(--accent);
