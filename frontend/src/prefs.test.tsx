@@ -1,6 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PREFS, PRESETS, PrefsProvider, THEME_VERSION, usePrefs, type Prefs, type PresetId } from './prefs'
+import {
+  ALFA_DEL_FONDO_ROJO,
+  DEFAULT_PREFS,
+  PRESETS,
+  PrefsProvider,
+  THEME_VERSION,
+  usePrefs,
+  type Prefs,
+  type PresetId,
+} from './prefs'
 
 function Mostrar() {
   const { prefs } = usePrefs()
@@ -109,8 +118,42 @@ describe('contraste de los temas', () => {
       }
       expect(fallos).toEqual([])
     })
+
+    it(`${PRESETS[id].label}: el texto de una ficha roja llega a 4,5:1 sobre su fondo teñido`, () => {
+      const tema = { ...DEFAULT_PREFS, ...PRESETS[id].patch }
+      const rojo = tema.colorAlertCritica as string
+      const fallos: string[] = []
+      // Las fichas van sobre el fondo de la página y sobre las tarjetas (las
+      // tablas de contratos). Las superficies elevadas, que son menús y
+      // diálogos, dejan el rojo apenas por encima de 4,5:1 sin teñir: ahí no se
+      // pone una ficha roja.
+      for (const fondo of ['colorBackground', 'colorBgCard'] as const) {
+        const r = contraste(rojo, mezclar(rojo, ALFA_DEL_FONDO_ROJO, tema[fondo] as string))
+        if (r < 4.5) fallos.push(`colorAlertCritica sobre su ficha en ${fondo}: ${r.toFixed(2)}`)
+      }
+      expect(fallos).toEqual([])
+    })
   }
 })
+
+/** El color que se ve al poner `encima` con opacidad `alfa` sobre `debajo`. */
+function mezclar(encima: string, alfa: number, debajo: string): string {
+  const canales = (hex: string) => {
+    const n = parseInt(hex.replace('#', ''), 16)
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  }
+  const [a, b] = [canales(encima), canales(debajo)]
+  return (
+    '#' +
+    a
+      .map((v, i) =>
+        Math.round(alfa * v + (1 - alfa) * b[i])
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  )
+}
 
 describe('quien ya usaba el tema claro', () => {
   it('recibe los colores nuevos y conserva lo que personalizó', () => {
