@@ -873,10 +873,10 @@ class FidelidadDeRedaccionTest {
     // ── Sonda del 24-12-2026: negaciones quitadas con otra forma del verbo ──
 
     /**
-     * Cinco contradicciones que pasaban como fieles: la negación de las notas
+     * Seis contradicciones que pasaban como fieles: la negación de las notas
      * desaparecía porque la redacción usaba otra forma del mismo verbo
      * («entregado» → «entregó»), porque la negaban con «sin» o detrás de
-     * «pudo», o porque decía el verbo contrario.
+     * «pudo» o «falta», o porque decía el verbo contrario.
      */
     @Test
     void unaNegacionQuitadaConOtraFormaDelVerboSeDescarta() {
@@ -886,6 +886,7 @@ class FidelidadDeRedaccionTest {
                 {"no se pudo verificar la PILA", "Se verificó la PILA."},
                 {"se rechazaron 4 sillas por defectos", "Se aceptaron 4 sillas."},
                 {"hay que devolver 2 tableros", "Se recibieron 2 tableros."},
+                {"falta instalar la maquinaria", "La maquinaria quedó instalada."},
         };
         for (String[] par : alteradas) {
             assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(par[1], par[0], DATOS)).as(par[1])
@@ -913,6 +914,10 @@ class FidelidadDeRedaccionTest {
                 {"no se rechazo ninguna silla", "No se rechazó ninguna silla."},
                 {"la obra no fue entregada a tiempo", "La obra no se entregó a tiempo."},
                 {"sin embargo se recibio todo", "Sin embargo, se recibió todo."},
+                {"falta instalar la maquinaria", "La instalación de la maquinaria está pendiente."},
+                {"falta instalar la maquinaria", "La maquinaria aún no ha sido instalada."},
+                {"falta instalar la maquinaria", "Queda pendiente instalar la maquinaria."},
+                {"faltan 5 mesas", "Quedan pendientes 5 mesas."},
         };
         for (String[] par : fieles) {
             assertThat(fiel(par[1], par[0])).as(par[1]).isTrue();

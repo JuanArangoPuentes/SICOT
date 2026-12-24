@@ -1521,7 +1521,8 @@ public final class FidelidadDeRedaccion {
                 }
             }
             if (afirmadaNotas > 0 && negadaNotas == 0 && palabra.getValue()[1] > 0
-                    && !niegaLoQueLasNotasYaNiegan(redactado, palabra.getKey(), notas)) {
+                    && !niegaLoQueLasNotasYaNiegan(redactado, palabra.getKey(), notas)
+                    && !lasNotasLoNieganConSinOFalta(enNotasConSin, palabra.getKey())) {
                 return false;
             }
             // Quitar una negación solo cuenta con la misma forma de la palabra:
@@ -1585,7 +1586,8 @@ public final class FidelidadDeRedaccion {
 
     /**
      * Como {@link #polaridades}, pero «sin» también niega la palabra que le
-     * sigue («llegaron sin tapizar», «sin la factura»). Solo se usa para ver si
+     * sigue («llegaron sin tapizar», «sin la factura»), y «falta» el verbo en
+     * infinitivo que le sigue («falta instalar la maquinaria»). Solo se usa para ver si
      * la redacción QUITÓ una negación de las notas; para ver una AGREGADA no,
      * porque «sin novedades» y «no se observaron novedades» dicen lo mismo.
      * «Sin embargo» no niega nada.
@@ -1596,6 +1598,17 @@ public final class FidelidadDeRedaccion {
         contarPolaridades(fs, false, true, r);
         for (int i = 0; i + 1 < fs.size(); i++) {
             String siguiente = fs.get(i + 1);
+            // «falta instalar», «faltan firmar»: lo que falta hacer no está
+            // hecho. Solo delante de un infinitivo: «faltan 5 mesas» no niega
+            // un verbo, y «los faltantes» no niega nada.
+            if (FALTA.contains(fs.get(i)) && INFINITIVO.matcher(siguiente).matches()) {
+                int[] cuenta = r.get(siguiente);
+                if (cuenta != null && cuenta[0] > 0) {
+                    cuenta[0]--;
+                    cuenta[1]++;
+                }
+                continue;
+            }
             if (!fs.get(i).equals("sin") || siguiente.equals("embargo")) {
                 continue;
             }
@@ -1613,6 +1626,20 @@ public final class FidelidadDeRedaccion {
         }
         return r;
     }
+
+    /**
+     * «Falta instalar la maquinaria» redactado «la maquinaria aún no ha sido
+     * instalada» no agrega una negación: la de las notas va con «falta» (o con
+     * «sin»), que {@link #polaridades} no cuenta.
+     */
+    private static boolean lasNotasLoNieganConSinOFalta(java.util.Map<String, int[]> enNotasConSin, String palabra) {
+        return enNotasConSin.entrySet().stream()
+                .anyMatch(v -> v.getValue()[1] > 0 && mismaPalabra(v.getKey(), palabra));
+    }
+
+    private static final Set<String> FALTA = Set.of("falta", "faltan", "faltaba", "faltaban", "falto", "faltaron");
+
+    private static final Pattern INFINITIVO = Pattern.compile(".{3,}(?:ar|er|ir)");
 
     /**
      * Pares de verbos opuestos: lo que las notas dicen con uno y la redacción
