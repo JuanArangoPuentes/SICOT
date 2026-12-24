@@ -89,4 +89,21 @@ describe('Modal', () => {
     fireEvent.click(screen.getByRole('presentation'))
     expect(onClose).toHaveBeenCalled()
   })
+
+  it('con un diálogo encima de otro, cada uno se anuncia con su propio título', () => {
+    render(
+      <>
+        <Modal title="Ajustes" onClose={vi.fn()}>
+          <p>debajo</p>
+        </Modal>
+        <Modal title="Cambiar contraseña" onClose={vi.fn()}>
+          <p>encima</p>
+        </Modal>
+      </>,
+    )
+
+    // Con el id fijo de antes los dos se llamaban «Ajustes».
+    expect(screen.getByRole('dialog', { name: 'Ajustes' })).toHaveTextContent('debajo')
+    expect(screen.getByRole('dialog', { name: 'Cambiar contraseña' })).toHaveTextContent('encima')
+  })
 })

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useId } from 'react'
 import senaLogo from '@/assets/logo-sena.png'
 import { IconLock, IconLogout } from './icons'
 
@@ -430,6 +430,11 @@ export function Modal({
   // página de detrás —tapada por el telón—, Escape no hacía nada y, al
   // cerrarlo, el foco se perdía al principio del documento.
   const dialogoRef = useRef<HTMLDivElement>(null)
+  // Un id por diálogo y no el fijo «modal-title» de antes: con un diálogo
+  // abierto encima de otro (la pila de abajo lo admite) había dos elementos con
+  // el mismo id, y el lector de pantalla anunciaba el de debajo con el título
+  // del de arriba, o al revés.
+  const idDelTitulo = useId()
   const [capa, setCapa] = useState(200)
   // El efecto de abajo corre una sola vez; el ref le da siempre el onClose
   // vigente, que cambia en cada render de quien abre el diálogo.
@@ -518,7 +523,7 @@ export function Modal({
         className="card"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={idDelTitulo}
         ref={dialogoRef}
         tabIndex={-1}
         style={{
@@ -561,7 +566,7 @@ export function Modal({
             flexShrink: 0,
           }}
         >
-          <h3 id="modal-title" style={{ fontSize: 16 }}>
+          <h3 id={idDelTitulo} style={{ fontSize: 16 }}>
             {title}
           </h3>
           {!hideClose && (
