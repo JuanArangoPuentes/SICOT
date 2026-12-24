@@ -23,7 +23,7 @@ public interface MuestraDeRendimientoRepository extends JpaRepository<MuestraDeR
     @Query("""
            SELECT m FROM MuestraDeRendimiento m
            WHERE m.momento >= :desde AND m.momento < :hasta AND m.comparable = TRUE
-           ORDER BY m.momento
+           ORDER BY m.momento, m.id
            """)
     List<MuestraDeRendimiento> comparablesEntre(@Param("desde") Instant desde,
                                                 @Param("hasta") Instant hasta, Limit tope);

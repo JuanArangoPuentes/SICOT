@@ -201,6 +201,22 @@ class InformeSemanalDelServidorIntegrationTest extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("los 5xx son los del último arranque, aunque antes del reinicio hubiera más")
+    void losErroresSonLosDelUltimoArranque() {
+        // El contador de 5xx de cada muestra es el acumulado desde el arranque.
+        // Con un reinicio en medio, el máximo de la semana era el de antes del
+        // reinicio, y el informe lo daba por «desde el último arranque».
+        muestras.save(new MuestraDeRendimiento(50L, 3L, 20, 40, 100, 768, 30, true));
+        muestras.save(new MuestraDeRendimiento(80L, 7L, 20, 40, 100, 768, 30, true));
+        muestras.save(new MuestraDeRendimiento(null, null, null, null, 100, 768, 30, false));
+        muestras.save(new MuestraDeRendimiento(10L, 1L, 20, 40, 110, 768, 31, true));
+
+        String texto = informe.redactar(desde, hasta);
+
+        assertThat(texto).contains("Errores del servidor (5xx) acumulados desde el último arranque: 1.");
+    }
+
+    @Test
     @DisplayName("siempre lleva los límites de lo que afirma, con datos o sin ellos")
     void siempreDiceSusLimites() {
         String vacio = informe.redactar(desde, hasta);
