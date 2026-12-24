@@ -566,9 +566,12 @@ export function Modal({
             flexShrink: 0,
           }}
         >
-          <h3 id={idDelTitulo} style={{ fontSize: 16 }}>
+          {/* h2 y no h3: la pantalla debajo tiene su h1, y un lector que
+              recorre los títulos encontraba un salto de nivel (axe,
+              heading-order, 24-12-2026). */}
+          <h2 id={idDelTitulo} style={{ fontSize: 16 }}>
             {title}
-          </h3>
+          </h2>
           {!hideClose && (
             <button
               type="button"
@@ -870,7 +873,8 @@ export function SectionHeader({
     >
       <div style={{ minWidth: 0 }}>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h3 style={{ fontSize: 18 }}>{title}</h3>
+        {/* Título de sección, justo debajo del h1 de la pantalla. */}
+        <h2 style={{ fontSize: 18 }}>{title}</h2>
         {desc && (
           <p className="section-sub" style={{ margin: '4px 0 0', maxWidth: 760 }}>
             {desc}

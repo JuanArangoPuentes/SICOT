@@ -49,7 +49,8 @@ export function SectionHead({
           </div>
         )}
         <div>
-          <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>{title}</h3>
+          {/* Título de sección, justo debajo del h1 de la pantalla. */}
+          <h2 style={{ margin: '0 0 4px', fontSize: 16 }}>{title}</h2>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', maxWidth: 620 }}>{desc}</p>
         </div>
       </div>

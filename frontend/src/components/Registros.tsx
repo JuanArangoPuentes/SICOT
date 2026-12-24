@@ -119,7 +119,7 @@ export default function Registros({
       >
         <div>
           <div className="eyebrow">Trazabilidad del contrato</div>
-          <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>Registros</h3>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Registros</h2>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
             Bitácora de acciones ejecutadas sobre el contrato · {filtrados.length} de {extra.length} registros
           </p>

@@ -7,14 +7,44 @@
 
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
+import axe from 'axe-core'
 import { afterEach, beforeEach, vi } from 'vitest'
 
-afterEach(() => {
-  // Desmonta lo montado en la prueba anterior. Sin esto, dos pruebas que
-  // busquen el mismo texto encuentran dos coincidencias y fallan por un motivo
-  // que no tiene nada que ver con lo que estaban comprobando.
-  cleanup()
-  vi.restoreAllMocks()
+/**
+ * Las reglas de axe que en jsdom no dicen nada: no hay colores calculados
+ * (el contraste lo comprueba prefs.test.tsx con los valores de cada tema) y
+ * una prueba de componente monta un trozo de pantalla, sin los puntos de
+ * referencia (`main`, `nav`) de la página entera.
+ */
+const AXE_SIN_SENTIDO_EN_JSDOM = { 'color-contrast': { enabled: false }, region: { enabled: false } }
+
+/**
+ * Lo que quedó en pantalla al terminar cada prueba pasa por axe, y una
+ * infracción hace fallar la prueba. Así una prueba que no trata de
+ * accesibilidad también la vigila: el 24-12-2026, la primera pasada sobre las
+ * 1024 pruebas encontró títulos que saltaban del h1 al h3 en las tres pantallas
+ * y puntos de estado cuyo aria-label ningún lector leía.
+ */
+async function sinInfraccionesDeAccesibilidad() {
+  if (!document.body.innerHTML.trim()) return
+  const { violations } = await axe.run(document.body, { rules: AXE_SIN_SENTIDO_EN_JSDOM })
+  if (violations.length === 0) return
+  const detalle = violations
+    .flatMap((v) => v.nodes.map((n) => `  ${v.id} (${v.impact}): ${n.html.slice(0, 160)}\n    ${v.help}`))
+    .join('\n')
+  throw new Error(`axe encontró problemas de accesibilidad en lo que dejó la prueba:\n${detalle}`)
+}
+
+afterEach(async () => {
+  try {
+    await sinInfraccionesDeAccesibilidad()
+  } finally {
+    // Desmonta lo montado en la prueba anterior. Sin esto, dos pruebas que
+    // busquen el mismo texto encuentran dos coincidencias y fallan por un
+    // motivo que no tiene nada que ver con lo que estaban comprobando.
+    cleanup()
+    vi.restoreAllMocks()
+  }
 })
 
 beforeEach(() => {

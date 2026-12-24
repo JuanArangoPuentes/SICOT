@@ -93,7 +93,7 @@ function BarraDeAvance({ hechas, total }: { hechas: number; total: number }) {
 
 function Etapas({ c }: { c: ContratoSeguimiento }) {
   return (
-    <div style={{ display: 'flex', gap: 4 }} aria-label="Avance por paso">
+    <div style={{ display: 'flex', gap: 4 }} role="group" aria-label="Avance por paso">
       {c.etapas.map((e) => (
         <div key={e.id} title={`Paso ${e.numero} — ${e.nombre}: ${e.porcentaje}%`} style={{ flex: 1, minWidth: 0 }}>
           <div
@@ -161,7 +161,11 @@ function DetalleContrato({ c }: { c: ContratoSeguimiento }) {
             >
               {e.subEtapas.map((s) => (
                 <li key={s.id} style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'baseline' }}>
+                  {/* role="img": sin rol, un lector de pantalla no lee el
+                      aria-label de un span, y el estado del sub-paso solo se
+                      decía con el color del punto (axe, 24-12-2026). */}
                   <span
+                    role="img"
                     aria-label={
                       s.estado === 'COMPLETADA' ? 'Completada' : s.estado === 'EN_CURSO' ? 'En curso' : 'Pendiente'
                     }
