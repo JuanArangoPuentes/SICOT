@@ -1503,9 +1503,14 @@ public final class FidelidadDeRedaccion {
         // había personal» redactado «la falta de personal» o «no se contaba
         // con personal» sigue negándolo, y con el alcance corto se descartaba
         // como «decía lo contrario» (auditoría del 02-10-2026, en vivo).
+        if (!sinAntonimosCambiados(redactado, notas)) {
+            return false;
+        }
         java.util.Map<String, int[]> enNotas = polaridades(notas);
+        java.util.Map<String, int[]> enNotasConSin = polaridadesConSin(notas);
         java.util.Map<String, int[]> enTexto = polaridades(redactado);
         java.util.Map<String, int[]> enTextoAmplias = polaridadesAmplias(redactado);
+        Set<String> preteritos = preteritosConTilde(redactado);
         for (var palabra : enTexto.entrySet()) {
             int afirmadaNotas = 0;
             int negadaNotas = 0;
@@ -1516,19 +1521,161 @@ public final class FidelidadDeRedaccion {
                 }
             }
             if (afirmadaNotas > 0 && negadaNotas == 0 && palabra.getValue()[1] > 0
-                    && !niegaLoQueLasNotasYaNiegan(redactado, palabra.getKey(), notas)) {
+                    && !niegaLoQueLasNotasYaNiegan(redactado, palabra.getKey(), notas)
+                    && !lasNotasLoNieganConSinOFalta(enNotasConSin, palabra.getKey())) {
                 return false;
             }
             // Quitar una negación solo cuenta con la misma forma de la palabra:
             // «no ha pagado» → «el pago» es otra cosa, «no ha pagado» → «ya ha
-            // pagado» no.
+            // pagado» no. Tampoco es otra cosa el mismo verbo conjugado de otra
+            // manera: «no ha entregado la factura» → «entregó la factura», «sin
+            // tapizar» → «tapizadas». Hasta el 24-12-2026 pasaban como fieles.
+            // Por eso cuenta, además de la misma forma, un participio o un
+            // pretérito con tilde («entregó», «pagó»), que no se confunden con
+            // el sustantivo («el pago», «la entrega»).
+            //
+            // Con un verbo cuenta también la negación con «sin» («sin tapizar»
+            // → «tapizadas») y la que va detrás de «pudo» («no se pudo
+            // verificar» → «se verificó»). Con un sustantivo no: «se recibió sin
+            // factura» → «la factura no fue entregada» la sigue negando, con
+            // otro verbo.
             int[] amplia = enTextoAmplias.getOrDefault(palabra.getKey(), palabra.getValue());
-            boolean mismaForma = enNotas.containsKey(palabra.getKey());
-            if (mismaForma && negadaNotas > 0 && afirmadaNotas == 0 && amplia[0] > 0 && amplia[1] == 0) {
+            boolean verbal = esFormaVerbal(palabra.getKey(), preteritos);
+            boolean mismaForma = enNotas.containsKey(palabra.getKey()) || verbal;
+            int negadaParaQuitar = negadaNotas;
+            int afirmadaParaQuitar = afirmadaNotas;
+            if (verbal) {
+                negadaParaQuitar = 0;
+                afirmadaParaQuitar = 0;
+                for (var v : enNotasConSin.entrySet()) {
+                    if (mismaPalabra(v.getKey(), palabra.getKey())) {
+                        afirmadaParaQuitar += v.getValue()[0];
+                        negadaParaQuitar += v.getValue()[1];
+                    }
+                }
+            }
+            if (mismaForma && negadaParaQuitar > 0 && afirmadaParaQuitar == 0 && amplia[0] > 0 && amplia[1] == 0) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Participios: «entregado», «tapizadas», «recibido». */
+    private static final Pattern PARTICIPIO = Pattern.compile(".{4,}(?:ado|ada|ados|adas|ido|ida|idos|idas)");
+
+    /** Pretérito plural: «entregaron», «recibieron». */
+    private static final Pattern PRETERITO_PLURAL = Pattern.compile(".{4,}(?:aron|ieron)");
+
+    private static boolean esFormaVerbal(String palabra, Set<String> preteritosConTilde) {
+        return PARTICIPIO.matcher(palabra).matches() || PRETERITO_PLURAL.matcher(palabra).matches()
+                || preteritosConTilde.contains(palabra);
+    }
+
+    /** Las palabras que en el texto llevan tilde en la «ó» final: «entregó», «pagó», «recibió». */
+    private static Set<String> preteritosConTilde(String texto) {
+        Set<String> r = new HashSet<>();
+        Matcher m = PRETERITO_CON_TILDE.matcher(texto == null ? "" : texto);
+        while (m.find()) {
+            r.add(normalizar(m.group()));
+        }
+        return r;
+    }
+
+    private static final Pattern PRETERITO_CON_TILDE = Pattern.compile("(?<![\\p{L}])\\p{L}{3,}ó(?![\\p{L}])");
+
+    /**
+     * Como {@link #polaridades}, pero «sin» también niega la palabra que le
+     * sigue («llegaron sin tapizar», «sin la factura»), y «falta» el verbo en
+     * infinitivo que le sigue («falta instalar la maquinaria»). Solo se usa para ver si
+     * la redacción QUITÓ una negación de las notas; para ver una AGREGADA no,
+     * porque «sin novedades» y «no se observaron novedades» dicen lo mismo.
+     * «Sin embargo» no niega nada.
+     */
+    private static java.util.Map<String, int[]> polaridadesConSin(String texto) {
+        java.util.Map<String, int[]> r = new java.util.HashMap<>();
+        List<String> fs = fichas(texto);
+        contarPolaridades(fs, false, true, r);
+        for (int i = 0; i + 1 < fs.size(); i++) {
+            String siguiente = fs.get(i + 1);
+            // «falta instalar», «faltan firmar»: lo que falta hacer no está
+            // hecho. Solo delante de un infinitivo: «faltan 5 mesas» no niega
+            // un verbo, y «los faltantes» no niega nada.
+            if (FALTA.contains(fs.get(i)) && INFINITIVO.matcher(siguiente).matches()) {
+                int[] cuenta = r.get(siguiente);
+                if (cuenta != null && cuenta[0] > 0) {
+                    cuenta[0]--;
+                    cuenta[1]++;
+                }
+                continue;
+            }
+            if (!fs.get(i).equals("sin") || siguiente.equals("embargo")) {
+                continue;
+            }
+            int j = i + 1;
+            while (j < fs.size() && DE_ENLACE.contains(fs.get(j))) {
+                j++;
+            }
+            if (j < fs.size()) {
+                int[] cuenta = r.get(fs.get(j));
+                if (cuenta != null && cuenta[0] > 0) {
+                    cuenta[0]--;
+                    cuenta[1]++;
+                }
+            }
+        }
+        return r;
+    }
+
+    /**
+     * «Falta instalar la maquinaria» redactado «la maquinaria aún no ha sido
+     * instalada» no agrega una negación: la de las notas va con «falta» (o con
+     * «sin»), que {@link #polaridades} no cuenta.
+     */
+    private static boolean lasNotasLoNieganConSinOFalta(java.util.Map<String, int[]> enNotasConSin, String palabra) {
+        return enNotasConSin.entrySet().stream()
+                .anyMatch(v -> v.getValue()[1] > 0 && mismaPalabra(v.getKey(), palabra));
+    }
+
+    private static final Set<String> FALTA = Set.of("falta", "faltan", "faltaba", "faltaban", "falto", "faltaron");
+
+    private static final Pattern INFINITIVO = Pattern.compile(".{3,}(?:ar|er|ir)");
+
+    /**
+     * Pares de verbos opuestos: lo que las notas dicen con uno y la redacción
+     * con el otro, sin que ninguna de las dos use ambos. «Se rechazaron 4
+     * sillas» redactado «se aceptaron 4 sillas», o «hay que devolver 2
+     * tableros» redactado «se recibieron 2 tableros», no cambian ninguna cifra
+     * ni ponen una negación: nada más lo veía (sonda del 24-12-2026).
+     */
+    private static final List<List<List<String>>> ANTONIMOS = List.of(
+            List.of(List.of("rechaz"), List.of("acept", "aprob")),
+            List.of(List.of("devolv", "devuelt", "devolucion"), List.of("recib")));
+
+    private static boolean sinAntonimosCambiados(String redactado, String notas) {
+        List<String> fn = fichas(notas);
+        List<String> fr = fichas(redactado);
+        for (List<List<String>> par : ANTONIMOS) {
+            boolean notasA = usaAlguna(fn, par.get(0));
+            boolean notasB = usaAlguna(fn, par.get(1));
+            boolean textoA = usaAlguna(fr, par.get(0));
+            boolean textoB = usaAlguna(fr, par.get(1));
+            if ((notasA && !notasB && textoB && !textoA) || (notasB && !notasA && textoA && !textoB)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Si usa alguna de las raíces sin negarla: «no fue aprobada» no afirma la aprobación. */
+    private static boolean usaAlguna(List<String> fichas, List<String> raices) {
+        for (int i = 0; i < fichas.size(); i++) {
+            String f = fichas.get(i);
+            if (raices.stream().anyMatch(f::startsWith) && !tieneUnNegadorAntes(fichas, i)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1667,6 +1814,15 @@ public final class FidelidadDeRedaccion {
             "todavia", "sera", "seran");
 
     /**
+     * «No se pudo verificar la PILA»: la negación recae sobre «verificar». Solo
+     * se saltan para ver si la redacción QUITÓ esa negación («se verificó la
+     * PILA», que hasta el 24-12-2026 pasaba como fiel). Para ver una negación
+     * agregada no: «ante la ausencia de personal no se pudo recibir» es fiel a
+     * «no había personal para recibir» (en vivo, 02-10-2026).
+     */
+    private static final Set<String> MODALES = Set.of("pudo", "pudieron", "puede", "pueden", "podia", "podian");
+
+    /**
      * Palabras cortas o del registro formal que sí llevan el sentido de la
      * frase: «no hay saldo» frente a «hay saldo», «no está al día» frente a
      * «está al día», «no todas» frente a «todas».
@@ -1730,10 +1886,16 @@ public final class FidelidadDeRedaccion {
     }
 
     private static void contarPolaridades(List<String> fs, boolean amplia, java.util.Map<String, int[]> r) {
+        contarPolaridades(fs, amplia, false, r);
+    }
+
+    private static void contarPolaridades(List<String> fs, boolean amplia, boolean saltarModales,
+            java.util.Map<String, int[]> r) {
         for (int i = 0; i < fs.size(); i++) {
             String p = fs.get(i);
             boolean llevaSentido = LLEVAN_EL_SENTIDO.contains(p);
-            if (!llevaSentido && (p.length() < 4 || DEL_REGISTRO_FORMAL.contains(p) || AUXILIARES.contains(p))) {
+            if (!llevaSentido && (p.length() < 4 || DEL_REGISTRO_FORMAL.contains(p) || AUXILIARES.contains(p)
+                    || (saltarModales && MODALES.contains(p)))) {
                 continue;
             }
             // Entre el «no» y la palabra puede haber pronombres y auxiliares:
@@ -1742,7 +1904,8 @@ public final class FidelidadDeRedaccion {
             // no se veían en ningún sentido (revisión del 29-09-2026).
             int j = i - 1;
             int saltos = 0;
-            while (j >= 0 && saltos < 3 && (PRONOMBRES.contains(fs.get(j)) || AUXILIARES.contains(fs.get(j)))) {
+            while (j >= 0 && saltos < 3 && (PRONOMBRES.contains(fs.get(j)) || AUXILIARES.contains(fs.get(j))
+                    || (saltarModales && MODALES.contains(fs.get(j))))) {
                 j--;
                 saltos++;
             }

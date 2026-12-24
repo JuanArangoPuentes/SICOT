@@ -869,4 +869,58 @@ class FidelidadDeRedaccionTest {
         assertThat(FidelidadDeRedaccion.sinValoracionPerdida("Se saludó al proveedor.",
                 "buenos dias al proveedor")).isTrue();
     }
+
+    // ── Sonda del 24-12-2026: negaciones quitadas con otra forma del verbo ──
+
+    /**
+     * Seis contradicciones que pasaban como fieles: la negación de las notas
+     * desaparecía porque la redacción usaba otra forma del mismo verbo
+     * («entregado» → «entregó»), porque la negaban con «sin» o detrás de
+     * «pudo» o «falta», o porque decía el verbo contrario.
+     */
+    @Test
+    void unaNegacionQuitadaConOtraFormaDelVerboSeDescarta() {
+        String[][] alteradas = {
+                {"el contratista no ha entregado la factura", "El contratista entregó la factura."},
+                {"las sillas llegaron sin tapizar", "Las sillas llegaron tapizadas."},
+                {"no se pudo verificar la PILA", "Se verificó la PILA."},
+                {"se rechazaron 4 sillas por defectos", "Se aceptaron 4 sillas."},
+                {"hay que devolver 2 tableros", "Se recibieron 2 tableros."},
+                {"falta instalar la maquinaria", "La maquinaria quedó instalada."},
+        };
+        for (String[] par : alteradas) {
+            assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(par[1], par[0], DATOS)).as(par[1])
+                    .isEqualTo("decía lo contrario de sus notas");
+        }
+    }
+
+    /** Lo que las reglas nuevas no deben descartar: la misma negación dicha de otra manera. */
+    @Test
+    void laMismaNegacionDichaDeOtraManeraSigueSiendoFiel() {
+        String[][] fieles = {
+                {"no se ha entregado la factura", "La factura aún no ha sido entregada."},
+                {"el contratista no ha pagado", "El pago del contratista sigue pendiente."},
+                {"las sillas llegaron sin tapizar", "Las sillas llegaron sin el tapizado."},
+                {"se recibio sin factura", "Se recibió, pero la factura no fue entregada."},
+                {"no se pudo verificar la PILA", "No fue posible verificar la PILA."},
+                {"no se pudo verificar la PILA", "La PILA quedó sin verificar."},
+                {"no se pudo verificar la PILA", "La verificación de la PILA no se realizó."},
+                {"recibido, hay que devolver 2 sillas", "Se recibió el pedido; deben devolverse 2 sillas."},
+                {"aun no se han recibido las mesas", "Las mesas todavía no han sido recibidas."},
+                {"no ha firmado el acta", "El acta está pendiente de firma."},
+                {"sin firmar el acta", "El acta está sin firmar."},
+                {"el supervisor aprobo la entrega", "La entrega fue aceptada por el supervisor."},
+                {"se rechazo la factura por errores", "La factura no fue aprobada por presentar errores."},
+                {"no se rechazo ninguna silla", "No se rechazó ninguna silla."},
+                {"la obra no fue entregada a tiempo", "La obra no se entregó a tiempo."},
+                {"sin embargo se recibio todo", "Sin embargo, se recibió todo."},
+                {"falta instalar la maquinaria", "La instalación de la maquinaria está pendiente."},
+                {"falta instalar la maquinaria", "La maquinaria aún no ha sido instalada."},
+                {"falta instalar la maquinaria", "Queda pendiente instalar la maquinaria."},
+                {"faltan 5 mesas", "Quedan pendientes 5 mesas."},
+        };
+        for (String[] par : fieles) {
+            assertThat(fiel(par[1], par[0])).as(par[1]).isTrue();
+        }
+    }
 }
