@@ -105,6 +105,7 @@ describe('AcuerdoDeEntregas · corregir un acuerdo guardado', () => {
     const confirmacion = within(screen.getByRole('group', { name: 'Confirmar el borrado' }))
     expect(confirmacion.getByText(/Se borran las 2 fechas acordadas y SICOT deja de recordarlas/)).toBeInTheDocument()
     fireEvent.click(confirmacion.getByRole('button', { name: 'Sí, borrar el acuerdo' }))
+    expect(confirmacion.getByRole('button', { name: 'Borrando…' })).toBeDisabled()
 
     await waitFor(() => expect(guardarEntregasAcordadas).toHaveBeenCalledWith(7, []))
     expect(await screen.findByText(/Todavía no hay fechas registradas/)).toBeInTheDocument()

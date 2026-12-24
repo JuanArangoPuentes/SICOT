@@ -147,7 +147,9 @@ export default function AcuerdoDeEntregas({
   }
 
   const guardar = (lista: Fila[]) => {
-    setConfirmandoBorrar(false)
+    // La confirmación de borrar sigue a la vista mientras se borra («Borrando…»)
+    // y, si el servidor lo rechaza, junto a su motivo. Al terminar bien se va
+    // con las filas.
     setGuardando(true)
     setError(null)
     guardarEntregasAcordadas(
