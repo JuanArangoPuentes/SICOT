@@ -10,7 +10,7 @@ const MARCADOR_POR_ROL = {
   SUPERVISOR: 'Panel Supervisor',
 } as const
 
-for (const rol of Object.keys(CUENTAS_DEV) as keyof (typeof CUENTAS_DEV)[]) {
+for (const rol of Object.keys(CUENTAS_DEV) as (keyof typeof CUENTAS_DEV)[]) {
   test(`login como ${rol} muestra el panel correcto`, async ({ page }) => {
     await loginComo(page, rol)
     await expect(page.getByText(MARCADOR_POR_ROL[rol])).toBeVisible({

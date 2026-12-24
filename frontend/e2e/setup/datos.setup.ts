@@ -1,4 +1,4 @@
-import { expect, test as setup } from '@playwright/test'
+import { expect, test as setup, type APIRequestContext } from '@playwright/test'
 import { CUENTAS_DEV } from '../fixtures/auth'
 
 // Siembra de datos para la suite de extremo a extremo.
@@ -84,7 +84,7 @@ setup('sembrar contratos para que ninguna pantalla se mida vacía', async ({ req
 })
 
 async function idDelSupervisor(
-  request: Parameters<Parameters<typeof setup>[1]>[0]['request'],
+  request: APIRequestContext,
   headers: Record<string, string>,
   api: string,
 ): Promise<number> {
