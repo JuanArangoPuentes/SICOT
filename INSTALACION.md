@@ -96,11 +96,21 @@ Los valores que no puede dejar como están:
 | `SPRING_PROFILES_ACTIVE` | `prod`, o déjela comentada. **Nunca** `dev` |
 | `DB_PASSWORD` | Una contraseña nueva, no la de desarrollo |
 | `JWT_SECRET` | Genérela: `openssl rand -base64 48` |
+| `FIRMA_HMAC_SECRET` | Otra distinta, generada igual: `openssl rand -base64 48`. Endurece la huella de cada documento firmado. **Nunca** la misma que `JWT_SECRET`: son candados de dos cosas distintas. Sin ella, `docker compose` se niega a arrancar y lo dice |
 | `SICOT_DOMINIO` | El nombre con el que se abrirá SICOT (el que el DNS del Centro resuelve a este servidor) o su IP |
 | `SICOT_TLS` | `internal` (ya viene así) si ese nombre solo existe en la red del Centro, **aunque esté bajo un dominio real** como `sena.edu.co`. Solo si el nombre es público y los puertos 80 y 443 se alcanzan desde Internet, ponga un correo de contacto: Caddy pedirá entonces el certificado a Let's Encrypt. Con un correo y un nombre interno, el sitio se queda sin certificado |
 | `CORS_ALLOWED_ORIGINS` | `https://` y el valor de `SICOT_DOMINIO`, **nunca** `localhost`. No añada la aplicación de escritorio ni el APK: el backend los acepta siempre |
 | `SICOT_ADMIN_EMAIL` y `SICOT_ADMIN_PASSWORD` | Descomente las dos líneas: la primera cuenta de administrador (ver paso 3) |
 | `RESPALDO_DIRECTORIO` | Descomente la línea: la carpeta **del servidor** donde se guardarán los respaldos. Créela antes de arrancar (`mkdir -p /ruta/a/respaldos`): sin ella el sistema no arranca (ver paso 4) |
+
+**Opcional, la firma criptográfica de SICOT** (`FIRMA_CLAVE_PRIVADA` y, si se
+quiere sello de tiempo, `FIRMA_TSA_URL`). Sin ellas SICOT arranca y firma con la
+huella y el HMAC de siempre; con ellas, cada documento firmado lleva además una
+firma que un tercero puede comprobar sin SICOT. Cómo generar la clave, dónde
+guardar la copia y cómo rotarla está en
+[`docs/operacion/FIRMA_CRIPTOGRAFICA.md`](docs/operacion/FIRMA_CRIPTOGRAFICA.md).
+Guarde la copia de la clave **fuera del servidor**: si se pierde, lo firmado
+sigue verificándose, pero lo nuevo ya no se firma con la misma clave.
 
 `VITE_API_URL` no se toca en el servidor: `docker-compose.prod.yml` lo deja
 vacío a propósito, porque el proxy sirve la aplicación y la API desde la misma
@@ -359,6 +369,8 @@ El porqué de las dos decisiones, con las mediciones, está en
 | Síntoma | Dónde mirar |
 | --- | --- |
 | El backend no arranca y el log habla de `JWT_SECRET` | Falta esa variable en el `.env`, o no es Base64 de 32 bytes |
+| `docker compose` dice «Defina FIRMA_HMAC_SECRET en el .env» | Falta esa variable: vea la tabla del paso 1 |
+| El backend no arranca y el log habla de la clave de firma | `FIRMA_CLAVE_PRIVADA` no es una clave EC P-256 o RSA de al menos 2048 bits en Base64 de una línea; el mensaje dice qué tipos sirven. Si no la necesita, déjela vacía |
 | El backend no arranca y el log habla de migraciones | Una migración falló a medias o su checksum cambió. **No borre nada.** Guarde `docker compose logs backend > migracion.log` y siga [`docs/operacion/BACKUP_Y_RESTAURACION.md`](docs/operacion/BACKUP_Y_RESTAURACION.md): la base sigue ahí y el respaldo del paso 4 permite volver atrás |
 | La aplicación carga pero no muestra nada | El cortafuegos bloquea 443 o 80, los dos únicos puertos que publica el proxy. `VITE_API_URL` no es la causa en el servidor: en producción va vacío a propósito |
 | Las funciones de IA dan 503 | El log del backend lo dice al arrancar. «NO está descargado»: falta el `pull` de arriba, o `OLLAMA_MODEL` no coincide con lo descargado. «No se pudo consultar el catálogo»: el backend no alcanza a Ollama (`docker compose ps ollama` en el servidor) |
