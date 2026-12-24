@@ -23,7 +23,6 @@ import {
   obtenerContactosSstAmbiental,
   obtenerEntregasAcordadas,
 } from '@/services/contratoService'
-import { ApiError } from '@/services/api/client'
 import { motivoDelServidor } from '@/services/api/errores'
 import type { ConPendiente } from '@/services/colaDeCambios'
 import { formatFecha } from '@/services/format'
@@ -106,6 +105,9 @@ export default function AcuerdoDeEntregas({
   const [error, setError] = useState<string | null>(null)
   const [filas, setFilas] = useState<Fila[] | null>(null)
   const [guardando, setGuardando] = useState(false)
+  // «Borrar el acuerdo» deja al contrato sin una sola fecha y SICOT deja de
+  // recordarlas: era un clic, al lado de «Cancelar» (24-12-2026).
+  const [confirmandoBorrar, setConfirmandoBorrar] = useState(false)
 
   const cargar = useCallback(() => {
     obtenerEntregasAcordadas(contrato.id)
@@ -113,7 +115,7 @@ export default function AcuerdoDeEntregas({
         setAcuerdo(a)
         setError(null)
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'No se pudo consultar el acuerdo de entregas.'))
+      .catch((e) => setError(motivoDelServidor(e, 'No se pudo consultar el acuerdo de entregas.')))
     // Los contactos solo hacen falta para el correo a SST y ambiental: si no
     // llegan, el borrador lo dice, y el acuerdo de entregas sigue funcionando.
     obtenerContactosSstAmbiental(contrato.id)
@@ -136,6 +138,7 @@ export default function AcuerdoDeEntregas({
 
   const editar = () => {
     setError(null)
+    setConfirmandoBorrar(false)
     setFilas(
       entregas.length > 0
         ? entregas.map((e) => ({ fecha: e.fecha, descripcion: e.descripcion }))
@@ -144,6 +147,9 @@ export default function AcuerdoDeEntregas({
   }
 
   const guardar = (lista: Fila[]) => {
+    // La confirmación de borrar sigue a la vista mientras se borra («Borrando…»)
+    // y, si el servidor lo rechaza, junto a su motivo. Al terminar bien se va
+    // con las filas.
     setGuardando(true)
     setError(null)
     guardarEntregasAcordadas(
@@ -284,6 +290,8 @@ export default function AcuerdoDeEntregas({
                 <button
                   type="button"
                   style={{ ...BOTON, ...BOTON_SECUNDARIO }}
+                  // Con varias filas, todos se llamaban «Quitar».
+                  aria-label={`Quitar la entrega ${i + 1}`}
                   onClick={() => setFilas((actual) => (actual ? actual.filter((_, j) => j !== i) : actual))}
                 >
                   Quitar
@@ -322,15 +330,22 @@ export default function AcuerdoDeEntregas({
               >
                 Agregar otra fecha
               </button>
-              <button type="button" style={{ ...BOTON, ...BOTON_SECUNDARIO }} onClick={() => setFilas(null)}>
+              <button
+                type="button"
+                style={{ ...BOTON, ...BOTON_SECUNDARIO }}
+                onClick={() => {
+                  setFilas(null)
+                  setConfirmandoBorrar(false)
+                }}
+              >
                 Cancelar
               </button>
-              {entregas.length > 0 && (
+              {entregas.length > 0 && !confirmandoBorrar && (
                 <button
                   type="button"
                   style={{ ...BOTON, ...BOTON_SECUNDARIO }}
                   disabled={guardando}
-                  onClick={() => guardar([])}
+                  onClick={() => setConfirmandoBorrar(true)}
                 >
                   Borrar el acuerdo
                 </button>
@@ -338,6 +353,38 @@ export default function AcuerdoDeEntregas({
             </>
           )}
         </div>
+        {filas && confirmandoBorrar && (
+          <div
+            role="group"
+            aria-label="Confirmar el borrado"
+            style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+          >
+            <span style={{ fontSize: 11.5, color: 'var(--alert-leve)' }}>
+              {entregas.length === 1
+                ? 'Se borra la fecha acordada'
+                : `Se borran las ${entregas.length} fechas acordadas`}{' '}
+              y SICOT deja de recordarlas. El paso 2.4 no se puede cerrar sin al menos una.
+            </span>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                style={{ ...BOTON, ...BOTON_SECUNDARIO, color: 'var(--alert-critica)' }}
+                disabled={guardando}
+                onClick={() => guardar([])}
+              >
+                {guardando ? 'Borrando…' : 'Sí, borrar el acuerdo'}
+              </button>
+              <button
+                type="button"
+                style={{ ...BOTON, ...BOTON_SECUNDARIO }}
+                disabled={guardando}
+                onClick={() => setConfirmandoBorrar(false)}
+              >
+                No borrar
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Con las fechas guardadas, los dos correos que siguen al acuerdo. Van
