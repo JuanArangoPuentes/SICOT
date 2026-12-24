@@ -1,6 +1,9 @@
-# SICOT 1.0.0 — Manual de usuario
+# SICOT — Manual de usuario
 
 **Sistema de supervisión de contratos del SENA — Centro Tecnológico del Mobiliario**
+
+Al día con SICOT tal como queda para la entrega del MVP (enero de 2027),
+revisado el 24-12-2026. Incluye lo que cambió después de la 1.1.1.
 
 Este manual explica cómo se usa SICOT, rol por rol, con los nombres que usted
 verá en pantalla. Lo que el sistema todavía no hace se dice aquí tal cual, para
@@ -85,6 +88,10 @@ paso: la página ya sabe a qué servidor hablar.
   pídale una nueva al Administrador, que se la envía a su correo institucional.
 - Las cuentas las crea el Administrador, o Gestión cuando invita a un supervisor
   nuevo: los datos de acceso llegan por correo.
+- **La primera vez**, y cada vez que el Administrador le restablezca la clave,
+  la contraseña que recibió es temporal: al entrar con ella se abre **Elija su
+  contraseña** y no se puede seguir (ni recargando la página) hasta poner una
+  propia de al menos 12 caracteres. Después entra directo a su panel.
 
 ### 2.4 Cambiar la contraseña
 
@@ -126,7 +133,9 @@ número, objeto, supervisor, estado, valor, vigencia y las acciones.
 1. Pulse **Cargar nueva ficha** en la barra lateral. Se abre **Cargar nueva
    ficha de contrato**.
 2. Pulse el recuadro **Haga clic para seleccionar uno o varios documentos**.
-   Acepta **PDF o Word (.docx), hasta 6 archivos y 20 MB entre todos**.
+   Acepta **PDF o Word (.docx), hasta 6 archivos y 20 MB entre todos**. Si los
+   que eligió pasan de 20 MB, SICOT lo dice ahí mismo, con cuánto suman, y no
+   empieza a leerlos: cargue menos archivos (la designación y el acta bastan).
 3. **Qué cargar.** Lo recomendado es el acto de designación (GCCON-F-032) y, si
    ya lo tiene, el Acta de Inicio firmada: de ahí salen el enlace del SECOP, el
    apoyo a la supervisión, la fecha de inicio, el registro presupuestal y el
@@ -137,18 +146,23 @@ número, objeto, supervisor, estado, valor, vigencia y las acciones.
    (como el Acta de Inicio GCCON-F-018), la lectura es inmediata; si no, el
    Copiloto IA completa el objeto y el tipo y **puede tardar unos minutos**. No
    cierre la ventana mientras tanto.
-5. Aparece **FICHA PROCESADA** con las **CARACTERÍSTICAS DETECTADAS** y las
-   **ETAPAS DEL PROCESO (GCCON-P-010)**. Estos datos vienen del documento, no de
-   un catálogo: revíselos. Pulse **Continuar a confirmación →**.
+5. Aparece **ANÁLISIS DEL COPILOTO IA — DATOS PROPUESTOS** con las
+   **CARACTERÍSTICAS DETECTADAS** y las **ETAPAS DEL PROCESO (GCCON-P-010)**.
+   Estos datos vienen del documento, no de un catálogo: revíselos. Pulse
+   **Continuar a confirmación →**. Si no se pudo leer ningún dato, SICOT lo dice
+   y pasa directo a la confirmación para que los escriba a mano.
 6. En la confirmación, revise y corrija cada campo: **ID Contrato**, **Objeto**,
    **Proveedor / Contratista**, **NIT o CC del contratista**, **Representante
    legal**, **Valor**, **Vigencia (dd/mm/aaaa – dd/mm/aaaa)**, **Lugar de
-   ejecución**, **Número de registro presupuestal**, **Correo del contratista**,
+   ejecución**, **Número de registro presupuestal**, **Plazo de ejecución**,
+   **Fecha de aprobación de las garantías**, **Correo del contratista**,
    **Teléfono del contratista**, **Apoyo a la supervisión**, **Fecha de la
    designación** y **Enlace del proceso en SECOP II**; además **Tipo de
    contrato**, **Centro de costo** y **Supervisor asignado**.
 7. Pulse **✓ Confirmar y cargar**. Verá **Contrato creado.** y cuántos
-   documentos quedaron adjuntos al contrato.
+   documentos quedaron adjuntos al contrato. Si alguno no se pudo adjuntar, la
+   ventana se queda abierta con el aviso («Se adjuntaron 1 de 2 documentos…») y
+   un botón **Cerrar**: el contrato sí quedó creado.
 
 Lo que deba saber:
 
@@ -160,6 +174,16 @@ Lo que deba saber:
 - **Un PDF escaneado (una imagen) todavía no se puede leer.** Diligencie esos
   datos a mano en la confirmación.
 - Los archivos quedan adjuntos al contrato aunque no aporten datos.
+- **El valor** se puede escribir con puntos o comas de miles y con el signo de
+  pesos («$ 48.000.000», «48,000,000»): SICOT lee la cifra. Si no es un número
+  mayor que cero, lo dice antes de guardar.
+- **Una fecha mal escrita o que no existe** (31/02/2026) se dice antes de
+  guardar, con el campo al que pertenece; no se descarta en silencio.
+- **Si el servidor rechaza un dato** (por ejemplo, un número de contrato que ya
+  existe), el motivo aparece en la ventana y lo escrito se conserva para
+  corregirlo y volver a confirmar.
+- **Un toque fuera de la ventana no la cierra**, para no perder lo corregido a
+  mano. Se cierra con **×** o con la tecla Escape.
 
 ### 3.2 Designar al supervisor
 
@@ -194,8 +218,9 @@ habrá que restablecerla desde Administración. SICOT no envía mensajes de text
 2. Cambie lo necesario y pulse **Guardar los cambios**.
 
 Se guarda exactamente lo que escriba: lo que deje vacío queda vacío y aparecerá
-como pendiente en los documentos que se generen. El supervisor no se cambia
-desde esta ventana.
+como pendiente en los documentos que se generen. Lo que no toque se conserva
+tal cual. El supervisor no se cambia desde esta ventana, y un toque fuera de
+ella no la cierra (use **×** o Escape).
 
 ### 3.4 Activar un contrato
 
@@ -238,6 +263,10 @@ por firmar y, si le falta, el aviso **Falta su firma electrónica**. Cada
 pendiente tiene su acción (**Ir a firmar**, **Abrir sub-paso**…) y las alertas
 se descartan con **Marcar como leída**.
 
+La vigencia se cuenta en días del calendario del Centro (hora de Colombia), no
+desde la medianoche de otro huso: el día de la fecha de fin la tarjeta dice
+**Último día**, y un paso vencido dice «1 día de atraso», «2 días de atraso»…
+
 ### 4.3 Las 6 etapas y los 21 sub-pasos
 
 En **Contrato**, la sección **Etapas y sub-pasos** muestra el recorrido.
@@ -271,7 +300,9 @@ ese correo y cargue en el sub-paso las dos piezas con **Cargar**:
 - **Evidencia de que la devolvió** (pantallazo o PDF del correo enviado).
 
 El sub-paso no se cierra sin las dos; lo exige el servidor, no solo la pantalla.
-Al cerrarlo, el contrato queda **Activo**.
+Al cerrarlo, el contrato queda **Activo**. Cada pieza admite hasta 20 MB: si el
+archivo pesa más, SICOT lo dice antes de subirlo, para que lo exporte o lo
+comprima de nuevo.
 
 **2.2 Aviso a los profesionales SST y ambiental.** En **Profesionales de SST y
 ambiental** registre a cada uno (rol, nombre opcional y correo) y pulse
@@ -301,14 +332,20 @@ consultar** repite la consulta.
   **Traer el teléfono del SECOP II** lo busca en el registro de proveedores.
 - **Solicitud de pedido (el Excel que se adjunta al correo).** Pegue los bienes
   desde la oferta económica con **Cargar los bienes de la oferta**; SICOT dice
-  cuántas filas reconoció. Pulse **Guardar la solicitud** y luego **Descargar el
-  Excel para adjuntar**. Si el pedido supera el valor del contrato, se lo dice,
-  sin bloquearlo.
+  cuántas filas reconoció. Puede copiar las filas directamente de Excel, aunque
+  alguna celda tenga varias líneas. Pulse **Guardar la solicitud** y luego
+  **Descargar el Excel para adjuntar**. Si el pedido supera el valor del
+  contrato, se lo dice, sin bloquearlo. Si en algún momento no se puede
+  consultar la solicitud guardada, SICOT lo dice y ofrece **Volver a intentar**
+  en vez de mostrarla vacía.
 - **Fechas de entrega acordadas.** Pulse **Registrar las fechas acordadas**,
   escriba cada fecha y qué se entrega, y **Guardar las fechas**. Las fechas
   deben estar dentro del plazo del contrato (el servidor rechaza las que no) y
   **el sub-paso no se cierra sin al menos una**. SICOT le recordará cada entrega
-  en la bandeja tres días antes y el mismo día.
+  en la bandeja tres días antes y el mismo día. Si después Gestión corrige la
+  vigencia y una entrega ya acordada queda fuera del plazo, SICOT lo avisa con
+  el número de la entrega para que acuerde la nueva fecha con el contratista y
+  la corrija.
 - Con las fechas guardadas aparecen los borradores de confirmación al
   contratista y de aviso a SST y ambiental.
 
@@ -340,6 +377,10 @@ Certificación de cumplimiento (ESUCON) e Informe Final de Supervisión
 3. Se abre **Revisar antes de firmar**. Abra **Ver borrador completo (PDF)** y
    léalo: firmado ya no se puede corregir. Si el Copiloto redactó sus notas y
    algo no dice lo mismo que usted escribió, pulse **Usar mis notas tal cual**.
+   Las notas de siempre («ninguna», «sin observaciones», «todo bien», «sin
+   novedad», «conforme»…) no se mandan a redactar: salen como «Sin
+   observaciones.» o «Sin novedades.» al instante, sin esperar al modelo. Si
+   añade algo más («ninguna, pero faltó una silla»), la nota sí se redacta.
 4. Pulse **Firmar**, o **Cancelar** para dejar el sub-paso abierto.
 
 **Para firmar necesita una firma electrónica asignada por el Administrador.**
@@ -441,7 +482,9 @@ enviar de una sesión anterior.
 **Registros** es la bitácora del contrato: quién hizo qué y cuándo. Se filtra
 por **Tipo** (Contrato, Etapa, Documento, Firma, Otro), **Responsable**,
 **Desde** y **Hasta**; **Limpiar** quita los filtros y **Descargar registros
-(CSV)** baja lo que se ve en pantalla.
+(CSV)** baja lo que se ve en pantalla. Las fechas y horas salen en la hora del
+Centro, y un texto que empiece por «=», «+», «-» o «@» se guarda de modo que
+Excel lo muestre como texto y no lo ejecute como fórmula.
 
 ---
 
@@ -490,7 +533,11 @@ La vista se pone al día sola cuando un supervisor avanza.
    o, si el correo falló, la indicación de copiar la contraseña y entregarla de
    forma segura.
 
-**Desactivar / Reactivar** suspende o devuelve el acceso de una cuenta.
+**Desactivar / Reactivar** suspende o devuelve el acceso de una cuenta. Una
+cuenta desactivada no puede entrar (la pantalla de acceso responde
+«Credenciales inválidas.»). SICOT no deja desactivar a un supervisor que tiene
+contratos en curso: el aviso dice cuántos son, para que Gestión se los
+reasigne antes.
 
 ### 5.3 Firmas electrónicas
 
@@ -498,9 +545,15 @@ La vista se pone al día sola cuando un supervisor avanza.
 asignación y su estado (**Vigente** o **Revocada**).
 
 - **+ Asignar firma** abre **Asignar firma electrónica**: elija la **Cuenta** y
-  pulse **Asignar firma**. También se asigna desde la tarjeta del supervisor
-  que no la tiene.
+  pulse **Asignar firma**. También se asigna con **Asignar firma** en la fila
+  de la cuenta (en **Usuarios**), que abre la ventana con esa cuenta ya
+  elegida, y desde la tarjeta del supervisor que no la tiene.
+- Si la cuenta ya tenía una firma, la nueva la reemplaza: la anterior queda
+  **Revocada** y cada cuenta tiene una sola firma vigente.
 - **Revocar** / **Restaurar** la desactiva o la devuelve.
+
+Si la lista de cuentas o de firmas no se pudo consultar, la vista lo dice y
+ofrece **Reintentar**, sin necesidad de recargar la página.
 
 Sin firma vigente, el supervisor no puede firmar sus documentos.
 
@@ -559,7 +612,7 @@ recibió el aviso, y la franja dice cuánto tiempo lleva así.
 | «Sin conexión con el servidor.» | Está viendo la copia del equipo | Ver sección 4.9 |
 | «N cambios guardados en este equipo…» | Hay cambios hechos sin red | Ver sección 4.10 |
 | «Volvió la conexión con el servidor.» | La red volvió | Entre de nuevo con su contraseña |
-| «Hay una versión nueva de SICOT» / «No se pudo actualizar» | Actualización de la aplicación | En Android, descárguela del enlace; si falla, sigue funcionando la versión instalada |
+| «Hay una versión nueva de SICOT» / «No se pudo actualizar» | Actualización de la aplicación | En Android, descárguela del enlace; si falla, sigue funcionando la versión instalada. Sin Internet no aparece ningún aviso: la aplicación busca la versión nueva la próxima vez que la abra con red |
 
 ### 7.2 No puedo entrar
 
@@ -585,9 +638,11 @@ recibió el aviso, y la franja dice cuánto tiempo lleva así.
 
 ### 7.4 Un botón dice «No se pudo…»
 
-SICOT no oculta los errores: si algo no se guardó, lo dice con el motivo. La
-mayoría ofrece **Reintentar** o **Volver a consultar**. Si el error se repite,
-avise al área de sistemas con el texto exacto del mensaje.
+SICOT no oculta los errores: si algo no se guardó, lo dice con el motivo. Cuando
+el servidor rechaza un dato, el mensaje nombra el campo y qué le falta (por
+ejemplo, una contraseña demasiado corta), también en la lista de cambios sin
+enviar. La mayoría ofrece **Reintentar** o **Volver a consultar**. Si el error
+se repite, avise al área de sistemas con el texto exacto del mensaje.
 
 ---
 
