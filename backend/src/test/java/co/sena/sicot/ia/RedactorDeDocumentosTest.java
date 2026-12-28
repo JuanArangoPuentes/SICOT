@@ -397,6 +397,14 @@ class RedactorDeDocumentosTest {
         assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Un (01) mes");
         c.setFechaFin(LocalDate.of(2025, 8, 3));
         assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Del 17/06/2025 al 03/08/2025");
+        // Un año o más también es un número exacto de meses.
+        c.setFechaFin(LocalDate.of(2026, 6, 16));
+        assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Doce (12) meses");
+        assertThat(RedactorDeDocumentos.plazo(c, false)).isEqualTo("12 Meses");
+        c.setFechaFin(LocalDate.of(2026, 12, 17));
+        assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Dieciocho (18) meses");
+        c.setFechaFin(LocalDate.of(2026, 6, 20));
+        assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Del 17/06/2025 al 20/06/2026");
     }
 
     // ── Hallazgos de la revisión adversarial del 28-09-2026 ─────────────────
