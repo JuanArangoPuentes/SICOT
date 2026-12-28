@@ -67,6 +67,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * tiene, se firman con la huella del borrador que el supervisor revisó, se
  * bajan y se comprueba que lo descargado es exactamente lo que se firmó.
  *
+ * <p>Desde el 28-12-2026 el recorrido comprueba también lo que pedía
+ * MDL-225 y no estaba aquí: que solo el supervisor asignado puede firmar
+ * (Gestión y el administrador no), que reintentar la generación de un paso ya
+ * firmado no deja un sexto documento, y que cada documento queda una sola vez
+ * en la bitácora del contrato.
+ *
  * <p>Sin notas que redactar no se llama al modelo, así que esta prueba no
  * necesita Ollama: lo que comprueba es el recorrido del expediente, no la
  * redacción.
@@ -190,6 +196,39 @@ class LosCincoDocumentosDeUnMismoContratoIntegrationTest extends PruebaDeIntegra
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.estado").value("INTEGRO"));
         }
+
+        // Reintentar cualquiera de los cuatro en su sub-paso ya no crea otro:
+        // el paso tiene su documento firmado y la API lo dice.
+        for (Map.Entry<String, String> paso : Map.of("INFORME_SUPERVISION", "3.4", "ACTA_RECIBO", "4.3",
+                "CERTIFICACION_CUMPLIMIENTO", "5.3", "INFORME_FINAL", "6.3").entrySet()) {
+            mockMvc.perform(post("/api/contratos/{c}/documentos/generar", contratoId)
+                            .header("Authorization", "Bearer " + supervisor)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tipo\":\"%s\",\"subetapaId\":%d}"
+                                    .formatted(paso.getKey(), subpaso(paso.getValue()))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("firmado")));
+        }
+        JsonNode despuesDeReintentar = objectMapper.readTree(mockMvc.perform(
+                        get("/api/contratos/{c}/documentos", contratoId)
+                                .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(despuesDeReintentar.size()).as("un reintento no puede dejar un sexto documento").isEqualTo(5);
+
+        // Y cada documento quedó registrado en la bitácora del contrato, una
+        // sola vez: generado y firmado los cuatro que SICOT arma, cargada el acta.
+        JsonNode registros = objectMapper.readTree(mockMvc.perform(
+                        get("/api/contratos/{c}/registros", contratoId)
+                                .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        Map<String, Integer> porAccion = new LinkedHashMap<>();
+        registros.forEach(r -> porAccion.merge(r.get("accion").asString(), 1, Integer::sum));
+        assertThat(porAccion).as("la bitácora del contrato tras los cinco documentos")
+                .containsEntry("DOCUMENTO_GENERADO", 4)
+                .containsEntry("DOCUMENTO_FIRMADO", 4)
+                .containsEntry("DOCUMENTO_CARGADO", 1);
     }
 
     /**
@@ -281,6 +320,20 @@ class LosCincoDocumentosDeUnMismoContratoIntegrationTest extends PruebaDeIntegra
                 .andReturn().getResponse().getContentAsString();
         JsonNode respuesta = objectMapper.readTree(generado);
         long id = respuesta.get("id").asLong();
+
+        // Solo lo firma el supervisor asignado: ni Gestión, que creó el
+        // contrato, ni el administrador, que le dio la firma.
+        for (String ajeno : List.of(gestion, admin)) {
+            int estado = mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
+                            .header("Authorization", "Bearer " + ajeno)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"huellaRevisada\":\"%s\",\"contrasena\":\"Gestion123*\"}"
+                                    .formatted(respuesta.get("huellaDelBorrador").asString())))
+                    .andReturn().getResponse().getStatus();
+            assertThat(estado).as("%s lo pudo firmar alguien que no es su supervisor", tipo).isIn(403, 404);
+        }
+        assertThat(documentoRepository.findById(id).orElseThrow().getFirmaId())
+                .as("%s quedó firmado por un intento ajeno", tipo).isNull();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
                         .header("Authorization", "Bearer " + supervisor)
