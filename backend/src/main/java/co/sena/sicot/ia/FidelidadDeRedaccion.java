@@ -384,12 +384,35 @@ public final class FidelidadDeRedaccion {
         Set<String> conocidas = new HashSet<>(valoresEnOrden(notasSinReferencias.toString()));
         conocidas.addAll(subPasos(textoNotas));
         conocidas.addAll(identificadores(datosConocidos));
-        for (String valor : valoresEnOrden(redaccionSinReferencias.toString())) {
-            if (!conocidas.contains(valor)) {
-                return false;
+        Set<String> contadasConArticulo = contadasConArticulo(notasSinReferencias.toString());
+        for (String[] valorYCosa : valoresConCosa(redaccionSinReferencias.toString(), false)) {
+            String valor = valorYCosa[0];
+            if (conocidas.contains(valor)) {
+                continue;
             }
+            // «se hizo una visita» → «se realizó 1 visita»: el artículo de las
+            // notas no cuenta como cifra, pero el «1» de la redacción sí, y se
+            // descartaba una redacción fiel (sonda del 28-12-2026).
+            if (valor.equals("1") && valorYCosa[1] != null
+                    && contadasConArticulo.contains(raiz(valorYCosa[1]))) {
+                continue;
+            }
+            return false;
         }
         return true;
+    }
+
+    /** Lo que las notas cuentan con un artículo: «una visita», «un computador». */
+    private static Set<String> contadasConArticulo(String textoNotas) {
+        Set<String> r = new HashSet<>();
+        List<String> fs = fichas(textoNotas);
+        for (int i = 0; i + 1 < fs.size(); i++) {
+            String f = fs.get(i);
+            if ((f.equals("un") || f.equals("una") || f.equals("uno")) && fs.get(i + 1).length() >= 4) {
+                r.add(raiz(fs.get(i + 1)));
+            }
+        }
+        return r;
     }
 
     /**
@@ -1524,7 +1547,8 @@ public final class FidelidadDeRedaccion {
             }
             if (afirmadaNotas > 0 && negadaNotas == 0 && palabra.getValue()[1] > 0
                     && !niegaLoQueLasNotasYaNiegan(redactado, palabra.getKey(), notas)
-                    && !lasNotasLoNieganConSinOFalta(enNotasConSin, palabra.getKey())) {
+                    && !lasNotasLoNieganConSinOFalta(enNotasConSin, palabra.getKey())
+                    && !lasNotasLoDejanPorHacer(notas, palabra.getKey())) {
                 return false;
             }
             // Quitar una negación solo cuenta con la misma forma de la palabra:
@@ -1611,6 +1635,21 @@ public final class FidelidadDeRedaccion {
                 }
                 continue;
             }
+            // «pendiente la firma del acta»: lo pendiente tampoco está hecho,
+            // y «el acta aún no ha sido firmada» se descartaba como «decía lo
+            // contrario» (sonda del 28-12-2026).
+            if (fs.get(i).equals("pendiente") || fs.get(i).equals("pendientes")) {
+                int j = i + 1;
+                while (j < fs.size() && DE_ENLACE.contains(fs.get(j))) {
+                    j++;
+                }
+                int[] cuenta = j < fs.size() ? r.get(fs.get(j)) : null;
+                if (cuenta != null && cuenta[0] > 0) {
+                    cuenta[0]--;
+                    cuenta[1]++;
+                }
+                continue;
+            }
             if (!fs.get(i).equals("sin") || siguiente.equals("embargo")) {
                 continue;
             }
@@ -1637,6 +1676,24 @@ public final class FidelidadDeRedaccion {
     private static boolean lasNotasLoNieganConSinOFalta(java.util.Map<String, int[]> enNotasConSin, String palabra) {
         return enNotasConSin.entrySet().stream()
                 .anyMatch(v -> v.getValue()[1] > 0 && mismaPalabra(v.getKey(), palabra));
+    }
+
+    /**
+     * «Por entregar el manual» redactado «el manual aún no ha sido entregado»
+     * tampoco agrega una negación: lo que está por hacer no está hecho (sonda
+     * del 28-12-2026). Solo para no ver una negación agregada; para ver una
+     * quitada no cuenta, porque «por» delante de un infinitivo también puede
+     * ser una causa («multado por entregar tarde»).
+     */
+    private static boolean lasNotasLoDejanPorHacer(String notas, String palabra) {
+        List<String> fs = fichas(notas);
+        for (int i = 0; i + 1 < fs.size(); i++) {
+            if (fs.get(i).equals("por") && INFINITIVO.matcher(fs.get(i + 1)).matches()
+                    && mismaPalabra(fs.get(i + 1), palabra)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static final Set<String> FALTA = Set.of("falta", "faltan", "faltaba", "faltaban", "falto", "faltaron");
@@ -1931,6 +1988,16 @@ public final class FidelidadDeRedaccion {
     /** Lo que en la redacción lo sigue dejando por hacer, o lo niega. */
     private static final List<String> SIGUE_PENDIENTE = List.of("falt", "pendient", "resta", "queda", "adeud",
             "debe");
+    /**
+     * ¿Lo sigue dejando por hacer? «queda», «quedan», «falta», «resta», pero no
+     * «quedaron» ni «quedó»: «quedaron entregadas las 5 mesas» las da por hechas,
+     * y «queda» como raíz la contaba como pendiente (sonda del 28-12-2026).
+     */
+    private static boolean quedaPorHacer(String f) {
+        return !f.equals("quedaron") && !f.equals("quedado") && !f.equals("quedada") && !f.equals("quedadas")
+                && !f.equals("quedados") && SIGUE_PENDIENTE.stream().anyMatch(f::startsWith);
+    }
+
     private static final Set<String> SIGUE_PENDIENTE_PALABRAS = Set.of("no", "sin", "aun", "todavia", "ni",
             "ningun", "ninguna", "ninguno", "nunca");
 
@@ -1970,8 +2037,7 @@ public final class FidelidadDeRedaccion {
                     }
                     algunaAparece = true;
                     List<String> fr = fichas(textoNorm.get(i));
-                    if (fr.stream().anyMatch(f -> SIGUE_PENDIENTE_PALABRAS.contains(f)
-                            || SIGUE_PENDIENTE.stream().anyMatch(f::startsWith))) {
+                    if (fr.stream().anyMatch(f -> SIGUE_PENDIENTE_PALABRAS.contains(f) || quedaPorHacer(f))) {
                         algunaSiguePendiente = true;
                     }
                 }
@@ -1980,7 +2046,143 @@ public final class FidelidadDeRedaccion {
                 return false;
             }
         }
+        return sinPendientesSinCifrasDadosPorHechos(redactado, notas);
+    }
+
+    /** Lo que en las notas deja por hacer algo sin cifra: «en proceso la pintura», «en curso». */
+    private static final Set<String> EN_PROCESO = Set.of("proceso", "curso", "tramite");
+
+    /** Raíces de «ya se hizo»: «se realizó», «quedó terminada», «finalizaron». */
+    private static final List<String> HECHO = List.of("realiz", "termin", "finaliz", "conclu", "complet", "ejecut",
+            "efectu", "list");
+
+    /** Palabras que por sí solas dan algo por hecho: «ya», «fue entregado», «quedó instalada». */
+    private static final Set<String> HECHO_PALABRAS = Set.of("ya", "fue", "fueron", "quedo", "quedaron", "hizo",
+            "hicieron");
+
+    /** Sustantivos con forma de participio: «en buen estado» no dice que algo se hizo. */
+    private static final Set<String> PARECEN_PARTICIPIO = Set.of("estado", "estados", "lado", "lados", "cuidado",
+            "partida", "partidas", "medida", "medidas", "entrada", "entradas", "salida", "salidas", "llegada",
+            "llegadas", "vida", "comida", "unidad", "pasado", "pasada", "sentido", "contenido", "periodo",
+            "pedido", "pedidos", "sonido", "apartado", "mercado", "resultado", "resultados", "grado", "dado");
+
+    /** Palabras de cuatro letras o más que no dicen de qué trata una cláusula. */
+    private static final Set<String> SIN_TEMA = Set.of("falta", "faltan", "faltaba", "faltaban", "pendiente",
+            "pendientes", "proceso", "curso", "tramite", "queda", "quedan", "todavia", "entonces", "luego", "contratista",
+            "supervisor", "supervision", "contrato", "realizar", "hacer");
+
+    /**
+     * Como {@link #sinPendientesDadosPorHechos}, para lo pendiente sin cifra:
+     * «pendiente la instalación de las luces» redactado «se realizó la
+     * instalación de las luces», o «falta la firma del acta» redactado «el acta
+     * quedó firmada». Sin cifras que seguir, la comprobación de arriba no las
+     * veía, y ninguna palabra cambia ni se niega (sonda del 28-12-2026).
+     *
+     * <p>Una cláusula de las notas deja algo pendiente si lleva «falta»,
+     * «pendiente», «en proceso» o «por» seguido de un infinitivo («por
+     * entregar»). Sus palabras de tema (de cuatro letras o más) se buscan en la
+     * redacción: si alguna cláusula que trata lo mismo lo sigue dejando
+     * pendiente o lo niega, es fiel. Si ninguna lo hace y alguna lo da por
+     * hecho («se realizó», «ya», «fue entregado», «quedó firmada», o un
+     * participio del mismo verbo de las notas), no lo es. Lo que no da nada
+     * por hecho («se instalarán la próxima semana») no se juzga aquí.
+     */
+    static boolean sinPendientesSinCifrasDadosPorHechos(String redactado, String notas) {
+        if (redactado == null || notas == null) {
+            return true;
+        }
+        List<List<String>> clausulasTexto = new ArrayList<>();
+        for (String c : FIN_DE_CLAUSULA.split(normalizar(redactado))) {
+            clausulasTexto.add(fichas(c));
+        }
+        for (String c : FIN_DE_CLAUSULA.split(normalizar(notas))) {
+            List<String> fs = fichas(c);
+            if (!dejaPendiente(fs) || !valoresEnOrden(c).isEmpty()) {
+                // Con cifras ya la juzga sinPendientesDadosPorHechos.
+                continue;
+            }
+            List<String> temas = fs.stream().filter(f -> f.length() >= 4 && !SIN_TEMA.contains(f)
+                    && !DEL_REGISTRO_FORMAL.contains(f) && !esInfinitivo(f)).map(FidelidadDeRedaccion::raiz).toList();
+            List<String> verbos = fs.stream().filter(FidelidadDeRedaccion::esInfinitivo)
+                    .map(FidelidadDeRedaccion::raiz).toList();
+            if (temas.isEmpty()) {
+                continue;
+            }
+            boolean algunaLaTrata = false;
+            boolean algunaSiguePendiente = false;
+            boolean algunaLaDaPorHecha = false;
+            for (List<String> fr : clausulasTexto) {
+                if (fr.stream().noneMatch(f -> f.length() >= 4 && temas.contains(raiz(f)))) {
+                    continue;
+                }
+                algunaLaTrata = true;
+                if (sigueSinHacerse(fr)) {
+                    algunaSiguePendiente = true;
+                } else if (laDaPorHecha(fr, temas, verbos)) {
+                    algunaLaDaPorHecha = true;
+                }
+            }
+            if (algunaLaTrata && algunaLaDaPorHecha && !algunaSiguePendiente) {
+                return false;
+            }
+        }
         return true;
+    }
+
+    private static boolean dejaPendiente(List<String> fs) {
+        for (int i = 0; i < fs.size(); i++) {
+            String f = fs.get(i);
+            if (DEJAN_PENDIENTE.stream().anyMatch(f::startsWith) || EN_PROCESO.contains(f)
+                    || (f.equals("por") && i + 1 < fs.size() && esInfinitivo(fs.get(i + 1)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lo sigue dejando por hacer, o lo niega: «queda pendiente», «aún sin firmar», «está por entregarse». */
+    private static boolean sigueSinHacerse(List<String> fr) {
+        for (int i = 0; i < fr.size(); i++) {
+            String f = fr.get(i);
+            if (SIGUE_PENDIENTE_PALABRAS.contains(f) || EN_PROCESO.contains(f) || quedaPorHacer(f)
+                    || (f.equals("por") && i + 1 < fr.size() && esInfinitivo(fr.get(i + 1)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean laDaPorHecha(List<String> fr, List<String> temas, List<String> verbos) {
+        for (String f : fr) {
+            if (HECHO_PALABRAS.contains(f)) {
+                return true;
+            }
+            // «realizó», «terminada», «finalizaron»; no «realizará» ni «realizar»
+            if (HECHO.stream().anyMatch(f::startsWith) && !esInfinitivo(f) && !f.endsWith("ra")
+                    && !f.endsWith("ran") && (f.endsWith("o") || f.endsWith("aron") || f.endsWith("ieron")
+                    || esParticipio(f))) {
+                return true;
+            }
+            // «instalada» por «falta instalar»: un participio del mismo verbo o tema
+            if (esParticipio(f) && (verbos.contains(raiz(f)) || temas.contains(raiz(f)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean esInfinitivo(String f) {
+        return f.length() >= 4 && (f.endsWith("ar") || f.endsWith("er") || f.endsWith("ir") || f.endsWith("arse")
+                || f.endsWith("erse") || f.endsWith("irse"));
+    }
+
+    private static boolean esParticipio(String f) {
+        return f.length() >= 5 && !PARECEN_PARTICIPIO.contains(f) && f.matches(".+(?:ad|id)(?:o|a|os|as)");
+    }
+
+    /** Las cinco primeras letras: «instalación», «instalar» e «instalada» comparten «insta». */
+    private static String raiz(String f) {
+        return f.length() <= 5 ? f : f.substring(0, 5);
     }
 
     /** Cada cláusula, con su texto normalizado primero y después los valores de sus cifras. */

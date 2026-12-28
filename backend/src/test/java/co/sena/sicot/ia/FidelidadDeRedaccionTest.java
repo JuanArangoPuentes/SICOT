@@ -941,6 +941,60 @@ class FidelidadDeRedaccionTest {
     }
 
     @Test
+    void loPendienteSinCifrasNoSeDaPorHecho() {
+        String[][] alteradas = {
+                {"pendiente la instalacion de las luces", "Se realizó la instalación de las luces."},
+                {"pendiente entregar el informe", "El informe fue entregado."},
+                {"queda pendiente la capacitacion", "Se realizó la capacitación."},
+                {"por entregar el manual", "El manual ya fue entregado."},
+                {"falta la firma del acta", "El acta quedó firmada."},
+                {"en proceso la pintura", "La pintura está terminada."},
+                {"faltan 5 mesas", "Quedaron entregadas las 5 mesas."},
+        };
+        // Alguna puede salir antes como «decía lo contrario»: «pendiente
+        // entregar» niega el verbo, y «fue entregado» quita esa negación.
+        for (String[] par : alteradas) {
+            assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(par[1], par[0], DATOS)).as(par[1])
+                    .isIn("daba por hecho lo que sus notas dejan pendiente", "decía lo contrario de sus notas");
+            assertThat(FidelidadDeRedaccion.sinPendientesSinCifrasDadosPorHechos(par[1], par[0])
+                    && FidelidadDeRedaccion.sinPendientesDadosPorHechos(par[1], par[0])).as(par[1]).isFalse();
+        }
+    }
+
+    @Test
+    void loPendienteSinCifrasDichoDeOtraManeraSigueSiendoFiel() {
+        String[][] fieles = {
+                {"pendiente la instalacion de las luces", "Queda pendiente la instalación de las luces."},
+                {"pendiente entregar el informe", "El informe está pendiente de entrega."},
+                {"no se ha entregado el manual", "El manual aún no ha sido entregado."},
+                {"por entregar el manual", "El manual aún no ha sido entregado."},
+                {"pendiente la firma del acta", "El acta aún no ha sido firmada."},
+                {"en proceso la pintura", "La pintura está en proceso."},
+                {"en tramite la poliza", "La póliza se encuentra en trámite."},
+                {"por definir la fecha de entrega", "La fecha de entrega está por definir."},
+                {"falta instalar las luces", "La instalación de las luces se realizará la próxima semana."},
+                {"pendiente pintar la pared, se limpio el piso", "Se limpió el piso; queda pendiente pintar la pared."},
+                {"luces del pasillo instaladas, pendiente instalacion luces del patio",
+                        "Se instalaron las luces del pasillo; la instalación de las luces del patio sigue pendiente."},
+                {"falta capacitacion, el personal ya fue informado",
+                        "Falta la capacitación; el personal ya fue informado."},
+        };
+        for (String[] par : fieles) {
+            assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(par[1], par[0], DATOS)).as(par[1]).isNull();
+        }
+    }
+
+    @Test
+    void unaCosaContadaConArticuloPuedeRedactarseConUno() {
+        assertThat(FidelidadDeRedaccion.motivoDeInfidelidad("Se realizó 1 visita el lunes.",
+                "se hizo una visita el lunes", DATOS)).isNull();
+        assertThat(FidelidadDeRedaccion.motivoDeInfidelidad("Se realizó 1 inspección.", "se hizo una visita", DATOS))
+                .isEqualTo("agregaba cifras que no estaban en sus notas");
+        assertThat(FidelidadDeRedaccion.motivoDeInfidelidad("Se realizaron 2 visitas.", "se hizo una visita", DATOS))
+                .isNotNull();
+    }
+
+    @Test
     void loPendienteDichoDeOtraManeraSigueSiendoFiel() {
         String[][] fieles = {
                 {"entregaron 20 sillas, faltan 5 mesas", "Se recibieron 20 sillas; quedan pendientes 5 mesas."},
