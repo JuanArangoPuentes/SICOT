@@ -521,7 +521,7 @@ class OllamaClientTest {
 
         assertThat(cliente().generarConTope("extrae", true, Duration.ofSeconds(10))).isEqualTo("{\"valor\":10}");
         JsonNode cuerpo = json.readTree(peticionesRecibidas.getFirst());
-        assertThat(cuerpo.path("format").asText()).isEqualTo("json");
+        assertThat(cuerpo.path("format").asString()).isEqualTo("json");
         assertThat(cuerpo.path("options").path("temperature").asDouble()).isZero();
     }
 

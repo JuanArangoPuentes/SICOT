@@ -193,8 +193,8 @@ class IntegridadYContentTypeIntegrationTest extends PruebaDeIntegracion {
                         .content("{\"contrasena\":\"Supervisor123*\"}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        String huella = objectMapper.readTree(primera).get("firmaHashSha256").asText();
-        String fecha = objectMapper.readTree(primera).get("fechaFirma").asText();
+        String huella = objectMapper.readTree(primera).get("firmaHashSha256").asString();
+        String fecha = objectMapper.readTree(primera).get("fechaFirma").asString();
 
         mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, id)
                         .header("Authorization", "Bearer " + supervisor)

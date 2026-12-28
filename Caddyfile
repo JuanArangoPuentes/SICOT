@@ -42,7 +42,7 @@
 # LA IP DEL CLIENTE, Y POR QUÉ NO HAY `trusted_proxies`
 # -----------------------------------------------------
 # En el perfil prod el backend lee X-Forwarded-For para saber qué equipo intenta
-# entrar (server.forward-headers-strategy=native): sin eso, el límite de intentos
+# entrar (server.request.header.forwarded.strategy=web-server): sin eso, el límite de intentos
 # fallidos por origen veía a todo el Centro como una sola IP, la de este proxy.
 #
 # Eso es seguro solo porque Caddy NO reenvía la cabecera que trae el cliente: la
