@@ -1250,11 +1250,14 @@ public final class RedactorDeDocumentos {
         }
         Period p = Period.between(inicio, fin);
         Period pInclusivo = Period.between(inicio, fin.plusDays(1));
+        // Con los años: hasta el 28-12-2026 solo se miraban los meses del
+        // Period, y un contrato de doce o dieciocho meses («1 año», «1 año y 6
+        // meses») salía con las fechas en vez de «Doce (12) meses».
         int meses = -1;
-        if (p.getDays() == 0 && p.getYears() == 0 && p.getMonths() > 0) {
-            meses = p.getMonths();
-        } else if (pInclusivo.getDays() == 0 && pInclusivo.getYears() == 0 && pInclusivo.getMonths() > 0) {
-            meses = pInclusivo.getMonths();
+        if (p.getDays() == 0 && p.toTotalMonths() > 0) {
+            meses = (int) p.toTotalMonths();
+        } else if (pInclusivo.getDays() == 0 && pInclusivo.toTotalMonths() > 0) {
+            meses = (int) pInclusivo.toTotalMonths();
         }
         if (meses < 0) {
             return "Del " + inicio.format(CORTA) + " al " + fin.format(CORTA);
