@@ -280,3 +280,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Ollama sigue en 0.x: para semver cada «menor» (0.32 -> 0.40) puede
+      # romper la API y cambia qué modelos corren. Se cerró dos lunes seguidos
+      # (#222 el 21-12-2026, #374 el 28-12-2026). Los parches siguen llegando;
+      # la menor se sube a mano, junto con la decisión del modelo de IA.
+      - dependency-name: "ollama/ollama"
+        update-types: [version-update:semver-minor]
