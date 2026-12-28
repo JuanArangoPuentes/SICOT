@@ -147,7 +147,7 @@ export function leerPegado(texto: string): ResultadoDelPegado {
  * (Excel) y el punto y coma si no (un CSV), y las comillas se respetan, con
  * «""» como comilla dentro de la celda (22-12-2026).
  */
-export function filasDelPegado(texto: string): Array<{ linea: string; celdas: string[] }> {
+function filasDelPegado(texto: string): Array<{ linea: string; celdas: string[] }> {
   const separador = texto.includes('\t') ? '\t' : ';'
   const filas: Array<{ linea: string; celdas: string[] }> = []
   let celdas: string[] = []

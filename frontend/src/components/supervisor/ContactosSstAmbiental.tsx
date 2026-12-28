@@ -53,7 +53,7 @@ const CAMPO: React.CSSProperties = {
   color: 'var(--text-primary)',
 }
 
-export const NOMBRE_DEL_ROL: Record<RolDeContacto, string> = { SST: 'SST', AMBIENTAL: 'Ambiental' }
+const NOMBRE_DEL_ROL: Record<RolDeContacto, string> = { SST: 'SST', AMBIENTAL: 'Ambiental' }
 
 /** El mismo criterio que el backend: el correo se compara sin mayúsculas. */
 function yaEsta(contactos: ContactoDelContrato[], rol: RolDeContacto, correo: string): boolean {

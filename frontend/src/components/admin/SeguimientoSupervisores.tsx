@@ -426,7 +426,7 @@ function TarjetaSupervisor({
 }
 
 /** Cifras del seguimiento para la cabecera del avance de los supervisores. */
-export function resumenSeguimiento(datos: SeguimientoResponse) {
+function resumenSeguimiento(datos: SeguimientoResponse) {
   const contratos = [...datos.supervisores.flatMap((s) => s.contratos), ...datos.contratosSinSupervisor]
   const activos = contratos.filter((c) => c.estado === 'ACTIVO')
   const por = (sem: SemaforoCronograma) => activos.filter((c) => c.cronograma?.semaforo === sem).length

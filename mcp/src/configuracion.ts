@@ -25,10 +25,10 @@ export interface Configuracion {
  * donde corre casi siempre. Es http y no https, y eso está bien SOLO porque es
  * localhost: el tráfico no sale de la máquina. Ver `validarUrlSicot`.
  */
-export const URL_POR_DEFECTO = "http://localhost:8080";
+const URL_POR_DEFECTO = "http://localhost:8080";
 
 /** 30 s: holgado para un backend lento, corto para no dejar a un modelo colgado indefinidamente. */
-export const TIMEOUT_POR_DEFECTO_MS = 30_000;
+const TIMEOUT_POR_DEFECTO_MS = 30_000;
 
 /**
  * Hosts a los que se permite hablar por http sin cifrar. `URL.hostname`

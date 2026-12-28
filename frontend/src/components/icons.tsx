@@ -237,7 +237,7 @@ export function IconAlertTriangle({ size = 16, style, className }: IconProps) {
 // en vez de una letra suelta, manteniendo el mismo trazo lineal del resto
 // del set. ────────────────────────────────────────────────────────────────
 
-export function IconAvatarProfesional({ size = 24, style, className }: IconProps) {
+function IconAvatarProfesional({ size = 24, style, className }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -259,7 +259,7 @@ export function IconAvatarProfesional({ size = 24, style, className }: IconProps
   )
 }
 
-export function IconAvatarLegal({ size = 24, style, className }: IconProps) {
+function IconAvatarLegal({ size = 24, style, className }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -283,7 +283,7 @@ export function IconAvatarLegal({ size = 24, style, className }: IconProps) {
   )
 }
 
-export function IconAvatarBot({ size = 24, style, className }: IconProps) {
+function IconAvatarBot({ size = 24, style, className }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -307,7 +307,7 @@ export function IconAvatarBot({ size = 24, style, className }: IconProps) {
   )
 }
 
-export function IconAvatarGestor({ size = 24, style, className }: IconProps) {
+function IconAvatarGestor({ size = 24, style, className }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -329,7 +329,7 @@ export function IconAvatarGestor({ size = 24, style, className }: IconProps) {
   )
 }
 
-export function IconAvatarSena({ size = 24, style, className }: IconProps) {
+function IconAvatarSena({ size = 24, style, className }: IconProps) {
   return (
     <svg
       aria-hidden="true"

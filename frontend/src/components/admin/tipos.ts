@@ -31,7 +31,7 @@ export interface FirmaRow {
   activa: boolean
 }
 
-export const ROL_LABEL: Record<Rol, string> = {
+const ROL_LABEL: Record<Rol, string> = {
   ADMINISTRADOR: 'Administrador',
   GESTION: 'Gestor de Contratación',
   SUPERVISOR: 'Supervisor',

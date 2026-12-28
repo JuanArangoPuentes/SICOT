@@ -112,8 +112,6 @@ public interface DocumentoRepository extends JpaRepository<Documento, Long> {
      */
     long countBySubetapaId(Long subetapaId);
 
-    boolean existsBySubetapaIdAndTipo(Long subetapaId, TipoDocumento tipo);
-
     /** ¿Hay en el sub-paso un documento de este tipo cuyo nombre no encaja con el patrón? (EtapaService) */
     boolean existsBySubetapaIdAndTipoAndNombreNotLike(Long subetapaId, TipoDocumento tipo, String patron);
 

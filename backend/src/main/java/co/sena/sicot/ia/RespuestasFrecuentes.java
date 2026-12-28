@@ -64,11 +64,6 @@ public class RespuestasFrecuentes {
     public enum Tema {
         SALUDO, AGRADECIMIENTO, DESPEDIDA, IDENTIDAD, FECHA_Y_HORA, AVANCE, DOCUMENTOS, PROCESO,
         FECHAS_DE_ENTREGA, QUE_HACER, GLOSARIO;
-
-        /** Los cuatro primeros no son preguntas sobre el contrato. */
-        public boolean esConversacion() {
-            return ordinal() <= IDENTIDAD.ordinal();
-        }
     }
 
     /** Una respuesta frecuente, con el tema que la dio y la confianza con que se eligió. */
