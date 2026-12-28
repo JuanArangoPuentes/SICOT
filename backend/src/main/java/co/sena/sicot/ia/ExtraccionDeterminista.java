@@ -260,8 +260,11 @@ public class ExtraccionDeterminista {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL);
 
     /** «02 de febrero de 2026» → 2026-02-02. */
+    // «1° de agosto», «1º de agosto», «primero de agosto» y «primero (1°) de
+    // agosto» son como los contratos escriben el primer día del mes: hasta el
+    // 28-12-2026 ninguno se reconocía y la vigencia salía sin fecha de inicio.
     private static final Pattern FECHA_EN_LETRAS = Pattern.compile(
-            "(\\d{1,2})\\s+de\\s+(\\p{L}+)\\s+(?:del?\\s+)?(\\d{4})",
+            "(\\d{1,2}|primero)\\s*[°º]?(?:\\s*\\(\\s*\\d{1,2}\\s*[°º]?\\s*\\))?\\s+de\\s+(\\p{L}+)\\s+(?:del?\\s+)?(\\d{4})",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /**
@@ -1022,19 +1025,32 @@ public class ExtraccionDeterminista {
         if (m.find()) {
             String mes = MESES.get(m.group(2).toLowerCase(Locale.ROOT));
             if (mes != null) {
-                return "%s-%s-%02d".formatted(m.group(3), mes, Integer.parseInt(m.group(1)));
+                int dia = m.group(1).equalsIgnoreCase("primero") ? 1 : Integer.parseInt(m.group(1));
+                return fechaQueExiste(Integer.parseInt(m.group(3)), Integer.parseInt(mes), dia);
             }
         }
         m = FECHA_NUMERICA.matcher(fragmento);
         if (m.find()) {
-            int dia = Integer.parseInt(m.group(1));
-            int mes = Integer.parseInt(m.group(2));
             // Una fecha con mes 13 no es una fecha en otro formato: es basura
             // que se coló en la línea. Se descarta en vez de normalizarla.
-            if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12) {
-                return "%s-%02d-%02d".formatted(m.group(3), mes, dia);
-            }
+            return fechaQueExiste(Integer.parseInt(m.group(3)), Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(1)));
         }
         return null;
+    }
+
+    /**
+     * La fecha en ISO, o {@code null} si no existe. Hasta el 28-12-2026 solo
+     * se miraba que el día fuera de 1 a 31: «31 de febrero» o «31/04/2025»
+     * salían como «2025-02-31», una fecha que Gestión veía en el formulario y
+     * que el resto del sistema no puede leer. Un hueco se ve y se llena; una
+     * fecha imposible parece un dato.
+     */
+    private static String fechaQueExiste(int anio, int mes, int dia) {
+        try {
+            return java.time.LocalDate.of(anio, mes, dia).toString();
+        } catch (java.time.DateTimeException e) {
+            return null;
+        }
     }
 }

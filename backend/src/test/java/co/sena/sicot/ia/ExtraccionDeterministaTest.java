@@ -3,6 +3,8 @@ package co.sena.sicot.ia;
 import co.sena.sicot.dto.ia.ExtraccionContratoResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -328,7 +330,7 @@ class ExtraccionDeterministaTest {
                 .registroPresupuestal()).isNull();
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
             "contratar el suministro de materiales para la formación | Suministro de Bienes",
             "ADQUISICIÓN POR COMPRAVENTA DE EQUIPOS | Compraventa",
@@ -798,5 +800,33 @@ class ExtraccionDeterministaTest {
                 2. Que el contratista constituyó las garantías exigidas y que estas fueron aprobadas
                 por la entidad en la fecha señalada en el cuadro anterior.
                 """).fechaAprobacionGarantias()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1° de agosto de 2025", "1º de agosto de 2025",
+            "primero de agosto de 2025", "primero (1°) de agosto de 2025", "Primero (1) de agosto de 2025"})
+    void elPrimerDiaDelMesComoLoEscribenLosContratos(String inicio) {
+        var r = extractor.extraer("El plazo de ejecución será desde el " + inicio
+                + " hasta el 15 de diciembre de 2025, contado a partir del acta de inicio.");
+        assertThat(r.vigenciaInicio()).as(inicio).isEqualTo("2025-08-01");
+        assertThat(r.vigenciaFin()).isEqualTo("2025-12-15");
+    }
+
+    @Test
+    void unaFechaQueNoExisteQuedaEnBlancoEnVezDeSalirComoDato() {
+        var enLetras = extractor.extraer(
+                "El plazo será desde el 31 de febrero de 2025 hasta el 15 de diciembre de 2025, contado.");
+        assertThat(enLetras.vigenciaInicio()).isNull();
+        assertThat(enLetras.vigenciaFin()).isEqualTo("2025-12-15");
+
+        var enNumeros = extractor.extraer("El plazo será desde el 01/08/2025 hasta el 31/04/2025, contado.");
+        assertThat(enNumeros.vigenciaInicio()).isEqualTo("2025-08-01");
+        assertThat(enNumeros.vigenciaFin()).isNull();
+
+        // El 29 de febrero sí existe en un año bisiesto.
+        assertThat(extractor.extraer("Desde el 29/02/2028 hasta el 30/06/2028, contado.").vigenciaInicio())
+                .isEqualTo("2028-02-29");
+        assertThat(extractor.extraer("Desde el 29/02/2027 hasta el 30/06/2027, contado.").vigenciaInicio())
+                .isNull();
     }
 }
