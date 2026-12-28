@@ -333,3 +333,23 @@ palabra a los 21 s.
 - Las sondas nuevas de Actuator (`/actuator/health/liveness` y `/readiness`)
   quedan detrás del JWT, como se previó. `/actuator/health` sigue abierto y ahora
   incluye `"groups":["liveness","readiness"]` junto a `"status":"UP"`.
+
+## Salto a 4.2.1 (28 de diciembre de 2026)
+
+Dependabot subió el parent a 4.2.1 (PR #365, fusionado el 28-12-2026). Se
+comprobó igual que en octubre:
+
+- Propiedades: las claves de los `application*.properties` cruzadas con los
+  metadatos de configuración de las dependencias de 4.2.1. Salió una obsoleta
+  desde 4.2.0: `server.forward-headers-strategy=native`, del perfil `prod`. Pasó
+  a `server.request.header.forwarded.strategy=web-server` (PR #384), que activa
+  la misma `RemoteIpValve`; `OrigenDetrasDelProxyIntegrationTest` lo comprueba
+  con Tomcat real y falla si la estrategia es `none`.
+- Compilación con `-Xlint:deprecation`: solo `JsonNode.asText()` en dos pruebas,
+  cambiado por `asString()` (Jackson 3).
+- `./mvnw verify` completo en verde (1 646 pruebas, una omitida) y la suite de
+  extremo a extremo en el CI.
+
+El soporte gratuito de la línea 4.2 llega hasta el 31-12-2027 (según
+endoflife.date), así que el salto siguiente conviene planearlo antes del
+30-09-2027, con los mismos tres meses de margen.

@@ -321,10 +321,11 @@ carga en SICOT como cualquier otro.
 
 **Hecho el 28-10-2026.** La línea 3.5 ya no recibía parches gratuitos y había
 dos vulnerabilidades críticas cuyo único arreglo era pasar a Boot 4. El backend
-está ahora en Spring Boot 4.1.4 (soporte gratuito hasta el 31-07-2027), con
-Jackson 3, y la compuerta de seguridad pasa sin excepciones. Lo que se encontró y
-cómo se comprobó está al final de la ADR-014. El siguiente salto conviene
-planearlo antes del 30-04-2027.
+está ahora en Spring Boot 4.2.1 (desde el 28-12-2026; soporte gratuito de la
+línea 4.2 hasta el 31-12-2027, según endoflife.date), con Jackson 3, y la
+compuerta de seguridad pasa sin excepciones. Lo que se encontró y cómo se
+comprobó está al final de la ADR-014. El siguiente salto conviene planearlo antes
+del 30-09-2027.
 
 ### 9.3 La prueba manual del APK
 

@@ -261,7 +261,7 @@ que volver a tomar, probablemente mal, si no estuvieran escritas— viven en
 | [011](./docs/decisiones/ADR-011-arranque-fail-closed-y-compuertas-de-seguridad.md) | Arranque *fail closed* y qué escáner es compuerta en el CI |
 | [012](./docs/decisiones/ADR-012-aplicacion-movil.md) | Qué es «la aplicación móvil» de SICOT |
 | [013](./docs/decisiones/ADR-013-firma-y-distribucion-del-apk.md) | Cómo se firma y se reparte la aplicación de Android |
-| [014](./docs/decisiones/ADR-014-salir-de-spring-boot-3-5.md) | Cuándo y cómo salir de Spring Boot 3.5 (hecho: Spring Boot 4.1; hoy 4.1.4) |
+| [014](./docs/decisiones/ADR-014-salir-de-spring-boot-3-5.md) | Cuándo y cómo salir de Spring Boot 3.5 (hecho: Spring Boot 4.1; hoy 4.2.1) |
 | [015](./docs/decisiones/ADR-015-trabajo-sin-conexion-del-supervisor.md) | Trabajo sin conexión del supervisor |
 | [016](./docs/decisiones/ADR-016-propagacion-entre-equipos.md) | Que dos equipos del mismo supervisor se vean casi al instante |
 | [017](./docs/decisiones/ADR-017-actualizacion-automatica.md) | Que el servidor y la aplicación se actualicen solos |
@@ -291,7 +291,7 @@ escritorio y en teléfono; la prueba del script de respaldo y un informe OWASP. 
 en rojo no se fusiona. Qué hace cada trabajo y cuáles son obligatorios:
 [`CONTRIBUTING.md`](./CONTRIBUTING.md#pull-requests).
 
-Al 24-12-2026, en `develop`: **1 625 pruebas del backend (una omitida), 1 000 del frontend y 40 de extremo a extremo** (escritorio y teléfono), todas en verde.
+Al 28-12-2026, en `develop`: **1 646 pruebas del backend (una omitida), 1 034 del frontend y 48 de extremo a extremo** (escritorio y teléfono), todas en verde.
 
 ## Distribución a los usuarios finales
 
