@@ -30,14 +30,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <h2>Por qué Tomcat de verdad y no MockMvc</h2>
  * El arreglo es la {@code RemoteIpValve} de Tomcat, que se activa con
- * {@code server.forward-headers-strategy=native}. MockMvc no pasa por Tomcat,
+ * {@code server.request.header.forwarded.strategy=web-server} (la antigua
+ * {@code server.forward-headers-strategy=native}, obsoleta desde Spring Boot 4.2). MockMvc no pasa por Tomcat,
  * así que con él esta prueba saldría en verde tanto con el arreglo como sin él.
  * Aquí se arranca el servidor en un puerto real y se le habla por HTTP. Las
  * peticiones salen de 127.0.0.1, que la válvula trata como proxy interno: es la
  * misma situación que la de Caddy dentro de la red de Docker.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = "server.forward-headers-strategy=native")
+@TestPropertySource(properties = "server.request.header.forwarded.strategy=web-server")
 class OrigenDetrasDelProxyIntegrationTest extends PruebaDeIntegracion {
 
     @LocalServerPort
@@ -81,7 +82,11 @@ class OrigenDetrasDelProxyIntegrationTest extends PruebaDeIntegracion {
         Properties comun = PropertiesLoaderUtils.loadProperties(
                 new ClassPathResource("application.properties"));
 
-        assertThat(produccion.getProperty("server.forward-headers-strategy")).isEqualTo("native");
+        assertThat(produccion.getProperty("server.request.header.forwarded.strategy")).isEqualTo("web-server");
+        assertThat(comun.getProperty("server.request.header.forwarded.strategy")).isNull();
+        // La propiedad antigua sigue funcionando en 4.2 pero está obsoleta; si
+        // alguien la vuelve a poner, las dos juntas confunden al que lea.
+        assertThat(produccion.getProperty("server.forward-headers-strategy")).isNull();
         assertThat(comun.getProperty("server.forward-headers-strategy")).isNull();
     }
 

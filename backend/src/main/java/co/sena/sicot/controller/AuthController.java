@@ -54,7 +54,7 @@ public class AuthController {
         // Detrás de Caddy (ADR-009) getRemoteAddr sería siempre la IP del
         // proxy, y el límite por origen se volvería uno solo para todo el
         // Centro. En el perfil prod no lo es: application-prod.properties activa
-        // `server.forward-headers-strategy=native`, y la válvula de Tomcat
+        // `server.request.header.forwarded.strategy=web-server`, y la válvula de Tomcat
         // reescribe getRemoteAddr con la IP del cliente SOLO cuando la conexión
         // viene del proxy. Este código no cambia; cambia lo que devuelve.
         //
