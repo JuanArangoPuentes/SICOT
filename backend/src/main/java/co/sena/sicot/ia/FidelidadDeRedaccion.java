@@ -1528,7 +1528,9 @@ public final class FidelidadDeRedaccion {
         // había personal» redactado «la falta de personal» o «no se contaba
         // con personal» sigue negándolo, y con el alcance corto se descartaba
         // como «decía lo contrario» (auditoría del 02-10-2026, en vivo).
-        if (!sinAntonimosCambiados(redactado, notas)) {
+        if (!sinAntonimosCambiados(redactado, notas)
+                || !sinPuntualidadInvertida(redactado, notas)
+                || !sinInexistenciaAfirmada(redactado, notas)) {
             return false;
         }
         java.util.Map<String, int[]> enNotas = polaridades(notas);
@@ -1724,6 +1726,126 @@ public final class FidelidadDeRedaccion {
             }
         }
         return true;
+    }
+
+    // ── A tiempo o fuera de tiempo ──────────────────────────────────────────
+
+    /**
+     * «Presentó la factura a tiempo» redactado «presentó la factura fuera de
+     * tiempo»: no cambia ninguna cifra ni pone una negación, y en una
+     * certificación de cumplimiento es justo lo que decide si hay
+     * incumplimiento. Lo dejaba pasar (sonda del 29-12-2026). «Dentro del
+     * plazo» / «fuera del plazo» ya lo ven los {@link #OPUESTOS}; esto cubre
+     * las otras formas de decirlo. «Tarde» no cuenta: «en la tarde» es una
+     * hora, no un retraso.
+     */
+    private static boolean sinPuntualidadInvertida(String redactado, String notas) {
+        int notasPuntual = puntualidad(notas, true);
+        int notasTardio = puntualidad(notas, false);
+        int textoPuntual = puntualidad(redactado, true);
+        int textoTardio = puntualidad(redactado, false);
+        return !((notasPuntual > 0 && notasTardio == 0 && textoTardio > 0 && textoPuntual == 0)
+                || (notasTardio > 0 && notasPuntual == 0 && textoPuntual > 0 && textoTardio == 0));
+    }
+
+    /** Cuántas veces el texto dice que algo fue puntual ({@code puntual}) o tardío. */
+    private static int puntualidad(String texto, boolean puntual) {
+        List<String> fs = fichas(texto);
+        int n = 0;
+        for (int i = 0; i < fs.size(); i++) {
+            String f = fs.get(i);
+            String anterior = i > 0 ? fs.get(i - 1) : "";
+            boolean aTiempo = f.equals("tiempo") && anterior.equals("a")
+                    && !(i > 1 && fs.get(i - 2).equals("fuera"));
+            boolean oportuno = f.startsWith("oportunament");
+            boolean fueraDeTiempo = f.equals("tiempo") && anterior.equals("de") && i > 1
+                    && fs.get(i - 2).equals("fuera");
+            boolean conRetraso = (f.startsWith("retras") || f.startsWith("retard")) && anterior.equals("con");
+            boolean tardio = fueraDeTiempo || conRetraso || f.equals("destiempo") || f.startsWith("extemporane");
+            if (aTiempo || oportuno) {
+                // «No llegó a tiempo» es tardío.
+                boolean negado = tieneUnNegadorAntes(fs, i - (aTiempo ? 1 : 0));
+                if (negado != puntual) {
+                    n++;
+                }
+            } else if (tardio && !puntual) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    // ── Lo que no hubo, dado por existente ──────────────────────────────────
+
+    /** Verbos con los que las notas dicen que algo no existió: «no hubo», «no se presentaron». */
+    private static final Set<String> DE_EXISTENCIA = Set.of("hubo", "hay", "habia", "habian", "tuvo", "tuvieron",
+            "tiene", "tienen", "existe", "existen", "existio", "existieron", "presento", "presentaron", "registro",
+            "registraron", "aplico", "aplicaron", "impuso", "impusieron");
+
+    /**
+     * «No hubo prórrogas ni adiciones» redactado «el contrato tuvo una
+     * prórroga»: la negación de las notas recae sobre «hubo», no sobre
+     * «prórrogas», así que {@link #polaridades} no veía que la redacción
+     * afirmaba lo que las notas niegan (sonda del 29-12-2026). Aquí se toman
+     * las cosas que las notas dicen que no hubo —la primera palabra con
+     * contenido tras el verbo y tras cada «ni»— y se descarta la redacción si
+     * nombra alguna en una cláusula sin ninguna negación delante.
+     */
+    private static boolean sinInexistenciaAfirmada(String redactado, String notas) {
+        Set<String> queNoHubo = new HashSet<>();
+        for (String clausula : FIN_DE_CLAUSULA.split(normalizar(notas == null ? "" : notas))) {
+            List<String> fs = fichas(clausula);
+            for (int i = 0; i < fs.size(); i++) {
+                if (!DE_EXISTENCIA.contains(fs.get(i))) {
+                    continue;
+                }
+                int j = i - 1;
+                while (j >= 0 && PRONOMBRES.contains(fs.get(j))) {
+                    j--;
+                }
+                if (j < 0 || !NIEGAN_LA_SIGUIENTE.contains(fs.get(j))) {
+                    continue;
+                }
+                boolean buscando = true;
+                for (int k = i + 1; k < fs.size(); k++) {
+                    String f = fs.get(k);
+                    if (f.equals("ni")) {
+                        buscando = true;
+                    } else if (buscando && f.length() >= 4 && !DE_ENLACE.contains(f) && !f.matches("\\d+")) {
+                        queNoHubo.add(f);
+                        buscando = false;
+                    }
+                }
+            }
+        }
+        if (queNoHubo.isEmpty()) {
+            return true;
+        }
+        for (String clausula : FIN_DE_CLAUSULA.split(normalizar(redactado))) {
+            List<String> fs = fichas(clausula);
+            for (int i = 0; i < fs.size(); i++) {
+                String f = fs.get(i);
+                if (contiene(queNoHubo, f) && !negadaAntesEnLaClausula(fs, i)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Si algo antes de {@code i}, en la cláusula, la niega: «no tuvo prórrogas», «sin multas». */
+    private static boolean negadaAntesEnLaClausula(List<String> fs, int i) {
+        for (int j = 0; j < i; j++) {
+            String f = fs.get(j);
+            String siguiente = j + 1 < fs.size() ? fs.get(j + 1) : "";
+            if ((f.equals("sin") && siguiente.equals("embargo")) || (f.equals("no") && siguiente.equals("obstante"))) {
+                continue;
+            }
+            if (NEGADORES_DE_LA_CLAUSULA.contains(f) || f.startsWith("inexist")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Si usa alguna de las raíces sin negarla: «no fue aprobada» no afirma la aprobación. */
