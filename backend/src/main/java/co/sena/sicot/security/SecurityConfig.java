@@ -120,6 +120,12 @@ public class SecurityConfig {
                             .hasAnyRole("GESTION", "ADMINISTRADOR");
                     auth.requestMatchers(HttpMethod.PATCH, "/api/contratos/*/estado")
                             .hasAnyRole("GESTION", "ADMINISTRADOR");
+                    // La invitación lleva cuerpo validado (correo y nombre del
+                    // supervisor). Sin esta regla, un SUPERVISOR recibía 400 con
+                    // los campos que espera en vez de 403 (lo encontró la matriz
+                    // de autorización el 29-12-2026).
+                    auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/supervisor/invitacion")
+                            .hasAnyRole("GESTION", "ADMINISTRADOR");
                     // El SUPERVISOR también carga: la evidencia de la entrega en
                     // bodega (subetapas 3.1 y 3.2) la toma él con el teléfono.
                     // Hasta el 23-09-2026 esta regla lo dejaba fuera y la cámara
@@ -137,7 +143,10 @@ public class SecurityConfig {
                     // un acta cargada de cualquier contrato.
                     auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/documentos/*/firmar")
                             .hasRole("SUPERVISOR");
-                    auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/copiloto/chat")
+                    // Todo el Copiloto (chat, chat en vivo y precalentar). Hasta
+                    // el 29-12-2026 la regla nombraba solo /chat y GESTION
+                    // recibía 400 con los campos de /chat/en-vivo en vez de 403.
+                    auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/copiloto/**")
                             .hasAnyRole("SUPERVISOR", "ADMINISTRADOR");
 
                     // Pantalla de operación del motor de automatizaciones
