@@ -1,0 +1,311 @@
+name: Ensayo de publicación
+
+# Compila el instalador de Windows y el APK EXACTAMENTE como lo hacen
+# «Publicar escritorio» y «Publicar APK», pero sin publicar nada: no crea
+# etiquetas, no crea versiones en GitHub y no toca el `latest.json` del que se
+# actualizan las instalaciones. Lo compilado queda solo como artefacto de este
+# flujo durante 7 días.
+#
+# POR QUÉ EXISTE (MDL-60)
+# -----------------------
+# Los dos flujos de publicación solo corren al publicar una versión. Lo que
+# los rompe —una acción que cambia, un paso de R8 que quita una clase en la
+# compilación de publicación, Tauri que cambia el nombre de una carpeta— no se
+# veía hasta el día de publicar, con la versión ya etiquetada y los supervisores
+# esperando. «Android» (android.yml) compila solo el APK de DEPURACIÓN, que no
+# pasa por R8 ni por la firma; nada compilaba el instalador de Windows.
+#
+# LLAVES DE ENSAYO, NO LAS DEL PROYECTO
+# -------------------------------------
+# Este flujo no usa ningún secreto. Genera al vuelo una llave de actualizador y
+# un almacén de Android desechables, con los que se recorre el mismo camino de
+# firma (el `.sig`, el `latest.json`, `apksigner verify`). Lo que sale de aquí
+# NO lo acepta ninguna instalación real: el actualizador de escritorio solo
+# acepta lo firmado con la llave cuya clave pública está en tauri.conf.json, y
+# Android no deja reemplazar SICOT con un APK de otra firma. Así este flujo
+# puede correr en cada PR sin que las llaves reales pasen cerca de `npm ci`.
+#
+# CUÁNDO CORRE
+# ------------
+#   - En cada PR que toque los flujos de publicación, la aplicación de
+#     escritorio/Android o las dependencias del frontend.
+#   - Al llegar eso mismo a develop o master.
+#   - A mano, desde Actions.
+
+on:
+  pull_request:
+    branches: [develop, master]
+    paths:
+      - 'frontend/src-tauri/**'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - '.github/workflows/publicar-escritorio.yml'
+      - '.github/workflows/publicar-apk.yml'
+      - '.github/workflows/ensayo-de-publicacion.yml'
+  push:
+    branches: [develop, master]
+    paths:
+      - 'frontend/src-tauri/**'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - '.github/workflows/publicar-escritorio.yml'
+      - '.github/workflows/publicar-apk.yml'
+      - '.github/workflows/ensayo-de-publicacion.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ensayo-publicacion-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+# Solo lectura: este flujo no puede crear etiquetas ni versiones aunque un paso
+# lo intentara.
+permissions:
+  contents: read
+
+jobs:
+  escritorio:
+    name: Ensayo del instalador de Windows (Tauri · x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Comprobar que tauri.conf.json y Cargo.toml dicen la misma versión
+        # La compuerta de «Publicar escritorio» compara las dos con la etiqueta.
+        # Aquí no hay etiqueta, pero si las dos no coinciden la publicación
+        # fallaría igual, así que se avisa ya.
+        shell: bash
+        run: |
+          set -eu
+          CONF=$(node -p "require('./frontend/src-tauri/tauri.conf.json').version")
+          CARGO=$(sed -n 's/^version = "\(.*\)"$/\1/p' frontend/src-tauri/Cargo.toml | head -1)
+          echo "tauri.conf.json: $CONF · Cargo.toml: $CARGO"
+          [ "$CONF" = "$CARGO" ] || {
+            echo "::error::tauri.conf.json dice $CONF y Cargo.toml dice $CARGO: la publicación fallaría."
+            exit 1
+          }
+          echo "VERSION=$CONF" >> "$GITHUB_ENV"
+
+      - name: Configurar Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Preparar Rust
+        shell: bash
+        run: |
+          set -eu
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Caché de Rust
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            frontend/src-tauri/target
+          key: ensayo-windows-rust-${{ hashFiles('frontend/src-tauri/Cargo.lock') }}
+          restore-keys: ensayo-windows-rust-
+
+      - name: Instalar dependencias
+        working-directory: frontend
+        run: npm ci
+
+      - name: Generar una llave de actualizador desechable
+        # Misma forma que la real (minisign sin contraseña, como la de SICOT
+        # según ADR-017), para que la compilación recorra la firma completa.
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -eu
+          npx tauri signer generate --ci --password "" --write-keys "$RUNNER_TEMP/ensayo.key" > /dev/null
+          test -s "$RUNNER_TEMP/ensayo.key"
+          echo "Llave de ensayo generada (no es la del proyecto)."
+
+      - name: Compilar el instalador firmado con la llave de ensayo
+        working-directory: frontend
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+          VITE_API_URL: https://sicot.medialab-sena.com
+        run: |
+          set -eu
+          TAURI_SIGNING_PRIVATE_KEY=$(tr -d '[:space:]' < "$RUNNER_TEMP/ensayo.key")
+          echo "::add-mask::$TAURI_SIGNING_PRIVATE_KEY"
+          export TAURI_SIGNING_PRIVATE_KEY
+          npm run tauri build
+
+      - name: Reunir los archivos y armar el descriptor como al publicar
+        # Las mismas comprobaciones que «Publicar escritorio»: que haya
+        # instalador NSIS, que tenga su .sig y que el latest.json se pueda armar.
+        shell: bash
+        run: |
+          set -eu
+          ETIQUETA="v$VERSION"
+          BUNDLE=frontend/src-tauri/target/release/bundle
+          EXE=$(find "$BUNDLE/nsis" -name '*-setup.exe' | head -1)
+          FIRMA=$(find "$BUNDLE/nsis" -name '*-setup.exe.sig' | head -1)
+          MSI=$(find "$BUNDLE/msi" -name '*.msi' | head -1)
+          [ -n "$EXE" ] || { echo "::error::No se generó el instalador NSIS."; exit 1; }
+          [ -n "$FIRMA" ] || { echo "::error::El instalador salió sin firma."; exit 1; }
+          [ -n "$MSI" ] || { echo "::error::No se generó el instalador MSI."; exit 1; }
+          mkdir -p ensayo
+          cp "$EXE" "$FIRMA" "$MSI" ensayo/
+          node --input-type=module -e "
+            import { readFileSync, writeFileSync } from 'node:fs'
+            const nombre = process.argv[1]
+            const firma = readFileSync(process.argv[2], 'utf8').trim()
+            const version = process.argv[3]
+            const etiqueta = process.argv[4]
+            if (!firma) throw new Error('La firma salió vacía')
+            writeFileSync('ensayo/latest.json', JSON.stringify({
+              version,
+              notes: 'ENSAYO: no publicar. Novedades: https://github.com/JuanArangoPuentes/SICOT/releases/tag/' + etiqueta,
+              pub_date: new Date().toISOString(),
+              platforms: {
+                'windows-x86_64': {
+                  signature: firma,
+                  url: 'https://github.com/JuanArangoPuentes/SICOT/releases/download/' + etiqueta + '/' + nombre,
+                },
+              },
+            }, null, 2) + '\n')
+          " "$(basename "$EXE")" "$FIRMA" "$VERSION" "$ETIQUETA"
+          cat ensayo/latest.json
+          ls -lh ensayo
+
+      - name: Guardar lo compilado como artefacto del ensayo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensayo-instalador-windows
+          path: ensayo/
+          retention-days: 7
+          if-no-files-found: error
+
+  apk:
+    name: Ensayo del APK de publicación (Tauri · arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Comprobar que tauri.conf.json y Cargo.toml dicen la misma versión
+        run: |
+          set -eu
+          CONF=$(jq -r '.version' frontend/src-tauri/tauri.conf.json)
+          CARGO=$(sed -n 's/^version = "\(.*\)"$/\1/p' frontend/src-tauri/Cargo.toml | head -1)
+          echo "tauri.conf.json: $CONF · Cargo.toml: $CARGO"
+          [ "$CONF" = "$CARGO" ] || {
+            echo "::error::tauri.conf.json dice $CONF y Cargo.toml dice $CARGO: la publicación fallaría."
+            exit 1
+          }
+          echo "VERSION=$CONF" >> "$GITHUB_ENV"
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Instalar los componentes del SDK de Android
+        run: |
+          set -eu
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Añadir el destino de Rust para Android
+        run: rustup target add aarch64-linux-android
+
+      - name: Caché de Rust
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            frontend/src-tauri/target
+          key: ensayo-android-rust-${{ hashFiles('frontend/src-tauri/Cargo.lock') }}
+          restore-keys: ensayo-android-rust-
+
+      - name: Configurar Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: frontend
+        run: npm ci
+
+      - name: Generar un almacén de firma desechable
+        # PKCS12 como el del proyecto (ADR-013), con la misma contraseña para
+        # el almacén y la llave, que es lo que espera build.gradle.kts.
+        run: |
+          set -eu
+          CLAVE=$(openssl rand -hex 16)
+          echo "::add-mask::$CLAVE"
+          keytool -genkeypair -noprompt -storetype PKCS12 \
+            -keystore "$RUNNER_TEMP/ensayo.p12" -storepass "$CLAVE" -keypass "$CLAVE" \
+            -alias ensayo -keyalg RSA -keysize 2048 -validity 1 \
+            -dname "CN=Ensayo SICOT, O=Solo para pruebas"
+          {
+            echo "SICOT_ANDROID_KEYSTORE=$RUNNER_TEMP/ensayo.p12"
+            echo "SICOT_ANDROID_KEYSTORE_PASSWORD=$CLAVE"
+            echo "SICOT_ANDROID_KEY_ALIAS=ensayo"
+          } >> "$GITHUB_ENV"
+
+      - name: Compilar el APK de publicación
+        # El mismo comando que «Publicar APK»: tipo release, con R8 y firma.
+        working-directory: frontend
+        env:
+          VITE_API_URL: https://sicot.medialab-sena.com
+        run: npm run tauri android build -- --apk --target aarch64
+
+      - name: Comprobar que salió firmado
+        # «Publicar APK» compara la huella con la del proyecto. Aquí la llave es
+        # la de ensayo, así que se compara con ESA: lo que se prueba es que la
+        # compilación de publicación usa la llave que se le da.
+        run: |
+          set -eu
+          APK=$(find frontend/src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' | head -1)
+          [ -n "$APK" ] || { echo "::error::No se generó ningún APK de publicación."; exit 1; }
+          case "$APK" in *unsigned*) echo "::error::El APK salió sin firmar: $APK"; exit 1;; esac
+          ESPERADA=$(keytool -list -v -keystore "$SICOT_ANDROID_KEYSTORE" -storepass "$SICOT_ANDROID_KEYSTORE_PASSWORD" \
+            -alias ensayo | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          REAL=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" \
+            | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}')
+          echo "Huella esperada: $ESPERADA · huella del APK: $REAL"
+          [ -n "$REAL" ] && [ "$REAL" = "$ESPERADA" ] || { echo "::error::El APK no quedó firmado con la llave que se le dio."; exit 1; }
+          mkdir -p ensayo
+          cp "$APK" "ensayo/SICOT_${VERSION}_android-arm64-ENSAYO.apk"
+          ls -lh ensayo
+
+      - name: Compilar el APK de pruebas en red local
+        # «Publicar APK» lo compila también, después del de publicación.
+        working-directory: frontend
+        run: |
+          set -eu
+          npm run tauri android build -- --debug --apk --target aarch64
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -path '*debug*' -name '*.apk' | head -1)
+          [ -n "$APK" ] || { echo "::error::No se generó el APK de pruebas."; exit 1; }
+          cp "$APK" "$GITHUB_WORKSPACE/ensayo/SICOT_${VERSION}_android-arm64-pruebas-red-local-ENSAYO.apk"
+
+      - name: Guardar los APK como artefacto del ensayo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensayo-apk
+          path: ensayo/
+          retention-days: 7
+          if-no-files-found: error
