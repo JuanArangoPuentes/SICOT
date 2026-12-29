@@ -1015,4 +1015,56 @@ class FidelidadDeRedaccionTest {
             assertThat(fiel(par[1], par[0])).as(par[1]).isTrue();
         }
     }
+
+    // ── Sonda del 29-12-2026 con casos de los cinco documentos ──────────────
+
+    @Test
+    void aTiempoYFueraDeTiempoNoSonLoMismo() {
+        String[][] infieles = {
+                {"el contratista presentó la factura a tiempo", "El contratista presentó la factura fuera de tiempo."},
+                {"la factura llegó fuera de tiempo", "La factura llegó oportunamente."},
+                {"no llegó a tiempo el informe", "El informe llegó a tiempo."},
+                {"entregó con retraso los 20 escritorios", "Entregó los 20 escritorios a tiempo."},
+        };
+        for (String[] par : infieles) {
+            assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(par[1], par[0], DATOS)).as(par[1])
+                    .isEqualTo("decía lo contrario de sus notas");
+        }
+        String[][] fieles = {
+                {"el contratista presentó la factura a tiempo", "El contratista presentó la factura a tiempo."},
+                {"la entrega fue a tiempo", "La entrega se realizó oportunamente."},
+                {"la factura llegó fuera de tiempo", "La factura se presentó de forma extemporánea."},
+                {"visita en la tarde, todo a tiempo", "La visita se hizo en la tarde y todo estuvo a tiempo."},
+        };
+        for (String[] par : fieles) {
+            assertThat(fiel(par[1], par[0])).as(par[1]).isTrue();
+        }
+    }
+
+    @Test
+    void loQueLasNotasDicenQueNoHuboNoPuedeAparecerComoHecho() {
+        String[][] infieles = {
+                {"no hubo prórrogas ni adiciones", "El contrato tuvo una prórroga."},
+                {"no hubo prórrogas ni adiciones", "El contrato tuvo una adición."},
+                {"no hay energía en la bodega", "La bodega tiene energía."},
+                {"no se impusieron sanciones al contratista", "Se sancionó al contratista."},
+        };
+        for (String[] par : infieles) {
+            assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(par[1], par[0], DATOS)).as(par[1])
+                    .isEqualTo("decía lo contrario de sus notas");
+        }
+        String[][] fieles = {
+                {"no hubo prórrogas ni adiciones", "El contrato no tuvo prórrogas ni adiciones."},
+                {"no hubo novedades", "Sin novedades durante el periodo."},
+                {"no hubo novedades", "No se presentaron novedades."},
+                {"no hay energía en la bodega", "La bodega no cuenta con energía."},
+                {"no hubo daños en los bienes", "Los bienes llegaron sin daños."},
+                {"no tuvo inconvenientes", "Se desarrolló sin inconvenientes."},
+                {"no se impusieron sanciones al contratista", "El contratista no recibió sanciones."},
+                {"no hubo observaciones del almacén", "El almacén no hizo observaciones."},
+        };
+        for (String[] par : fieles) {
+            assertThat(fiel(par[1], par[0])).as(par[1]).isTrue();
+        }
+    }
 }
