@@ -14,6 +14,7 @@ import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * El ciclo de vida del token de sesión.
@@ -209,5 +210,21 @@ class JwtServiceTest {
 
     private static String base64De(String texto) {
         return Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * El límite exacto: 32 bytes de clave sirven, 31 no. Las pruebas de
+     * mutación del 29-12-2026 mostraron que ninguna prueba notaba si el límite
+     * se corría un byte.
+     */
+    @Test
+    void treintaYDosBytesDeClaveSirvenYTreintaYUnoNo() {
+        String de32 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+        String de31 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHg==";
+
+        assertThatCode(() -> new JwtService(de32, OCHO_HORAS_MS)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new JwtService(de31, OCHO_HORAS_MS))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("31 bytes");
     }
 }

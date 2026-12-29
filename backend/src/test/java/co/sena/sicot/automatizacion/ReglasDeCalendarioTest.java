@@ -302,4 +302,57 @@ class ReglasDeCalendarioTest {
         return new FotoDelContrato(1L, "CT-001", "Suministro de mobiliario",
                 inicio, fin, EstadoContrato.ACTIVO, "Ana Gómez", "ana@soy.sena.edu.co", 27, 5, 2, 6);
     }
+
+    // ── Pruebas de mutación del 29-12-2026 ─────────────────────────────────
+
+    /**
+     * La prioridad del atraso sube a ALTA desde 50 puntos de brecha. Ninguna
+     * prueba lo miraba: invertir la comparación o correr el límite pasaba en
+     * verde.
+     */
+    @Test
+    void elAtrasoEsAltoDesdeCincuentaPuntosDeBrecha() {
+        AvisoDeCronogramaAtrasado regla = new AvisoDeCronogramaAtrasado();
+        // 50 de 100 días de plazo, sin avance: brecha exacta de 0,50.
+        FotoDelContrato justo = new FotoDelContrato(1L, "CT-001", "Suministro",
+                HOY.minusDays(50), HOY.plusDays(50), EstadoContrato.ACTIVO, "Ana", "a@b.co", 27, 0, 2, 6);
+        // 49 de 100 días: brecha de 0,49.
+        FotoDelContrato pordebajo = new FotoDelContrato(1L, "CT-001", "Suministro",
+                HOY.minusDays(49), HOY.plusDays(51), EstadoContrato.ACTIVO, "Ana", "a@b.co", 27, 0, 2, 6);
+
+        assertThat(prioridad(regla.evaluar(justo, HOY).getFirst())).isEqualTo(PrioridadAlerta.ALTA);
+        assertThat(prioridad(regla.evaluar(pordebajo, HOY).getFirst())).isEqualTo(PrioridadAlerta.MEDIA);
+        assertThat(((PayloadDeTarea.CrearAlerta) regla.evaluar(justo, HOY).getFirst().payload()).mensaje())
+                .startsWith("Contrato CT-001. ");
+    }
+
+    /** El umbral se cruza el mismo día: a 15 días justos ya avisa el de 15. */
+    @Test
+    void elDiaDelUmbralYaAvisaYConLaPrioridadDeEseUmbral() {
+        AvisoDeVencimientoProximo regla = new AvisoDeVencimientoProximo(propiedades);
+
+        List<TareaSolicitada> a15 = regla.evaluar(contrato(HOY.minusDays(80), HOY.plusDays(15)), HOY);
+        List<TareaSolicitada> a16 = regla.evaluar(contrato(HOY.minusDays(80), HOY.plusDays(16)), HOY);
+        List<TareaSolicitada> a7 = regla.evaluar(contrato(HOY.minusDays(80), HOY.plusDays(7)), HOY);
+
+        assertThat(a15).extracting(TareaSolicitada::claveIdempotencia)
+                .containsExactlyInAnyOrder("vencimiento-proximo:contrato=1:dias=30",
+                        "vencimiento-proximo:contrato=1:dias=15");
+        assertThat(a16).extracting(TareaSolicitada::claveIdempotencia)
+                .containsExactly("vencimiento-proximo:contrato=1:dias=30");
+        assertThat(a7).extracting(t -> prioridad(t)).containsExactlyInAnyOrder(
+                PrioridadAlerta.BAJA, PrioridadAlerta.MEDIA, PrioridadAlerta.ALTA);
+        assertThat(a16).extracting(t -> prioridad(t)).containsExactly(PrioridadAlerta.BAJA);
+    }
+
+    @Test
+    void cadaReglaTieneSuCodigo() {
+        assertThat(new AvisoDeVencimientoProximo(propiedades).codigo()).isEqualTo("vencimiento-proximo");
+        assertThat(new AvisoDeContratoVencido().codigo()).isEqualTo("contrato-vencido");
+        assertThat(new AvisoDeCronogramaAtrasado().codigo()).isEqualTo("cronograma-atrasado");
+    }
+
+    private static PrioridadAlerta prioridad(TareaSolicitada tarea) {
+        return ((PayloadDeTarea.CrearAlerta) tarea.payload()).prioridad();
+    }
 }

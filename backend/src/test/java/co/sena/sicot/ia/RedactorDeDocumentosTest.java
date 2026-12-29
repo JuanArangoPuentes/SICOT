@@ -850,4 +850,98 @@ class RedactorDeDocumentosTest {
                 "3. 1.5 toneladas de arena");
     }
 
+    // ── Pruebas de mutación del 29-12-2026 ─────────────────────────────────
+
+    /** Un valor sin ceros al final se escribe sin centavos; uno con centavos, con ellos. */
+    @Test
+    void elValorEnLetrasLlevaCentavosSoloSiLosTiene() {
+        assertThat(RedactorDeDocumentos.valorEnLetrasYCifra(new BigDecimal("18924558")))
+                .endsWith("($18.924.558 COP)");
+        assertThat(RedactorDeDocumentos.valorEnLetrasYCifra(new BigDecimal("10000000.50")))
+                .endsWith("($10.000.000,50 COP)");
+        assertThat(RedactorDeDocumentos.valorEnLetrasYCifra(null)).isEqualTo("[dato pendiente]");
+        assertThat(RedactorDeDocumentos.pesos(null, false)).isEqualTo("[dato pendiente]");
+    }
+
+    @Test
+    void losPesosConCentavosSeLeenConSusCentavos() {
+        assertThat(RedactorDeDocumentos.leerPesos("1.234,5")).isEqualByComparingTo("1234.5");
+        assertThat(RedactorDeDocumentos.leerPesos("1234,56")).isEqualByComparingTo("1234.56");
+        assertThat(RedactorDeDocumentos.leerPesos("$ 1.000")).isEqualByComparingTo("1000");
+        assertThat(RedactorDeDocumentos.leerPesos("  ")).isNull();
+        assertThat(RedactorDeDocumentos.leerPesos(null)).isNull();
+    }
+
+    /** Un contrato que empieza y termina el mismo día no dura «cero meses». */
+    @Test
+    void sinFechasOConUnSoloDiaElPlazoNoSeInventa() {
+        Contrato c = contrato();
+        c.setFechaFin(c.getFechaInicio());
+        assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Del 17/06/2025 al 17/06/2025");
+        c.setFechaFin(null);
+        assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("[dato pendiente]");
+        c.setFechaFin(LocalDate.of(2025, 7, 17));
+        assertThat(RedactorDeDocumentos.plazo(c, false)).isEqualTo("1 Mes");
+    }
+
+    /** «CO1.PCCNTR.7986334 del 2025»: el año de la suscripción si se dio; si no, el del inicio. */
+    @Test
+    void elNumeroDelContratoLlevaElAnoDeLaSuscripcionODelInicio() {
+        Contrato c = contrato();
+        assertThat(RedactorDeDocumentos.numeroConAno(c, null)).isEqualTo("CO1.PCCNTR.7986334 del 2025");
+        assertThat(RedactorDeDocumentos.numeroConAno(c, LocalDate.of(2024, 12, 20)))
+                .isEqualTo("CO1.PCCNTR.7986334 del 2024");
+        c.setNumeroContrato("CO1.PCCNTR.7986334 de 2025");
+        assertThat(RedactorDeDocumentos.numeroConAno(c, null)).isEqualTo("CO1.PCCNTR.7986334 de 2025");
+        c.setNumeroContrato("CO1.PCCNTR.7986334");
+        c.setFechaInicio(null);
+        assertThat(RedactorDeDocumentos.numeroConAno(c, null)).isEqualTo("CO1.PCCNTR.7986334");
+    }
+
+    /**
+     * Cada informe lleva todos los apartados de su formato, numerados y en el
+     * orden del formato oficial. Quitar uno no rompía ninguna prueba (pruebas
+     * de mutación del 29-12-2026): el documento salía con un apartado de menos
+     * y se firmaba igual.
+     */
+    @Test
+    void losInformesLlevanTodosLosApartadosDeSuFormatoYEnOrden() {
+        assertThat(apartados("INFORME_SUPERVISION")).containsExactly(
+                "1. ASPECTOS GENERALES",
+                "1.1. Garantías contractuales",
+                "2. EJECUCIÓN CONTRACTUAL",
+                "2.1. Cumplimiento de obligaciones referentes al Sistema Integrado de Gestión y Autocontrol – SIGA",
+                "3. AVANCE FINANCIERO DEL CONTRATO",
+                "4. RELACIÓN DE PAGOS DE SEGURIDAD SOCIAL",
+                "5. MULTAS Y SANCIONES",
+                "6. CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA",
+                "7. CERTIFICACIÓN",
+                "8. OBSERVACIONES");
+        assertThat(apartados("INFORME_FINAL")).containsExactly(
+                "1. ASPECTOS GENERALES",
+                "2. ASPECTOS TÉCNICOS",
+                "2.1 Obligaciones",
+                "2.2 Cumplimiento del objeto",
+                "2.3 Cumplimiento de los aspectos del Sistema Integrado de Gestión y Autocontrol – SIGA",
+                "2.4 Multas y sanciones",
+                "2.5 Certificado de pagos de seguridad social",
+                "2.6 Designación de la supervisión",
+                "2.7 Liquidación del negocio jurídico",
+                "3. ASPECTOS LEGALES",
+                "3.1 Garantías contractuales",
+                "4. OBLIGACIONES DE LA ENTIDAD",
+                "5. ASPECTOS FINANCIEROS.",
+                "5.1 Pagos realizados",
+                "5.2 Estado financiero");
+    }
+
+    private static List<String> apartados(String tipo) {
+        return RedactorDeDocumentos.componer(PlantillaDocumentoIA.CATALOGO.get(tipo), contrato(), HOY, null,
+                        Map.of(), Map.of()).stream()
+                .filter(BloqueDocumento.Seccion.class::isInstance)
+                .map(BloqueDocumento.Seccion.class::cast)
+                .filter(s -> s.numero() != null)
+                .map(s -> s.numero() + " " + s.titulo())
+                .toList();
+    }
 }

@@ -239,7 +239,7 @@ public final class PoliticaDeContrasena {
             return true;
         }
         String antesDelArroba = limpio.split("@")[0];
-        // Tres caracteres de mínimo: con menos, un «ana@…» prohibiría cualquier
+        // Cuatro caracteres de mínimo: con tres, un «ana@…» prohibiría cualquier
         // contraseña que lleve esas tres letras seguidas, lo que es absurdo.
         return antesDelArroba.length() >= 4 && enMinusculas.contains(antesDelArroba);
     }

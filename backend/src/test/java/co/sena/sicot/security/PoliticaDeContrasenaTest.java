@@ -134,6 +134,15 @@ class PoliticaDeContrasenaTest {
         }
 
         @Test
+        @DisplayName("desde cuatro letras antes de la arroba, el nombre del correo ya no se puede usar")
+        void cuatroLetrasAntesDeLaArrobaYaCuentan() {
+            // El límite exacto: con «juan@…» (cuatro) sí se rechaza. Las pruebas
+            // de mutación del 29-12-2026 mostraron que nada notaba si se corría.
+            assertThat(PoliticaDeContrasena.porQueNoSirve("el taller de juan en bello", "juan@sena.edu.co"))
+                    .get().asString().contains("su propio correo");
+        }
+
+        @Test
         @DisplayName("sin correo conocido, el resto de la política sigue aplicando")
         void sinCorreoSigueValidando() {
             assertThat(PoliticaDeContrasena.aceptable("Password123!", null)).isFalse();
