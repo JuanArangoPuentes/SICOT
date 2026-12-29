@@ -278,15 +278,7 @@ export default function AppShell({
               {title}
             </h1>
             {subtitle && (
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: 'var(--text-muted)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
+              <div className="app-header-sub" title={subtitle}>
                 {subtitle}
               </div>
             )}
