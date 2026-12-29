@@ -571,6 +571,17 @@ input[type='radio'] {
 /* Acciones de la vista en la cabecera, en una fila. Sin esta regla el
    contenedor era un bloque y a 800 px los botones se apilaban dentro de una
    cabecera de alto fijo. En el teléfono la regla móvil las deja envolver. */
+/* Subtítulo de la cabecera (número de contrato · qué es la vista). En una
+   pantalla ancha cabe y, si no, se corta con puntos suspensivos y el texto
+   entero queda en `title`. En el teléfono no hay ratón para leer ese `title`,
+   así que ahí se deja partir en dos renglones (ver más abajo). */
+.app-header-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .app-header-acciones {
   display: flex;
   align-items: center;
@@ -1154,6 +1165,14 @@ input[type='radio'] {
     /* Con el título, las acciones de la vista y el menú de usuario en 360 px no
        hay una sola línea que valga: se deja envolver en vez de recortar. */
     flex-wrap: wrap;
+  }
+  /* En 384 px «CO1.PCCNTR… · Recorrido del proceso, ficha completa y
+     copiloto» se cortaba en «Recorrido del proceso,…», y el supervisor no
+     tiene cómo leer el resto. Lo encontró e2e/specs/movil/al-alcance.spec.ts
+     el 29-12-2026. Dos renglones bastan para los cinco subtítulos. */
+  .app-header-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .app-header-acciones {
     display: flex;
