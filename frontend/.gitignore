@@ -16,6 +16,9 @@ logs/
 # desde el 20-11-2026 corre también en el CI: lo que se conserva es el artefacto
 # del job, no una copia en el repositorio.
 /coverage/
+# Prueba de mutación a mano (stryker.config.mjs): el informe y la copia de trabajo.
+/reports/mutacion/
+/.stryker-tmp/
 /playwright-report/
 /blob-report/
 /playwright/.cache/

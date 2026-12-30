@@ -104,3 +104,59 @@ describe('fechaDisplayValida y motivoDeFechaMalEscrita', () => {
     )
   })
 })
+
+// ── Pruebas de mutación (Stryker, 30-12-2026) ───────────────────────────────
+// Cierran mutantes que sobrevivían: una fecha con texto pegado que pasaba por
+// buena, un fin de vigencia que se perdía si el inicio no tenía fecha, y un
+// supervisor que no se reconocía según el orden o las tildes de su nombre.
+
+describe('fechaDisplayValida con texto pegado o fechas imposibles', () => {
+  it('exige la fecha entera y nada más', () => {
+    expect(fechaDisplayValida('01/02/2026')).toBe(true)
+    expect(fechaDisplayValida('01/02/2026x')).toBe(false)
+    expect(fechaDisplayValida('x01/02/2026')).toBe(false)
+    expect(fechaDisplayValida('01/02/20261')).toBe(false)
+  })
+
+  it('cada parte tiene que existir: día, mes y año bisiesto', () => {
+    expect(fechaDisplayValida('29/02/2028')).toBe(true)
+    expect(fechaDisplayValida('29/02/2026')).toBe(false)
+    expect(fechaDisplayValida('31/04/2026')).toBe(false)
+    expect(fechaDisplayValida('01/13/2026')).toBe(false)
+    expect(fechaDisplayValida('00/01/2026')).toBe(false)
+  })
+
+  it('el motivo pide el formato si sobra o falta algo alrededor', () => {
+    expect(motivoDeFechaMalEscrita('01/02/2026x', 'la fecha')).toBe('Escriba la fecha como dd/mm/aaaa.')
+    expect(motivoDeFechaMalEscrita('x01/02/2026', 'la fecha')).toBe('Escriba la fecha como dd/mm/aaaa.')
+    expect(motivoDeFechaMalEscrita('  01/02/2026  ', 'la fecha')).toBeNull()
+  })
+})
+
+describe('parseVigencia con un lado sin fecha', () => {
+  it('con guion entre espacios conserva el fin aunque el inicio sea texto', () => {
+    expect(parseVigencia('pendiente - 31/12/2026')).toEqual({ inicio: null, fin: '2026-12-31' })
+    expect(parseVigencia('01/02/2026 - por definir')).toEqual({ inicio: '2026-02-01', fin: null })
+  })
+})
+
+describe('parseValor sin cifra', () => {
+  it('solo puntos o comas no son un valor, y cero tampoco', () => {
+    expect(parseValor('...')).toBeNull()
+    expect(parseValor(',')).toBeNull()
+    expect(parseValor('$ 0')).toBeNull()
+    expect(parseValor('  $ 12.000  ')).toBe(12000)
+  })
+})
+
+describe('mismaPersona sin importar orden, tildes ni guiones', () => {
+  it('reconoce el nombre corto aunque venga segundo', () => {
+    expect(mismaPersona('Alex Fernando Zapata Rios', 'Alex Zapata')).toBe(true)
+    expect(mismaPersona('Alex Zapata', 'Alex Fernando Zapata Rios')).toBe(true)
+  })
+
+  it('quita tildes y signos antes de comparar', () => {
+    expect(mismaPersona('JOSÉ PÉREZ', 'jose perez')).toBe(true)
+    expect(mismaPersona('Zapata-Rios Alex', 'Alex Zapata Rios')).toBe(true)
+  })
+})
