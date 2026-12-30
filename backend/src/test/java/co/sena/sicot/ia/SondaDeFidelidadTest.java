@@ -48,6 +48,26 @@ class SondaDeFidelidadTest {
         }
     }
 
+    /**
+     * Las notas copiadas tal cual siempre son fieles, también si terminan en
+     * una palabra que las comprobaciones miran con la siguiente («pendiente»,
+     * «sin», «ninguna», «no hubo»): los supervisores escriben a medias, y una
+     * comprobación que mira una palabra de más no puede caerse ni descartar el
+     * texto del propio supervisor. Lo pidió la prueba de mutación del
+     * 30-12-2026, que dejaba vivos los mutantes de esos límites.
+     */
+    @Test
+    void lasNotasCopiadasTalCualSonFieles() throws IOException {
+        List<String> notas = new java.util.ArrayList<>(pares().map(a -> (String) a.get()[1]).distinct().toList());
+        notas.addAll(List.of("la firma, pendiente", "en la bodega hay ausencia", "quejas, ninguna",
+                "la factura falta", "llegaron sin", "no hubo", "no hubo prórroga ni", "quedan por", "el 2do",
+                "se revisó el 10mo piso", "no llegó a", "fuera de", "llegó tarde", "hay carencia de",
+                "falta la", "pendiente la", "ninguna", "sin embargo", "no se"));
+        for (String n : notas) {
+            assertThat(FidelidadDeRedaccion.motivoDeInfidelidad(n, n, DATOS)).as(n).isNull();
+        }
+    }
+
     @Test
     void laSondaTieneCasosDeLasDosClases() throws IOException {
         List<String> marcas = pares().map(a -> (String) a.get()[0]).toList();
