@@ -1530,7 +1530,9 @@ public final class FidelidadDeRedaccion {
         // como «decía lo contrario» (auditoría del 02-10-2026, en vivo).
         if (!sinAntonimosCambiados(redactado, notas)
                 || !sinPuntualidadInvertida(redactado, notas)
-                || !sinInexistenciaAfirmada(redactado, notas)) {
+                || !sinInexistenciaAfirmada(redactado, notas)
+                || !sinFaltantesDadosPorPresentes(redactado, notas, false)
+                || !sinExistenciaNegada(redactado, notas)) {
             return false;
         }
         java.util.Map<String, int[]> enNotas = polaridades(notas);
@@ -1548,6 +1550,7 @@ public final class FidelidadDeRedaccion {
                 }
             }
             if (afirmadaNotas > 0 && negadaNotas == 0 && palabra.getValue()[1] > 0
+                    && !(niegaLaPuntualidad(redactado, palabra.getKey()) && diceSoloQueFueTardio(notas))
                     && !niegaLoQueLasNotasYaNiegan(redactado, palabra.getKey(), notas)
                     && !lasNotasLoNieganConSinOFalta(enNotasConSin, palabra.getKey())
                     && !lasNotasLoDejanPorHacer(notas, palabra.getKey())) {
@@ -1582,7 +1585,9 @@ public final class FidelidadDeRedaccion {
                     }
                 }
             }
-            if (mismaForma && negadaParaQuitar > 0 && afirmadaParaQuitar == 0 && amplia[0] > 0 && amplia[1] == 0) {
+            if (mismaForma && negadaParaQuitar > 0 && afirmadaParaQuitar == 0 && amplia[0] > 0 && amplia[1] == 0
+                    && !(niegaLaPuntualidad(notas, palabra.getKey()) && diceSoloQueFueTardio(redactado))
+                    && !pendienteEnSuClausula(redactado, palabra.getKey())) {
                 return false;
             }
         }
@@ -1631,6 +1636,22 @@ public final class FidelidadDeRedaccion {
             // un verbo, y «los faltantes» no niega nada.
             if (FALTA.contains(fs.get(i)) && INFINITIVO.matcher(siguiente).matches()) {
                 int[] cuenta = r.get(siguiente);
+                if (cuenta != null && cuenta[0] > 0) {
+                    cuenta[0]--;
+                    cuenta[1]++;
+                }
+                continue;
+            }
+            // «Falta la firma del almacenista»: la firma tampoco está hecha, y
+            // «el almacenista aún no ha firmado» se descartaba como «decía lo
+            // contrario» (sonda del 30-12-2026). Con una cifra delante no:
+            // «faltan 5 mesas» lo juzga sinPendientesDadosPorHechos.
+            if (FALTA.contains(fs.get(i)) && DE_ENLACE.contains(siguiente)) {
+                int j = i + 1;
+                while (j < fs.size() && DE_ENLACE.contains(fs.get(j))) {
+                    j++;
+                }
+                int[] cuenta = j < fs.size() ? r.get(fs.get(j)) : null;
                 if (cuenta != null && cuenta[0] > 0) {
                     cuenta[0]--;
                     cuenta[1]++;
@@ -1711,7 +1732,10 @@ public final class FidelidadDeRedaccion {
      */
     private static final List<List<List<String>>> ANTONIMOS = List.of(
             List.of(List.of("rechaz"), List.of("acept", "aprob")),
-            List.of(List.of("devolv", "devuelt", "devolucion"), List.of("recib")));
+            List.of(List.of("devolv", "devuelt", "devolucion"), List.of("recib")),
+            // «La factura está correcta» redactado «presenta errores» (sonda
+            // del 30-12-2026). «Incorrecta» no empieza por «correct».
+            List.of(List.of("correct"), List.of("error", "incorrect")));
 
     private static boolean sinAntonimosCambiados(String redactado, String notas) {
         List<String> fn = fichas(notas);
@@ -1761,7 +1785,11 @@ public final class FidelidadDeRedaccion {
             boolean fueraDeTiempo = f.equals("tiempo") && anterior.equals("de") && i > 1
                     && fs.get(i - 2).equals("fuera");
             boolean conRetraso = (f.startsWith("retras") || f.startsWith("retard")) && anterior.equals("con");
-            boolean tardio = fueraDeTiempo || conRetraso || f.equals("destiempo") || f.startsWith("extemporane");
+            // «Llegó tarde» es un retraso; «en la tarde», «a las 3 de la
+            // tarde», «esta tarde» o «más tarde» no.
+            boolean tarde = f.equals("tarde") && i > 0 && !NO_ES_UN_RETRASO_ANTES_DE_TARDE.contains(anterior);
+            boolean tardio = fueraDeTiempo || conRetraso || tarde || f.startsWith("tardi") || f.equals("destiempo")
+                    || f.startsWith("extemporane");
             if (aTiempo || oportuno) {
                 // «No llegó a tiempo» es tardío.
                 boolean negado = tieneUnNegadorAntes(fs, i - (aTiempo ? 1 : 0));
@@ -1773,6 +1801,62 @@ public final class FidelidadDeRedaccion {
             }
         }
         return n;
+    }
+
+    /** Lo que delante de «tarde» la vuelve una hora o un después, no un retraso. */
+    private static final Set<String> NO_ES_UN_RETRASO_ANTES_DE_TARDE = Set.of("la", "esta", "cada", "una", "buenas",
+            "media", "mas", "toda", "por", "en", "de");
+
+    /**
+     * ¿Recae en {@code texto} la negación de {@code palabra} sobre la
+     * puntualidad? «No llegó a tiempo el informe», «no entregó a tiempo los
+     * escritorios», «no pagó oportunamente»: lo negado es el «a tiempo», no
+     * que llegara. Dicho «llegó con retraso» es lo mismo (sonda del
+     * 30-12-2026); sin decir el retraso («llegó»), no.
+     */
+    private static boolean niegaLaPuntualidad(String texto, String palabra) {
+        List<String> fs = fichas(texto);
+        for (int i = 0; i < fs.size(); i++) {
+            if (!mismaPalabra(fs.get(i), palabra)) {
+                continue;
+            }
+            int j = i - 1;
+            while (j >= 0 && (PRONOMBRES.contains(fs.get(j)) || AUXILIARES.contains(fs.get(j)))) {
+                j--;
+            }
+            if (j < 0 || !NIEGAN_LA_SIGUIENTE.contains(fs.get(j))) {
+                continue;
+            }
+            for (int k = i + 1; k < Math.min(fs.size(), i + 5); k++) {
+                if (fs.get(k).startsWith("oportunament")
+                        || (fs.get(k).equals("tiempo") && fs.get(k - 1).equals("a"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Si el texto dice que algo fue tardío y nunca que fue puntual. */
+    private static boolean diceSoloQueFueTardio(String texto) {
+        return puntualidad(texto, false) > 0 && puntualidad(texto, true) == 0;
+    }
+
+    /**
+     * ¿Sigue la redacción dejando pendiente, en la cláusula donde la nombra, la
+     * {@code palabra} que las notas dejan pendiente? «Pendiente el certificado
+     * de garantía» redactado «el certificado de garantía está pendiente» no
+     * quita ninguna negación: la deja detrás (sonda del 30-12-2026).
+     */
+    private static boolean pendienteEnSuClausula(String redactado, String palabra) {
+        for (String clausula : FIN_DE_CLAUSULA.split(normalizar(redactado == null ? "" : redactado))) {
+            List<String> fs = fichas(clausula);
+            if (fs.stream().anyMatch(f -> mismaPalabra(f, palabra))
+                    && fs.stream().anyMatch(f -> f.startsWith("pendient") || quedaPorHacer(f))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ── Lo que no hubo, dado por existente ──────────────────────────────────
@@ -1831,6 +1915,243 @@ public final class FidelidadDeRedaccion {
             }
         }
         return true;
+    }
+
+    // ── Lo que falta o no hay, dado por presente ────────────────────────────
+
+    /** Lo que niega una cosa sin «no»: «ninguna adición», «ausencia de energía», «carencia de personal». */
+    private static final Set<String> NINGUN = Set.of("ningun", "ninguna", "ninguno", "ningunos", "ningunas");
+
+    /**
+     * Lo que, en la cláusula de la redacción donde va la cosa, sigue diciendo
+     * que falta o que se espera: «queda pendiente la firma», «se requiere la
+     * firma», «aún no firma».
+     */
+    private static final List<String> SIGUE_SIN_ESTAR = List.of("pendient", "esper", "requier", "requer", "necesit",
+            "solicit");
+
+    /**
+     * Una cosa que las notas dicen que falta o que no hay, con la palabra que
+     * la sigue para saber de cuál se trata: «la factura de noviembre» no es
+     * «la factura de octubre».
+     */
+    private record Faltante(String cosa, String calificador) {
+    }
+
+    /**
+     * ¿Da la redacción por presente algo que las notas dicen que falta o que
+     * no hay? «Falta la firma del almacenista» redactado «el almacenista
+     * firmó» o «se cuenta con la firma del almacenista», «hubo una prórroga y
+     * ninguna adición» redactado «hubo una adición», «hay ausencia de
+     * señalización» redactado «hay señalización»: nada se niega ni cambia de
+     * cifra, y las pasaba como fieles (sonda del 30-12-2026).
+     *
+     * <p>Con {@code pendientes} mira lo que va con «falta» o «pendiente»; sin
+     * él, lo que va con «ningún» o con «ausencia» o «carencia de». Las
+     * cláusulas con cifras no: de ellas se ocupa
+     * {@link #sinPendientesDadosPorHechos}, y «faltan 5 de las 20 mesas»
+     * redactado «se recibieron 15 de las 20 mesas» es fiel. Tampoco cuenta una
+     * cosa que las notas nombran también sin negar, ni una redacción que la
+     * nombra con otra palabra detrás («la factura de octubre» por «la factura
+     * de noviembre»).
+     */
+    private static boolean sinFaltantesDadosPorPresentes(String redactado, String notas, boolean pendientes) {
+        if (redactado == null || notas == null) {
+            return true;
+        }
+        List<Faltante> faltantes = new ArrayList<>();
+        List<List<String>> clausulasNotas = new ArrayList<>();
+        for (String clausula : FIN_DE_CLAUSULA_CON_CIFRAS.split(normalizar(notas))) {
+            clausulasNotas.add(fichas(clausula));
+        }
+        for (List<String> fs : clausulasNotas) {
+            if (fs.stream().anyMatch(f -> f.matches("\\d+"))) {
+                continue;
+            }
+            for (int i = 0; i < fs.size(); i++) {
+                String f = fs.get(i);
+                boolean fuente = pendientes
+                        ? FALTA.contains(f) || f.startsWith("pendient")
+                        : NINGUN.contains(f) || ((f.equals("ausencia") || f.equals("carencia"))
+                                && i + 1 < fs.size() && (fs.get(i + 1).equals("de") || fs.get(i + 1).equals("del")));
+                if (!fuente) {
+                    continue;
+                }
+                int k = siguienteConContenido(fs, i + 1);
+                if (k < 0 || esInfinitivo(fs.get(k))) {
+                    continue;
+                }
+                int c = siguienteConContenido(fs, k + 1);
+                faltantes.add(new Faltante(fs.get(k), c < 0 ? null : fs.get(c)));
+            }
+        }
+        // Lo que las notas también nombran sin negar no es solo un faltante.
+        faltantes.removeIf(fa -> clausulasNotas.stream().anyMatch(fs -> !sigueSinEstar(fs, fs.size())
+                && fs.stream().anyMatch(f -> mismaPalabra(f, fa.cosa()))));
+        if (faltantes.isEmpty()) {
+            return true;
+        }
+        for (String clausula : FIN_DE_CLAUSULA_CON_CIFRAS.split(normalizar(redactado))) {
+            List<String> fs = fichas(clausula);
+            for (int i = 0; i < fs.size(); i++) {
+                for (Faltante fa : faltantes) {
+                    if (!mismaPalabra(fs.get(i), fa.cosa())) {
+                        continue;
+                    }
+                    int c = siguienteConContenido(fs, i + 1);
+                    if (fa.calificador() != null && c >= 0 && !mismaPalabra(fs.get(c), fa.calificador())
+                            && fs.stream().noneMatch(f -> mismaPalabra(f, fa.calificador()))) {
+                        continue;
+                    }
+                    if (!sigueSinEstar(fs, i)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** La siguiente palabra con contenido desde {@code desde}: de cuatro letras o más, sin enlaces ni cifras. */
+    private static int siguienteConContenido(List<String> fs, int desde) {
+        for (int k = desde; k < fs.size(); k++) {
+            String f = fs.get(k);
+            if (f.length() >= 4 && !DE_ENLACE.contains(f) && !f.matches("\\d+") && !SIN_TEMA.contains(f)
+                    && !DEL_REGISTRO_FORMAL.contains(f)) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * ¿Dice la cláusula que la cosa de la posición {@code i} sigue faltando?
+     * Una negación delante («no hay energía», «la ausencia de energía»), o en
+     * cualquier lugar «pendiente», «queda», «aún», «se espera», «se requiere»,
+     * «por» con un infinitivo; detrás, «no» o «sin» con un infinitivo («la
+     * factura no ha llegado», «sigue sin llegar»).
+     */
+    private static boolean sigueSinEstar(List<String> fs, int i) {
+        if (negadaAntesEnLaClausula(fs, Math.min(i, fs.size()))) {
+            return true;
+        }
+        for (int k = 0; k < fs.size(); k++) {
+            String f = fs.get(k);
+            String siguiente = k + 1 < fs.size() ? fs.get(k + 1) : "";
+            if (quedaPorHacer(f) || f.equals("aun") || f.equals("todavia")
+                    || SIGUE_SIN_ESTAR.stream().anyMatch(f::startsWith)
+                    || (f.equals("por") && esInfinitivo(siguiente))) {
+                return true;
+            }
+            if (k > i && (NIEGAN_LA_SIGUIENTE.contains(f) || NINGUN.contains(f)
+                    || (f.equals("sin") && esInfinitivo(siguiente)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Al revés: «hubo una prórroga» redactado «el contrato no tuvo prórrogas»
+     * o «no hubo prórroga ni adición». La negación se agrega sobre el verbo de
+     * existencia, y lo que sigue a «ni» la hacía pasar por algo que las notas
+     * ya negaban (sonda del 30-12-2026). Se toma lo que las notas dicen que sí
+     * hubo —la primera palabra con contenido tras un «hubo», «hay» o «tuvo»
+     * sin negar— y se descarta la redacción si dice que no lo hubo: tras un
+     * «no hubo» o un «ni», o con «ningún» o «sin» delante. Una negación
+     * cualquiera en la cláusula no basta: «se registró la entrega» redactado
+     * «no se registraron novedades en la entrega» es fiel.
+     */
+    private static boolean sinExistenciaNegada(String redactado, String notas) {
+        if (redactado == null || notas == null) {
+            return true;
+        }
+        List<Faltante> queHubo = new ArrayList<>();
+        List<List<String>> clausulasNotas = new ArrayList<>();
+        for (String clausula : FIN_DE_CLAUSULA.split(normalizar(notas))) {
+            clausulasNotas.add(fichas(clausula));
+        }
+        for (List<String> fs : clausulasNotas) {
+            for (int i = 0; i < fs.size(); i++) {
+                if (!HUBO.contains(fs.get(i)) || negadaAntesEnLaClausula(fs, i)) {
+                    continue;
+                }
+                int k = siguienteConContenido(fs, i + 1);
+                if (k < 0 || esInfinitivo(fs.get(k)) || AUSENCIA.contains(fs.get(k)) || NINGUN.contains(fs.get(k))) {
+                    continue;
+                }
+                int c = siguienteConContenido(fs, k + 1);
+                queHubo.add(new Faltante(fs.get(k), c < 0 ? null : fs.get(c)));
+            }
+        }
+        // Lo que las notas también niegan no se juzga aquí.
+        queHubo.removeIf(h -> clausulasNotas.stream().anyMatch(fs -> {
+            for (int i = 0; i < fs.size(); i++) {
+                if (mismaPalabra(fs.get(i), h.cosa()) && negadaAntesEnLaClausula(fs, i)) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+        for (String clausula : FIN_DE_CLAUSULA.split(normalizar(redactado))) {
+            List<String> fs = fichas(clausula);
+            Set<Integer> negadas = queNoHubo(fs);
+            for (int i : negadas) {
+                for (Faltante h : queHubo) {
+                    if (!mismaPalabra(fs.get(i), h.cosa())) {
+                        continue;
+                    }
+                    int c = siguienteConContenido(fs, i + 1);
+                    if (h.calificador() != null && c >= 0 && !mismaPalabra(fs.get(c), h.calificador())
+                            && fs.stream().noneMatch(f -> mismaPalabra(f, h.calificador()))) {
+                        continue;
+                    }
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Los verbos con que las notas dicen que algo hubo: «hubo una prórroga», «el contrato tuvo una adición». */
+    private static final Set<String> HUBO = Set.of("hubo", "hay", "habia", "habian", "tuvo", "tuvieron", "existe",
+            "existen", "existio", "existieron");
+
+    /**
+     * Las posiciones de lo que la cláusula dice que no hubo: la primera palabra
+     * con contenido tras un verbo de existencia negado y tras cada «ni» que lo
+     * sigue («no hubo prórroga ni adición»), y la que sigue a «ningún» o a
+     * «sin» («ninguna prórroga», «sin prórrogas»).
+     */
+    private static Set<Integer> queNoHubo(List<String> fs) {
+        Set<Integer> r = new HashSet<>();
+        for (int i = 0; i < fs.size(); i++) {
+            String f = fs.get(i);
+            if (NINGUN.contains(f) || (f.equals("sin") && !(i + 1 < fs.size() && fs.get(i + 1).equals("embargo")))) {
+                int k = siguienteConContenido(fs, i + 1);
+                if (k >= 0) {
+                    r.add(k);
+                }
+                continue;
+            }
+            if (!DE_EXISTENCIA.contains(f)) {
+                continue;
+            }
+            int j = i - 1;
+            while (j >= 0 && PRONOMBRES.contains(fs.get(j))) {
+                j--;
+            }
+            if (j < 0 || !NIEGAN_LA_SIGUIENTE.contains(fs.get(j))) {
+                continue;
+            }
+            int k = siguienteConContenido(fs, i + 1);
+            while (k >= 0) {
+                r.add(k);
+                int ni = fs.subList(k + 1, fs.size()).indexOf("ni");
+                k = ni < 0 ? -1 : siguienteConContenido(fs, k + 1 + ni + 1);
+            }
+        }
+        return r;
     }
 
     /** Si algo antes de {@code i}, en la cláusula, la niega: «no tuvo prórrogas», «sin multas». */
@@ -2066,6 +2387,13 @@ public final class FidelidadDeRedaccion {
         return false;
     }
 
+    /**
+     * «Hay ausencia de energía», «existe carencia de personal», «hay falta de
+     * señalización»: el «hay» va negado. «No hay energía» redactado así se
+     * descartaba como «decía lo contrario» (sonda del 30-12-2026).
+     */
+    private static final Set<String> AUSENCIA = Set.of("ausencia", "carencia", "falta");
+
     private static void contarPolaridades(List<String> fs, boolean amplia, java.util.Map<String, int[]> r) {
         contarPolaridades(fs, amplia, false, r);
     }
@@ -2090,7 +2418,8 @@ public final class FidelidadDeRedaccion {
                 j--;
                 saltos++;
             }
-            boolean negada = (j >= 0 && NIEGAN_LA_SIGUIENTE.contains(fs.get(j))) || (amplia && negadaEnLaClausula(fs, i));
+            boolean negada = (j >= 0 && NIEGAN_LA_SIGUIENTE.contains(fs.get(j))) || (amplia && negadaEnLaClausula(fs, i))
+                    || (amplia && DE_EXISTENCIA.contains(p) && i + 1 < fs.size() && AUSENCIA.contains(fs.get(i + 1)));
             r.computeIfAbsent(p, k -> new int[2])[negada ? 1 : 0]++;
         }
     }
@@ -2143,7 +2472,7 @@ public final class FidelidadDeRedaccion {
         List<String> textoNorm = clausulasTexto.stream().map(c -> c.get(0)).toList();
         for (List<String> clausula : clausulasNotas) {
             List<String> fs = fichas(clausula.get(0));
-            if (fs.stream().noneMatch(f -> DEJAN_PENDIENTE.stream().anyMatch(f::startsWith))) {
+            if (!dejaPendienteConCifras(fs)) {
                 continue;
             }
             // Basta con que UNA de sus cifras siga pendiente: «de las 12 sillas
@@ -2159,7 +2488,10 @@ public final class FidelidadDeRedaccion {
                     }
                     algunaAparece = true;
                     List<String> fr = fichas(textoNorm.get(i));
-                    if (fr.stream().anyMatch(f -> SIGUE_PENDIENTE_PALABRAS.contains(f) || quedaPorHacer(f))) {
+                    boolean pasado = fr.stream().anyMatch(f -> PRETERITO_PLURAL.matcher(f).matches()
+                            || HECHO_PALABRAS.contains(f));
+                    if (fr.stream().anyMatch(f -> SIGUE_PENDIENTE_PALABRAS.contains(f)
+                            || (quedaPorHacer(f) && !(pasado && f.startsWith("faltante"))))) {
                         algunaSiguePendiente = true;
                     }
                 }
@@ -2168,8 +2500,36 @@ public final class FidelidadDeRedaccion {
                 return false;
             }
         }
-        return sinPendientesSinCifrasDadosPorHechos(redactado, notas);
+        return sinPendientesSinCifrasDadosPorHechos(redactado, notas)
+                && sinFaltantesDadosPorPresentes(redactado, notas, true);
     }
+
+    /**
+     * ¿Deja la cláusula algo pendiente? «Faltan 5 mesas», «pago pendiente»,
+     * y también «quedan por entregar 4 tableros» o «restan pendientes 2»,
+     * que redactado «se entregaron los 4 tableros» pasaba como fiel (sonda del
+     * 30-12-2026). «Las 12 sillas faltantes llegaron» ya no las deja
+     * pendientes: lo dice en pasado.
+     */
+    private static boolean dejaPendienteConCifras(List<String> fs) {
+        boolean pasado = fs.stream().anyMatch(f -> PRETERITO_PLURAL.matcher(f).matches() || HECHO_PALABRAS.contains(f));
+        for (int i = 0; i < fs.size(); i++) {
+            String f = fs.get(i);
+            if (f.startsWith("faltante") && pasado) {
+                continue;
+            }
+            if (DEJAN_PENDIENTE.stream().anyMatch(f::startsWith)) {
+                return true;
+            }
+            if (QUEDA_O_RESTA.contains(f) && i + 1 < fs.size()
+                    && (fs.get(i + 1).equals("por") || fs.get(i + 1).startsWith("pendient"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final Set<String> QUEDA_O_RESTA = Set.of("queda", "quedan", "resta", "restan", "falta", "faltan");
 
     /** Lo que en las notas deja por hacer algo sin cifra: «en proceso la pintura», «en curso». */
     private static final Set<String> EN_PROCESO = Set.of("proceso", "curso", "tramite");
@@ -2420,7 +2780,10 @@ public final class FidelidadDeRedaccion {
                     continue;
                 }
                 boolean enLaRedaccion = familia.stream().anyMatch(w::startsWith);
-                if (enLaRedaccion && !familiaEnLasNotas(familia, deNotas)) {
+                // «No llegó a tiempo» redactado «llegó con retraso» dice lo
+                // mismo (sonda del 30-12-2026). «Sin retrasos» no: lo niega.
+                boolean retrasoDeLasNotas = !negada && familia.contains("retras") && diceSoloQueFueTardio(notas);
+                if (enLaRedaccion && !retrasoDeLasNotas && !familiaEnLasNotas(familia, deNotas)) {
                     return false;
                 }
             }
