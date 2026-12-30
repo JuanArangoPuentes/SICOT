@@ -471,6 +471,13 @@ jobs:
       # No vuelve a descargar: la base recién actualizada vale 4 horas
       # (nvdValidForHours). Si la actualización falló, lo intenta de nuevo aquí,
       # como hacía antes de existir la caché.
+      #
+      # Sin OSS Index: Sonatype exige ahora una cuenta, y sin ella respondía 401
+      # a cada componente y el análisis terminaba en error aunque la base de la
+      # NVD sí se hubiera revisado (30-12-2026). Los avisos de GitHub (GHSA) los
+      # cubren Dependabot y Trivy en «Vulnerabilidades en dependencias».
+      # Las supresiones (dependency-check-suppressions.xml) llevan cada una su
+      # razón y vencen solas.
       - name: Auditar dependencias del backend (OWASP Dependency-Check)
         working-directory: backend
         continue-on-error: true
@@ -479,6 +486,8 @@ jobs:
           -DdataDirectory=${{ runner.temp }}/dependency-check-data
           -DfailBuildOnCVSS=8
           -DassemblyAnalyzerEnabled=false
+          -DossindexAnalyzerEnabled=false
+          -DsuppressionFiles=dependency-check-suppressions.xml
 
       - name: Publicar informe de vulnerabilidades
         if: always()

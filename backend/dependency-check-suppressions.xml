@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Avisos de OWASP Dependency-Check revisados y descartados para SICOT.
+
+  Cada supresión dice por qué no aplica y vence sola (`until`): al vencer, el
+  aviso vuelve al informe y hay que revisarlo otra vez. No se suprime nada que
+  no se haya comprobado contra el código que lo usa.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+    <suppress until="2027-03-31Z">
+        <notes><![CDATA[
+        Revisado el 30-12-2026 (MDL-247). CVE-2026-144292 es un XSS de DOMPurify < 3.5.0 que
+        solo se explota con la opción SAFE_FOR_TEMPLATES activada y la salida compilada por un
+        motor de plantillas del navegador (Vue, AngularJS). El DOMPurify 3.4.17 que trae
+        swagger-ui 5.36.0 (la última del webjar) nunca la activa: su única llamada con
+        opciones es sanitize(s, {ADD_ATTR, FORBID_TAGS:["style","form"], ALLOW_DATA_ATTR,
+        FORBID_ATTR}), y prohíbe justo el <form> anidado del ataque. Además, en producción
+        Swagger exige sesión (sicot.swagger.public=false). Cuando salga un swagger-ui con
+        DOMPurify >= 3.5.0, quitar esta supresión.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\..*$</packageUrl>
+        <cve>CVE-2026-144292</cve>
+    </suppress>
+</suppressions>
