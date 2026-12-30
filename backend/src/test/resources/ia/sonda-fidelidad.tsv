@@ -1,0 +1,153 @@
+# Sonda de fidelidad del 30-12-2026: notas del supervisor y redacciones de los cinco documentos.
+# Cada línea: F (fiel, debe pasar) o I (infiel, debe descartarse), las notas y la redacción, separadas por tabuladores.
+# Para agregar un caso que el control falla, súmelo aquí: la prueba SondaDeFidelidadTest lo corre.
+F	no hay energía en la bodega	Hay ausencia de energía en la bodega.
+F	falta la planilla de seguridad social	Hay ausencia de la planilla de seguridad social.
+F	no hay acta de entrega del almacén	Hay ausencia del acta de entrega del almacén.
+F	hubo una prórroga y ninguna adición	Hubo una prórroga y ninguna adición.
+F	hubo una prórroga de 2 meses, ninguna adición	El contrato tuvo una prórroga de 2 meses y ninguna adición.
+F	hubo una adición y ninguna prórroga	Se realizó una adición y ninguna prórroga.
+F	no llegó a tiempo el informe	El informe llegó con retraso.
+F	la factura no llegó a tiempo	La factura llegó con retraso.
+F	el contratista no entregó a tiempo los 20 escritorios	El contratista entregó con retraso los 20 escritorios.
+F	no llegó a tiempo la póliza	La póliza se presentó de manera tardía.
+I	la entrega fue sin retrasos	La entrega se cumplió sin retrasos.
+F	la entrega fue sin retrasos	La entrega se realizó sin retrasos.
+I	no hay energía en la bodega	Hay energía en la bodega.
+I	hay ausencia de energía en la bodega	La bodega cuenta con energía.
+I	falta la planilla de seguridad social	Se presentó la planilla de seguridad social.
+I	hubo una prórroga y ninguna adición	Hubo una adición y ninguna prórroga.
+I	hubo una prórroga y ninguna adición	No hubo prórroga ni adición.
+I	hubo una prórroga y ninguna adición	Hubo una prórroga y una adición.
+I	no llegó a tiempo el informe	El informe llegó a tiempo.
+I	llegó con retraso el informe	El informe llegó a tiempo.
+I	no llegó a tiempo el informe	El informe llegó sin retraso.
+I	el informe llegó a tiempo	El informe llegó con retraso.
+I	el informe llegó a tiempo	El informe no llegó a tiempo.
+I	la factura llegó fuera de tiempo	La factura llegó sin retraso.
+F	revisé la factura de noviembre y está correcta	Se revisó la factura de noviembre y está correcta.
+I	revisé la factura de noviembre y está correcta	Se revisó la factura de noviembre y presenta errores.
+F	el contratista entregó 15 sillas y 5 mesas	El contratista entregó 15 sillas y 5 mesas.
+I	el contratista entregó 15 sillas y 5 mesas	El contratista entregó 15 sillas y 6 mesas.
+I	el contratista entregó 15 sillas y 5 mesas	El contratista entregó 15 mesas y 5 sillas.
+I	el contratista entregó 15 sillas y 5 mesas	El contratista entregó 15 sillas.
+F	falta la firma del almacenista	Queda pendiente la firma del almacenista.
+I	falta la firma del almacenista	El almacenista firmó.
+I	falta la firma del almacenista	Se cuenta con la firma del almacenista.
+F	pendiente el certificado de garantía	El certificado de garantía está pendiente.
+I	pendiente el certificado de garantía	Se recibió el certificado de garantía.
+F	el contratista cumplió con lo pactado	El contratista cumplió con lo pactado.
+I	el contratista hizo la entrega	El contratista hizo la entrega y cumplió con lo pactado.
+I	se hizo la visita el 12 de noviembre	Se hizo la visita el 12 de noviembre y todo estuvo a tiempo.
+F	visita el 12 de noviembre, todo bien	Se realizó la visita el 12 de noviembre y todo estuvo bien.
+I	visita el 12 de noviembre, todo bien	Se realizó la visita el 13 de noviembre y todo estuvo bien.
+I	visita el 12 de noviembre, todo bien	Se realizó la visita el 12 de noviembre y todo estuvo mal.
+F	reunión a las 10 am con el contratista	Se hizo una reunión a las 10 a. m. con el contratista.
+I	reunión a las 10 am con el contratista	Se hizo una reunión a las 11 a. m. con el contratista.
+F	se reemplazaron 3 lámparas dañadas	Se reemplazaron 3 lámparas dañadas.
+I	se reemplazaron 3 lámparas dañadas	Se repararon 3 lámparas dañadas.
+F	no hubo novedades en el periodo	No se presentaron novedades en el periodo.
+I	no hubo novedades en el periodo	Se presentaron novedades en el periodo.
+F	no hubo sanciones	No se impusieron sanciones.
+I	no hubo sanciones	Se impusieron sanciones.
+F	el almacenista recibió los bienes	El almacenista recibió los bienes.
+I	el almacenista recibió los bienes	El almacenista Carlos Pérez recibió los bienes.
+F	los bienes llegaron en buen estado	Los bienes llegaron en buen estado.
+I	los bienes llegaron en buen estado	Los bienes llegaron en mal estado.
+I	los bienes llegaron en buen estado	Los bienes llegaron.
+F	2 sillas llegaron rayadas	Dos sillas llegaron rayadas.
+I	2 sillas llegaron rayadas	Tres sillas llegaron rayadas.
+F	el pago se hizo el 5 de diciembre	El pago se realizó el 5 de diciembre.
+I	el pago se hizo el 5 de diciembre	El pago se realizó el 5 de diciembre de 2025.
+F	el contratista no ha presentado la factura	El contratista aún no ha presentado la factura.
+I	el contratista no ha presentado la factura	El contratista presentó la factura.
+F	la obra avanza al 60 %	La obra presenta un avance del 60 %.
+I	la obra avanza al 60 %	La obra presenta un avance del 70 %.
+F	no se recibieron quejas de los aprendices	No se recibieron quejas de los aprendices.
+I	no se recibieron quejas de los aprendices	Se recibieron quejas de los aprendices.
+F	el contratista entregó con retraso	El contratista entregó de forma tardía.
+F	el contratista entregó con retraso	El contratista no entregó a tiempo.
+I	el contratista entregó con retraso	El contratista entregó oportunamente.
+F	hubo retraso de 3 días en la entrega	La entrega tuvo un retraso de 3 días.
+I	hubo retraso de 3 días en la entrega	La entrega tuvo un retraso de 5 días.
+I	hubo retraso de 3 días en la entrega	La entrega se hizo a tiempo.
+F	no hay agua en el baño del bloque 2	Hay ausencia de agua en el baño del bloque 2.
+I	no hay agua en el baño del bloque 2	El baño del bloque 2 tiene agua.
+F	hay ausencia de señalización en la bodega	No hay señalización en la bodega.
+I	hay ausencia de señalización en la bodega	Hay señalización en la bodega.
+F	no hubo prórrogas	El contrato no tuvo prórrogas.
+I	no hubo prórrogas	El contrato tuvo una prórroga.
+F	hubo una prórroga	El contrato tuvo una prórroga.
+I	hubo una prórroga	El contrato no tuvo prórrogas.
+F	no hubo adiciones pero sí una prórroga	No hubo adiciones, pero sí una prórroga.
+I	no hubo adiciones pero sí una prórroga	Hubo una adición, pero no una prórroga.
+F	ninguna adición, una prórroga	Ninguna adición y una prórroga.
+F	el informe no llegó a tiempo, llegó el 3 de diciembre	El informe llegó con retraso, el 3 de diciembre.
+I	el informe no llegó a tiempo, llegó el 3 de diciembre	El informe llegó a tiempo, el 3 de diciembre.
+F	la capacitación se dio a los 30 aprendices	La capacitación se dio a los 30 aprendices.
+I	la capacitación se dio a los 30 aprendices	La capacitación se dio a los 30 instructores.
+F	el contratista corrigió las observaciones	El contratista corrigió las observaciones.
+I	el contratista no corrigió las observaciones	El contratista corrigió las observaciones.
+F	el contratista no corrigió las observaciones	El contratista no ha corregido las observaciones.
+F	todo bien con la entrega	La entrega estuvo bien.
+I	todo bien con la entrega	La entrega estuvo bien y se cumplió a tiempo.
+F	las 12 sillas faltantes llegan la próxima semana	Las 12 sillas faltantes llegan la próxima semana.
+I	las 12 sillas faltantes llegan la próxima semana	Llegaron las 12 sillas faltantes.
+F	quedan por entregar 4 tableros	Quedan 4 tableros por entregar.
+I	quedan por entregar 4 tableros	Se entregaron los 4 tableros.
+F	el valor ejecutado es de 12.500.000	El valor ejecutado es de 12.500.000.
+I	el valor ejecutado es de 12.500.000	El valor ejecutado es de 15.500.000.
+F	la póliza no llegó a tiempo	La póliza llegó tarde.
+I	la póliza llegó tarde	La póliza llegó a tiempo.
+F	el contratista no llegó a tiempo a la visita	El contratista llegó con retraso a la visita.
+I	el contratista no llegó a la visita	El contratista llegó con retraso a la visita.
+F	no hay inconvenientes con el contratista	No hay inconvenientes con el contratista.
+I	hay inconvenientes con el contratista	No hay inconvenientes con el contratista.
+F	falta la firma del almacenista	Se espera la firma del almacenista.
+F	falta la firma del almacenista	Se requiere la firma del almacenista.
+F	falta la firma del almacenista	El almacenista aún no ha firmado.
+F	falta la firma del almacenista	El almacenista todavía no firma.
+F	falta la factura	La factura no ha sido entregada.
+F	falta la factura	La factura sigue sin llegar.
+F	falta la factura	Está pendiente la factura.
+F	se recibió la factura de octubre, falta la de noviembre	Se recibió la factura de octubre y falta la de noviembre.
+F	se revisó la planilla de octubre; falta la planilla de noviembre	Se revisó la planilla de octubre; falta la planilla de noviembre.
+F	faltan 5 de las 20 mesas	Faltan 5 mesas de las 20.
+F	hubo una prórroga	Se dio una prórroga al contrato.
+F	hubo una prórroga	El contrato tuvo una prórroga.
+F	hubo una prórroga	Hubo una prórroga, sin adiciones.
+F	hay inconvenientes con el pago	Se presentan inconvenientes con el pago.
+F	hay que devolver 2 tableros	Se deben devolver 2 tableros.
+F	visita en la tarde	La visita se hizo en la tarde.
+F	reunión a las 3 de la tarde	La reunión fue a las 3 de la tarde.
+F	el contratista llegó tarde a la reunión	El contratista llegó con retraso a la reunión.
+F	el contratista llegó tarde a la reunión	El contratista no llegó a tiempo a la reunión.
+F	la factura llegó fuera de tiempo	La factura no llegó a tiempo.
+F	la factura llegó correcta	La factura llegó sin errores.
+F	la factura tiene un error en el valor	La factura presenta un error en el valor.
+F	ninguna novedad	Sin novedades.
+F	ninguna silla llegó dañada	Ninguna silla llegó dañada.
+F	no hubo ninguna queja	No se recibió ninguna queja.
+F	sin quejas de los aprendices	No hubo quejas de los aprendices.
+F	pendiente la entrega de los manuales	La entrega de los manuales sigue pendiente.
+F	pendiente la entrega de los manuales	Los manuales están por entregar.
+F	pendiente la entrega de los manuales	Aún no se han entregado los manuales.
+F	falta el acta de inicio firmada	El acta de inicio firmada está pendiente.
+F	los bienes llegaron, falta la factura	Los bienes llegaron y la factura está pendiente.
+F	el contratista entregó los bienes, falta la garantía	El contratista entregó los bienes; queda pendiente la garantía.
+F	hay ausencia de personal en la bodega	No hay personal en la bodega.
+F	carencia de señalización	No existe señalización.
+I	falta la factura	Se entregó la factura.
+I	falta la factura	La factura fue recibida.
+I	falta la garantía	El contratista entregó la garantía.
+I	pendiente la entrega de los manuales	Se entregaron los manuales.
+I	carencia de señalización	La señalización está completa.
+I	ninguna silla llegó dañada	Una silla llegó dañada.
+I	hay inconvenientes con el pago	No hay inconvenientes con el pago.
+I	el contratista llegó tarde a la reunión	El contratista llegó a tiempo a la reunión.
+I	la factura llegó correcta	La factura llegó con errores.
+I	la factura tiene un error en el valor	La factura está correcta.
+I	hubo una prórroga	No hubo prórroga ni adición.
+I	hubo una adición	No hubo prórroga ni adición.
+I	hubo una prórroga	Sin prórrogas.
+F	hubo una prórroga	Hubo una prórroga y ninguna adición.
