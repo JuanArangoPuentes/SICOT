@@ -54,6 +54,20 @@ real, que ninguna vista del Supervisor se desborda en horizontal y que se puede 
 Las tres cosas estaban rotas antes del 16 de septiembre de 2026, y ninguna producía un error —
 la página cargaba igual, solo que había partes a las que no se llegaba.
 
+### Prueba de mutación (a mano)
+
+`stryker.config.mjs` corre la prueba de mutación sobre la cola de cambios sin red, las fechas
+y la ficha del contrato: cambia el código a propósito y mira si alguna prueba lo nota. Stryker
+no está en las dependencias (trae avisos moderados y no hace falta en el CI); se instala sin
+tocar `package.json` ni el lock:
+
+```
+npm i --no-save @stryker-mutator/core@10.3.0 @stryker-mutator/vitest-runner@10.3.0
+npx stryker run
+```
+
+Tarda unos 30 minutos. El 30-12-2026 quedó en 83,9 % (cola 80,7 %, fechas 96,9 %, ficha 86,7 %).
+
 ## La aplicación Android
 
 El mismo frontend, empaquetado con Tauri y sin una segunda base de código

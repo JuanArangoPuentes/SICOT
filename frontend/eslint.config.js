@@ -29,7 +29,16 @@ export default tseslint.config(
   {
     // Nada de esto lo escribimos nosotros: salida de compilación, informes de
     // Playwright, cobertura y el árbol de Rust de Tauri.
-    ignores: ['dist/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'src-tauri/**', 'node_modules/**'],
+    ignores: [
+      'dist/**',
+      'coverage/**',
+      'playwright-report/**',
+      'test-results/**',
+      'src-tauri/**',
+      'node_modules/**',
+      'reports/**',
+      '.stryker-tmp/**',
+    ],
   },
 
   js.configs.recommended,
