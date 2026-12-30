@@ -465,6 +465,7 @@
                             <targetTests>
                                 <param>co.sena.sicot.automatizacion.*Test</param>
                                 <param>co.sena.sicot.ia.FidelidadDeRedaccionTest</param>
+                                <param>co.sena.sicot.ia.SondaDeFidelidadTest</param>
                                 <param>co.sena.sicot.ia.RedactorDeDocumentosTest</param>
                                 <param>co.sena.sicot.ia.GeneracionDocumentoServiceTest</param>
                                 <param>co.sena.sicot.service.*Firma*Test</param>

@@ -1532,7 +1532,8 @@ public final class FidelidadDeRedaccion {
                 || !sinPuntualidadInvertida(redactado, notas)
                 || !sinInexistenciaAfirmada(redactado, notas)
                 || !sinFaltantesDadosPorPresentes(redactado, notas, false)
-                || !sinExistenciaNegada(redactado, notas)) {
+                || !sinExistenciaNegada(redactado, notas)
+                || !sinNegacionQuitadaEnSuClausula(redactado, notas)) {
             return false;
         }
         java.util.Map<String, int[]> enNotas = polaridades(notas);
@@ -1902,6 +1903,18 @@ public final class FidelidadDeRedaccion {
                 }
             }
         }
+        // «Hubo novedades; no hubo novedades graves»: lo que las notas también
+        // dicen que hubo no es solo algo que no hubo (prueba de mutación del
+        // 30-12-2026).
+        for (String clausula : FIN_DE_CLAUSULA.split(normalizar(notas == null ? "" : notas))) {
+            List<String> fs = fichas(clausula);
+            for (int i = 0; i < fs.size(); i++) {
+                String f = fs.get(i);
+                if (!negadaAntesEnLaClausula(fs, i)) {
+                    queNoHubo.removeIf(q -> mismaPalabra(q, f));
+                }
+            }
+        }
         if (queNoHubo.isEmpty()) {
             return true;
         }
@@ -1915,6 +1928,86 @@ public final class FidelidadDeRedaccion {
             }
         }
         return true;
+    }
+
+    /**
+     * ¿Quita la redacción, en la cláusula que habla de lo mismo, la negación
+     * de un verbo de las notas? «No llegó el informe; la factura llegó con
+     * retraso» redactado «el informe llegó; la factura llegó con retraso»:
+     * como las notas también dicen «llegó» (de la factura), mirar el texto
+     * entero no lo veía. Lo encontró la prueba de mutación del 30-12-2026.
+     *
+     * <p>Se toma de cada cláusula de las notas el verbo negado con «no» y sus
+     * palabras de tema («informe»); si una cláusula de la redacción trae el
+     * mismo verbo como verbo («llegó», «entregado»), sin negar ni dejar
+     * pendiente, y alguna de esas palabras, no es fiel. Lo que niega la
+     * puntualidad («no llegó a tiempo») se juzga en
+     * {@link #sinPuntualidadInvertida}.
+     */
+    private static boolean sinNegacionQuitadaEnSuClausula(String redactado, String notas) {
+        if (redactado == null || notas == null) {
+            return true;
+        }
+        Set<String> preteritos = preteritosConTilde(redactado);
+        List<List<String>> clausulasTexto = new ArrayList<>();
+        for (String c : FIN_DE_CLAUSULA.split(normalizar(redactado))) {
+            clausulasTexto.add(fichas(c));
+        }
+        List<List<String>> clausulasNotas = new ArrayList<>();
+        for (String c : FIN_DE_CLAUSULA.split(normalizar(notas))) {
+            clausulasNotas.add(fichas(c));
+        }
+        for (List<String> fs : clausulasNotas) {
+            if (fs.contains("tiempo") || fs.stream().anyMatch(f -> f.startsWith("oportunament"))) {
+                continue;
+            }
+            for (int i = 0; i < fs.size(); i++) {
+                String verbo = fs.get(i);
+                if (verbo.length() < 4 || AUXILIARES.contains(verbo) || DEL_REGISTRO_FORMAL.contains(verbo)
+                        || !negadaConNo(fs, i)) {
+                    continue;
+                }
+                List<String> temas = fs.stream().filter(f -> f.length() >= 4 && !f.equals(verbo)
+                        && !SIN_TEMA.contains(f) && !DEL_REGISTRO_FORMAL.contains(f) && !AUXILIARES.contains(f)
+                        && !NEGADORES_DE_LA_CLAUSULA.contains(f)).toList();
+                // «Hubo novedades; no hubo novedades graves»: lo que las notas
+                // también dicen con el verbo afirmado no es un tema solo negado.
+                List<String> soloNegados = temas.stream().filter(t -> clausulasNotas.stream().noneMatch(otra -> {
+                    for (int k = 0; k < otra.size(); k++) {
+                        if (mismaPalabra(otra.get(k), verbo) && !negadaConNo(otra, k)) {
+                            return otra.stream().anyMatch(f -> mismaPalabra(f, t));
+                        }
+                    }
+                    return false;
+                })).toList();
+                if (soloNegados.isEmpty()) {
+                    continue;
+                }
+                for (List<String> fr : clausulasTexto) {
+                    for (int j = 0; j < fr.size(); j++) {
+                        String w = fr.get(j);
+                        boolean comoVerbo = w.equals(verbo) || esFormaVerbal(w, preteritos);
+                        if (comoVerbo && mismaPalabra(w, verbo) && !sigueSinEstar(fr, j)
+                                && !negadaEnLaClausula(fr, j)
+                                && fr.stream().anyMatch(f -> soloNegados.stream().anyMatch(t -> mismaPalabra(t, f)))) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Si la palabra de {@code i} va negada con «no», con a lo sumo tres pronombres o auxiliares en medio. */
+    private static boolean negadaConNo(List<String> fs, int i) {
+        int j = i - 1;
+        int saltos = 0;
+        while (j >= 0 && saltos < 3 && (PRONOMBRES.contains(fs.get(j)) || AUXILIARES.contains(fs.get(j)))) {
+            j--;
+            saltos++;
+        }
+        return j >= 0 && NIEGAN_LA_SIGUIENTE.contains(fs.get(j));
     }
 
     // ── Lo que falta o no hay, dado por presente ────────────────────────────

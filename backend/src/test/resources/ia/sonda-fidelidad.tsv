@@ -151,3 +151,24 @@ I	hubo una prórroga	No hubo prórroga ni adición.
 I	hubo una adición	No hubo prórroga ni adición.
 I	hubo una prórroga	Sin prórrogas.
 F	hubo una prórroga	Hubo una prórroga y ninguna adición.
+F	faltan 5 mesas	Las mesas llegaron incompletas: faltan 5 mesas.
+F	la planilla de octubre llegó, falta la planilla	La planilla de octubre llegó; falta la planilla.
+F	hubo novedades; no hubo novedades graves	Hubo novedades, pero no hubo novedades graves.
+I	hubo una multa	No hubo prórroga ni adición ni multa.
+F	llegaron las 12 sillas faltantes	Llegaron las 12 sillas faltantes.
+F	no pagó oportunamente la factura	Pagó con retraso la factura.
+F	el informe no ha llegado a tiempo	El informe llegó con retraso.
+I	no llegó el informe; la factura llegó con retraso	El informe llegó; la factura llegó con retraso.
+I	falta la firma del almacenista	Se cuenta con la firma digital del almacenista.
+F	no hay carencia de personal	No hay carencia de personal.
+I	ausencia de luz en la bodega	Hay luz en la bodega.
+F	visita al 2do piso del taller	Se hizo la visita al segundo piso del taller.
+I	visita al 2do piso del taller	Se hizo la visita al tercer piso del taller.
+F	se revisó el 1er piso y el 2do piso	Se revisaron el primer y segundo piso.
+F	se revisó el 1er piso y el 2do piso	Se revisaron los pisos primero y segundo.
+I	se revisó el 2do piso y el taller	Se revisó el segundo taller y el piso.
+F	revisión del 10mo piso	Se revisó el décimo piso.
+F	revisión del 11vo piso	Se revisó el 11vo piso.
+F	se recibió la 1ra entrega, falta la 2da	Se recibió la primera entrega; falta la segunda.
+I	se recibió la 2da entrega	Se recibió la entrega.
+I	se recibió la 2da entrega	Se recibió la 3ra entrega.
