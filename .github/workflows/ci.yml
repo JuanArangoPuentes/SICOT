@@ -479,6 +479,7 @@ jobs:
           -DdataDirectory=${{ runner.temp }}/dependency-check-data
           -DfailBuildOnCVSS=8
           -DassemblyAnalyzerEnabled=false
+          -DsuppressionFiles=dependency-check-suppressions.xml
 
       - name: Publicar informe de vulnerabilidades
         if: always()
