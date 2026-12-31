@@ -527,4 +527,103 @@ class PdfInstitucionalTest {
         }
         return dentro;
     }
+
+    // ── Fotografías dentro de la celda de evidencia (31-12-2026) ────────────
+
+    /** Página y recuadro (x, y, ancho, alto) de cada fotografía del PDF, sin el logo. */
+    private static List<float[]> fotosDe(byte[] pdf) throws IOException {
+        List<float[]> recuadros = new ArrayList<>();
+        try (PDDocument d = Loader.loadPDF(pdf)) {
+            for (int i = 0; i < d.getNumberOfPages(); i++) {
+                int pagina = i;
+                new org.apache.pdfbox.contentstream.PDFStreamEngine() {
+                    {
+                        addOperator(new org.apache.pdfbox.contentstream.operator.state.Concatenate(this));
+                        addOperator(new org.apache.pdfbox.contentstream.operator.state.Save(this));
+                        addOperator(new org.apache.pdfbox.contentstream.operator.state.Restore(this));
+                        addOperator(new org.apache.pdfbox.contentstream.operator.DrawObject(this) {
+                            @Override
+                            public void process(org.apache.pdfbox.contentstream.operator.Operator operador,
+                                                List<org.apache.pdfbox.cos.COSBase> operandos) {
+                                var m = getGraphicsState().getCurrentTransformationMatrix();
+                                if (m.getTranslateY() < 700) {
+                                    recuadros.add(new float[]{pagina, m.getTranslateX(), m.getTranslateY(),
+                                            m.getScalingFactorX(), m.getScalingFactorY()});
+                                }
+                            }
+                        });
+                    }
+                }.processPage(d.getPage(i));
+            }
+        }
+        return recuadros;
+    }
+
+    /**
+     * La foto se dibuja entera dentro de su celda, con su proporción, esté la
+     * fila en el alto de página que esté: nunca encima del pie ni en la
+     * columna vecina.
+     */
+    @Test
+    void lasFotosNoSeSalenDeSuCeldaNiDelCuerpoEnNingunaAltura() throws Exception {
+        float piso = PdfInstitucional.ALTO - INFORME.formato().pagina().finCuerpo();
+        for (int relleno = 0; relleno < 50; relleno += 3) {
+            List<BloqueDocumento> bloques = new ArrayList<>(parrafos(relleno));
+            bloques.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), List.of(
+                    Fila.de(Celda.encabezado("OBLIGACIONES"), Celda.encabezado("ACTIVIDADES"),
+                            Celda.encabezado("EVIDENCIA")),
+                    Fila.de(Celda.de("Ejecutar el objeto."), Celda.de("Se recibió."), Celda.de("Bodega")
+                            .conFotos(List.of(RedactorDeDocumentosTest.foto(400, 300),
+                                    RedactorDeDocumentosTest.foto(300, 400)))),
+                    Fila.de(Celda.de("Cumplir."), Celda.de("Se verificó."), Celda.de("")
+                            .conFotos(List.of(RedactorDeDocumentosTest.foto(400, 300))))), 1, false, 5.4f));
+            List<float[]> fotos = fotosDe(generar(bloques));
+            assertThat(fotos).as("relleno " + relleno).hasSize(3).allSatisfy(r -> {
+                assertThat(r[1]).isGreaterThanOrEqualTo(70.9f + 313.2f);
+                assertThat(r[1] + r[3]).isLessThanOrEqualTo(70.9f + 469.8f);
+                assertThat(r[2]).isGreaterThanOrEqualTo(piso);
+            });
+            assertThat(fotos.getFirst()[3] / fotos.getFirst()[4]).isCloseTo(4f / 3f,
+                    org.assertj.core.data.Offset.offset(0.01f));
+            assertThat(fotos.get(1)[3] / fotos.get(1)[4]).isCloseTo(3f / 4f,
+                    org.assertj.core.data.Offset.offset(0.01f));
+        }
+    }
+
+    /** Con una actividad que ni en una página cabe, el texto se parte y la foto sigue entera. */
+    @Test
+    void unaFilaMasLargaQueLaPaginaConservaSuTextoYSuFoto() throws Exception {
+        String largo = IntStream.rangeClosed(1, 700).mapToObj(i -> "palabra" + i).reduce("", (a, b) -> a + " " + b);
+        byte[] pdf = generar(List.of(new Tabla(List.of(156.6f, 156.6f, 156.6f), List.of(Fila.de(Celda.de("Una"),
+                Celda.de(largo), Celda.de("Evidencia").conFotos(List.of(RedactorDeDocumentosTest.foto(400, 300))))),
+                0, false, 5.4f)));
+        assertThat(texto(pdf)).contains("palabra1").contains("palabra700").contains("Evidencia");
+        assertThat(fotosDe(pdf)).hasSize(1);
+    }
+
+    /** Un solo firmante, un solo recuadro: el segundo, vacío, parecía una firma que faltaba. */
+    @Test
+    void conUnSoloFirmanteNoSeDibujaUnRecuadroVacio() throws Exception {
+        BloqueDocumento.Firmante supervisor = new BloqueDocumento.Firmante("PAOLA MEJÍA", true, List.of("Supervisor(a)"));
+        BloqueDocumento.Firmante apoyo = new BloqueDocumento.Firmante("CAMILA TORRES", true, List.of("Apoyo"));
+        assertThat(recuadrosDeFirma(List.of(supervisor))).isEqualTo(1);
+        assertThat(recuadrosDeFirma(List.of(supervisor, apoyo))).isEqualTo(2);
+    }
+
+    /** Cuántos rectángulos más tiene la página por llevar el bloque de firmas. */
+    private int recuadrosDeFirma(List<BloqueDocumento.Firmante> firmantes) throws IOException {
+        return rectangulos(generar(List.of(new BloqueDocumento.Firmas(firmantes,
+                BloqueDocumento.DisposicionFirmas.TABLA, 60f)))) - rectangulos(generar(List.of()));
+    }
+
+    private static int rectangulos(byte[] pdf) throws IOException {
+        try (PDDocument d = Loader.loadPDF(pdf)) {
+            int n = 0;
+            for (Object token : new org.apache.pdfbox.pdfparser.PDFStreamParser(d.getPage(0)).parse()) {
+                n += token instanceof org.apache.pdfbox.contentstream.operator.Operator o && o.getName().equals("re")
+                        ? 1 : 0;
+            }
+            return n;
+        }
+    }
 }

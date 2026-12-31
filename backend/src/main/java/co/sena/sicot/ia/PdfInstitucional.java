@@ -10,6 +10,7 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.springframework.stereotype.Component;
 
@@ -83,6 +84,8 @@ public class PdfInstitucional {
 
     /** El filete de ½ pt de Word, que en los PDF medidos sale de 0,48 pt. */
     static final float BORDE = 0.48f;
+    /** Aire alrededor de una fotografía dentro de su celda. */
+    private static final float AIRE_DE_FOTO = 3f;
     /** Sangría francesa de los apartados numerados: 567 twips (1 cm). */
     private static final float SANGRIA_SECCION = 28.35f;
 
@@ -436,10 +439,10 @@ public class PdfInstitucional {
                 List<CeldaLista> celdas = List.of(
                         new CeldaLista(izquierda, anchoEtiqueta,
                                 envolver(trocear(List.of(Tramo.negrita(campo.etiqueta()))), anchoEtiqueta - 2 * r),
-                                Alineacion.IZQUIERDA, ficha.centrarVertical(), null, r, tamano),
+                                Alineacion.IZQUIERDA, ficha.centrarVertical(), null, r, tamano, List.of()),
                         new CeldaLista(izquierda + anchoEtiqueta, anchoValor,
                                 envolver(trocear(List.of(new Tramo(valor, campo.estiloValor()))), anchoValor - 2 * r),
-                                Alineacion.JUSTIFICADO, ficha.centrarVertical(), null, r, tamano));
+                                Alineacion.JUSTIFICADO, ficha.centrarVertical(), null, r, tamano, List.of()));
                 filaSencilla(celdas);
             }
         }
@@ -501,7 +504,7 @@ public class PdfInstitucional {
                     }
                     colocadas.add(new CeldaColocada(f, baja, new CeldaLista(x, w, lineas, celda.alineacion(),
                             celda.centrarVertical(), celda.gris() ? GRIS_ENCABEZADO : null, tabla.relleno(),
-                            tamanoCelda)));
+                            tamanoCelda, enCelda(celda.fotos(), disponible))));
                     c += abarca;
                 }
                 porFila.add(colocadas);
@@ -514,7 +517,7 @@ public class PdfInstitucional {
                 float h = interlinea() + BORDE;
                 for (CeldaColocada cc : porFila.get(f)) {
                     if (cc.filas == 1) {
-                        h = Math.max(h, altoDe(cc.celda.lineas.size()));
+                        h = Math.max(h, altoDe(cc.celda));
                     }
                 }
                 alto[f] = h;
@@ -531,7 +534,7 @@ public class PdfInstitucional {
                         for (int ff = f; ff <= ultima; ff++) {
                             tiene += alto[ff];
                         }
-                        float necesita = altoDe(cc.celda.lineas.size());
+                        float necesita = altoDe(cc.celda);
                         if (necesita > tiene) {
                             alto[ultima] += necesita - tiene;
                         }
@@ -613,17 +616,52 @@ public class PdfInstitucional {
             return Math.max(renglones, 1) * interlinea() + BORDE;
         }
 
+        /** Alto de una celda con su texto y sus fotos, que van debajo del texto. */
+        float altoDe(CeldaLista c) {
+            if (c.fotos.isEmpty()) {
+                return altoDe(c.lineas.size());
+            }
+            return (c.sinTexto() ? 0 : c.lineas.size() * interlinea()) + altoDeFotos(c.fotos) + BORDE;
+        }
+
+        /** Alto de las fotos de una celda, con el aire de arriba, de abajo y entre ellas. */
+        float altoDeFotos(List<FotoEnCelda> fotos) {
+            float h = fotos.isEmpty() ? 0 : AIRE_DE_FOTO;
+            for (FotoEnCelda foto : fotos) {
+                h += foto.alto + AIRE_DE_FOTO;
+            }
+            return h;
+        }
+
+        List<FotoEnCelda> enCelda(List<BloqueDocumento.Foto> fotos, float disponible) throws IOException {
+            List<FotoEnCelda> listas = new ArrayList<>();
+            for (BloqueDocumento.Foto foto : fotos) {
+                float[] medidas = foto.enPuntos(disponible);
+                listas.add(new FotoEnCelda(JPEGFactory.createFromByteArray(pdf, foto.jpeg()), medidas[0],
+                        medidas[1]));
+            }
+            return listas;
+        }
+
         void dibujarCelda(CeldaLista c, float top, float alto, List<Linea> lineas) throws IOException {
             rectangulo(c.x, top - alto, c.ancho, alto, c.fondo, NEGRO);
             float anterior = tamano;
             tamano = c.tamano;
             try {
-                float usado = lineas.size() * interlinea();
+                boolean soloFotos = !c.fotos.isEmpty() && c.sinTexto();
+                float usado = (soloFotos ? 0 : lineas.size() * interlinea()) + altoDeFotos(c.fotos);
                 float desplazamiento = c.centrarVertical ? Math.max(0, (alto - BORDE - usado) / 2) : 0;
                 float yy = top - BORDE - desplazamiento;
                 for (Linea l : lineas) {
+                    if (soloFotos) {
+                        break;
+                    }
                     dibujarLinea(l, c.x + c.relleno, yy - ascenso(), c.ancho - 2 * c.relleno, c.alineacion, NEGRO);
                     yy -= interlinea();
+                }
+                for (FotoEnCelda foto : c.fotos) {
+                    yy -= AIRE_DE_FOTO + foto.alto;
+                    cs.drawImage(foto.imagen, c.x + (c.ancho - foto.ancho) / 2, yy, foto.ancho, foto.alto);
                 }
             } finally {
                 tamano = anterior;
@@ -654,6 +692,20 @@ public class PdfInstitucional {
             float alto = altoDe(maximo);
             if (y - alto < piso && alto <= techo - piso) {
                 nuevaPagina();
+            }
+            if (celdas.stream().anyMatch(c -> !c.fotos.isEmpty())) {
+                // Una fila que ni en una página vacía cabe, con fotos: el texto
+                // se parte por renglones y las fotos van juntas en un último
+                // tramo de la misma fila, porque una foto no se parte.
+                filaSencilla(celdas.stream().map(c -> c.conFotos(List.of())).toList());
+                List<CeldaLista> soloFotos = celdas.stream().map(c -> c.conLineas(List.of())).toList();
+                float altoFotos = (float) soloFotos.stream().mapToDouble(this::altoDe).max().orElse(0);
+                asegurar(altoFotos);
+                for (CeldaLista c : soloFotos) {
+                    dibujarCelda(c, y, altoFotos, c.lineas);
+                }
+                y -= altoFotos;
+                return;
             }
             List<CeldaLista> pendientes = celdas;
             while (true) {
@@ -734,7 +786,8 @@ public class PdfInstitucional {
                     anclar(x + 5.4f, yNombres, Math.min(anchoColumna - 10.8f, 200f), espacio);
                 }
                 if (enTabla) {
-                    rectangulo(x, yNombres - altoTabla, anchoColumna, altoTabla, null, NEGRO);
+                    // El recuadro encierra también el hueco: la firma va dentro.
+                    rectangulo(x, yNombres - altoTabla, anchoColumna, altoTabla + espacio, null, NEGRO);
                 }
                 float yy = yNombres - (enTabla ? BORDE : 0);
                 for (Linea l : porFirmante.get(i)) {
@@ -1052,10 +1105,23 @@ public class PdfInstitucional {
 
     /** Una celda con su texto ya repartido en renglones, y la letra con que se partió. */
     private record CeldaLista(float x, float ancho, List<Linea> lineas, Alineacion alineacion,
-                              boolean centrarVertical, Color fondo, float relleno, float tamano) {
+                              boolean centrarVertical, Color fondo, float relleno, float tamano,
+                              List<FotoEnCelda> fotos) {
         CeldaLista conLineas(List<Linea> otras) {
-            return new CeldaLista(x, ancho, otras, alineacion, centrarVertical, fondo, relleno, tamano);
+            return new CeldaLista(x, ancho, otras, alineacion, centrarVertical, fondo, relleno, tamano, fotos);
         }
+
+        CeldaLista conFotos(List<FotoEnCelda> otras) {
+            return new CeldaLista(x, ancho, lineas, alineacion, centrarVertical, fondo, relleno, tamano, otras);
+        }
+
+        boolean sinTexto() {
+            return lineas.stream().allMatch(l -> l.piezas.isEmpty());
+        }
+    }
+
+    /** Una fotografía ya incrustada en el PDF, con el tamaño a que se dibuja. */
+    private record FotoEnCelda(PDImageXObject imagen, float ancho, float alto) {
     }
 
     /** Una celda de tabla ya colocada: en qué fila empieza y cuántas abarca. */

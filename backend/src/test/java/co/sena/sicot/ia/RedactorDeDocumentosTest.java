@@ -194,7 +194,7 @@ class RedactorDeDocumentosTest {
         String t = pdf("INFORME_SUPERVISION", contrato(), "Se recibieron dos entregas parciales sin novedades.");
         assertThat(t)
                 .contains("INFORME DE SUPERVISIÓN – CONTRATOS DE BIENES Y SERVICIOS")
-                .contains("CONTRATO NRO. CO1.PCCNTR.7986334 del 2025")
+                .contains("CONTRATO NRO. CO1.PCCNTR.7986334 de 2025")
                 .contains("CONTRATANTE SENA- Centro Tecnológico del Mobiliario")
                 .contains("VALOR INICIAL DEL CONTRATO $10.000.000,00")
                 .contains("1.1. Garantías contractuales")
@@ -205,12 +205,17 @@ class RedactorDeDocumentosTest {
                 .contains("4. RELACIÓN DE PAGOS DE SEGURIDAD SOCIAL")
                 .contains("5. MULTAS Y SANCIONES")
                 .contains("6. CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA")
-                .contains("Certificación de antecedentes fiscales.")
+                .contains("[dato pendiente: validación de antecedentes]")
                 .contains("7. CERTIFICACIÓN")
-                .contains("autorizo el pago conforme lo pactado contractualmente")
+                .contains("en mi calidad de supervisor(a), previa revisión")
+                .contains("la plena autonomía en el desarrollo de sus actividades")
+                .contains("autorizo el pago conforme a lo pactado contractualmente")
                 .contains("8. OBSERVACIONES Se recibieron dos entregas parciales sin novedades.")
-                .contains("Para constancia se firma 28/09/2026.")
-                .contains("Supervisor del contrato")
+                .contains("Para constancia se firma el 28 de septiembre de 2026.")
+                .contains("LAURA CAROLINA RESTREPO TORO Supervisor(a) del contrato")
+                .contains("Elaboró: Laura Carolina Restrepo Toro – Supervisor del contrato")
+                // Sin apoyo registrado no hay una segunda firma que parezca faltar.
+                .doesNotContain("Apoyo a la supervisión")
                 .contains("GCCON-F-031 V05")
                 // La parte de servicios personales y la portada no van.
                 .doesNotContain("PRESTACIÓN DE SERVICIOS PERSONALES")
@@ -223,7 +228,7 @@ class RedactorDeDocumentosTest {
         String t = pdf("INFORME_SUPERVISION", contrato(), null, Map.of("valorEjecutado", "$4.000.000,00",
                 "numeroFactura", "FE 547", "valorFacturado", "4000000"));
 
-        assertThat(t).contains("FE 547").contains("$4.000.000,00").contains("$6.000.000,00").contains("40,00 %");
+        assertThat(t).contains("FE 547").contains("$4.000.000,00").contains("$6.000.000,00").contains("40,00%");
     }
 
     // ── GIL-F-010 ───────────────────────────────────────────────────────────
@@ -570,7 +575,7 @@ class RedactorDeDocumentosTest {
     @Test
     void unDatoQueLlegaSinSuParejaNoSePierde() {
         assertThat(pdf("INFORME_SUPERVISION", contrato(), null, Map.of("periodoDesde", "01/09/2026")))
-                .contains("Desde el 01/09/2026 al [dato pendiente: fin del periodo del informe]");
+                .contains("Desde 01/09/2026 hasta [dato pendiente: fin del periodo del informe]");
         assertThat(pdf("INFORME_FINAL", contrato(), null, Map.of("fechaCdp", "07/02/2025")))
                 .contains("[dato pendiente: número del certificado de disponibilidad presupuestal] DE FECHA 2025-02-07");
     }
@@ -722,9 +727,9 @@ class RedactorDeDocumentosTest {
                 .noneMatch(t -> t.contains("[dato pendiente: obligaciones generales"));
         assertThat(pdf("INFORME_SUPERVISION", contrato(), null, Map.of(), tablas))
                 .contains("OBLIGACIONES GENERALES DEL CONTRATISTA")
-                .contains("OBLIGACIONES ESPECIFICAS DEL CONTRATISTA")
-                .contains("Obligaciones Seguridad y Salud en el Trabajo del Contratista.")
-                .contains("Obligaciones ambientales del contratista.");
+                .contains("OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA")
+                .contains("OBLIGACIONES SEGURIDAD Y SALUD EN EL TRABAJO ACTIVIDADES REALIZADAS PRODUCTO O EVIDENCIA")
+                .doesNotContain("OBLIGACIONES AMBIENTALES");
     }
 
     /** Sin las obligaciones generales ni las del SIGA del periodo, las dos tablas quedan pendientes. */
@@ -981,19 +986,19 @@ class RedactorDeDocumentosTest {
     @Test
     void unEjecutadoIgualAlValorDejaElSaldoEnCeroYNoEsUnaInconsistencia() {
         String t = texto("INFORME_SUPERVISION", Map.of("valorEjecutado", "$10.000.000,00"));
-        assertThat(t).contains("$0,00").contains("100,00 %").doesNotContain("supera el valor del contrato");
+        assertThat(t).contains("$0,00").contains("100,00%").doesNotContain("supera el valor del contrato");
     }
 
     @Test
     void conUnValorActualEnCeroElPorcentajeQuedaPendienteEnVezDeDividirPorCero() {
         String t = texto("INFORME_SUPERVISION", Map.of("valorActual", "$0", "valorEjecutado", "$0"));
-        assertThat(t).contains("$0,00").doesNotContain(",00 %");
+        assertThat(t).contains("$0,00").doesNotContain(",00%");
     }
 
     @Test
     void elPeriodoDelInformeConSoloElFinONingunaFecha() {
         assertThat(texto("INFORME_SUPERVISION", Map.of("periodoHasta", "30/09/2026")))
-                .contains("Desde el [dato pendiente").contains(" al 30/09/2026");
+                .contains("Desde [dato pendiente").contains(" hasta 30/09/2026");
         assertThat(texto("INFORME_SUPERVISION", Map.of()))
                 .contains("PERIODO DEL INFORME: [dato pendiente: periodo que cubre el informe]");
     }
@@ -1110,5 +1115,151 @@ class RedactorDeDocumentosTest {
         c.setFechaFin(LocalDate.of(2025, 6, 17));
         assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Del 17/06/2025 al 17/06/2025");
         assertThat(RedactorDeDocumentos.plazo(c, false)).isEqualTo("Del 17/06/2025 al 17/06/2025");
+    }
+
+    // ── El informe real CO1.PCCNTR.10057820 (material del 31-12-2026) ───────
+
+    /** Con $856,44 sin ejecutar, el informe real dice «99,99%»; redondeado hacia arriba decía «100,00 %». */
+    @Test
+    void elPorcentajeDeEjecucionNoLlegaACienMientrasQuedeSaldo() {
+        Contrato c = contrato();
+        c.setValor(new BigDecimal("45900300"));
+        assertThat(texto("INFORME_SUPERVISION", Map.of("valorEjecutado", "$45.899.443,56"), Map.of(), c))
+                .contains("| $856,44 | 99,99%").doesNotContain("100,00");
+    }
+
+    @Test
+    void elApoyoALaSupervisionDelContratoFirmaYSaleEnElaboro() {
+        Contrato c = contrato();
+        c.setApoyoSupervision("Camila Torres Ruiz");
+        c.setFechaDesignacion(LocalDate.of(2025, 6, 18));
+        assertThat(pdf("INFORME_SUPERVISION", c, null))
+                .contains("CAMILA TORRES RUIZ")
+                .contains("Elaboró: Laura Carolina Restrepo Toro – Supervisor del contrato Camila Torres Ruiz –"
+                        + " Apoyo a la supervisión");
+        // Y el Informe Final deja de pedir lo que Gestión ya registró.
+        assertThat(texto("INFORME_FINAL", Map.of(), Map.of(), c))
+                .contains("APOYO A LA SUPERVISIÓN: Camila Torres Ruiz")
+                .contains("designación de supervisión el 18 de junio del 2025");
+        c.setApoyoSupervision("No aplica");
+        assertThat(pdf("INFORME_SUPERVISION", c, null)).doesNotContain("Apoyo a la supervisión");
+    }
+
+    @Test
+    void sinActividadEnElPeriodoLaEvidenciaVaciaQuedaEnBlancoYNoPendiente() {
+        Map<String, List<List<String>>> tablas = Map.of(
+                "obligacionesGenerales", List.of(
+                        List.of("Restituir los elementos.", "No se requirió la obligación durante el periodo", ""),
+                        List.of("Entregar la garantía.", "No aplica para el periodo", "Póliza cargada en el SECOP"),
+                        List.of("Ejecutar el objeto.", "Se recibieron los bienes.", ""),
+                        List.of("Entregar los bienes.", "", "")),
+                "sigaSst", List.of(List.of("Ficha técnica del aceite.", "No Aplica para el periodo", "")));
+        assertThat(celdas("INFORME_SUPERVISION", Map.of(), tablas))
+                .containsSequence("1. Restituir los elementos.", "No se requirió la obligación durante el periodo", "")
+                .containsSequence("2. Entregar la garantía.", "No aplica para el periodo", "Póliza cargada en el SECOP")
+                .containsSequence("3. Ejecutar el objeto.", "Se recibieron los bienes.", "[dato pendiente]")
+                .containsSequence("4. Entregar los bienes.", "[dato pendiente]", "[dato pendiente]")
+                .containsSequence("1. Ficha técnica del aceite.", "No Aplica para el periodo", "");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"No se requirió la obligación durante el periodo", "no aplica", "N/A", "No se presentaron"
+            + " devoluciones ni cambios de materiales"})
+    void reconoceQueLaActividadDeclaraQueNoHuboNada(String actividad) {
+        assertThat(RedactorDeDocumentos.sinActividad(actividad)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"El proveedor no aplica descuentos", "Se verificó la entrega", "No cumplió", "Nota"})
+    void unaActividadConContenidoSigueExigiendoEvidencia(String actividad) {
+        assertThat(RedactorDeDocumentos.sinActividad(actividad)).isFalse();
+    }
+
+    @Test
+    void lasObligacionesAmbientalesSoloSalenSiElSupervisorLasEscribe() {
+        assertThat(texto("INFORME_SUPERVISION", Map.of())).doesNotContain("AMBIENTALES");
+        assertThat(celdas("INFORME_SUPERVISION", Map.of(), Map.of("sigaAmbiental",
+                List.of(List.of("Entregar los residuos a un gestor.", "Se entregaron.", "Acta")))))
+                .containsSequence("OBLIGACIONES AMBIENTALES", "ACTIVIDADES REALIZADAS", "PRODUCTO O EVIDENCIA",
+                        "1. Entregar los residuos a un gestor.", "Se entregaron.", "Acta");
+    }
+
+    /** Afirmar que se consultaron los antecedentes es una certificación: solo si el supervisor la declara. */
+    @Test
+    void losAntecedentesSoloSeCertificanSiElSupervisorDeclaraQueLosConsulto() {
+        assertThat(texto("INFORME_SUPERVISION", Map.of("antecedentes", "SI")))
+                .contains("realicé la validación de los siguientes antecedentes del contratista:")
+                .contains("• Certificación de antecedentes disciplinarios.")
+                .doesNotContain("validación de antecedentes]");
+        assertThat(texto("INFORME_SUPERVISION", Map.of("antecedentes", "NO")))
+                .contains("[dato pendiente: validación de antecedentes]").doesNotContain("realicé la validación");
+    }
+
+    @Test
+    void laNotaDeEntradaSeCitaComoEnElInformeRealYVaciaNoSale() {
+        for (String dada : List.of("196130 del 20/11/2026", "Nota de Entrada No. 196130 con fecha 2026-11-20",
+                "No. 196130, 20/11/2026")) {
+            assertThat(texto("INFORME_SUPERVISION", Map.of("notaDeEntrada", dada)))
+                    .contains("ingresaron al almacén mediante la Nota de Entrada No. 196130 con fecha 20/11/2026.");
+        }
+        assertThat(texto("INFORME_SUPERVISION", Map.of("notaDeEntrada", "196130")))
+                .contains("Nota de Entrada No. 196130.");
+        // Lo que no se entiende se escribe tal cual, sin perder nada.
+        assertThat(texto("INFORME_SUPERVISION", Map.of("notaDeEntrada", "196130 y 196131")))
+                .contains("Nota de Entrada No. 196130 y 196131.");
+        assertThat(texto("INFORME_SUPERVISION", Map.of())).doesNotContain("Nota de Entrada");
+        // Si las observaciones ya la citan, no se repite.
+        assertThat(pdf("INFORME_SUPERVISION", contrato(), "Ingresó con la nota 196130.",
+                Map.of("notaDeEntrada", "196130"))).doesNotContain("Nota de Entrada No.");
+    }
+
+    @Test
+    void elNitSinDigitoSeEscribeConElSuyoYLoDemasComoEstaRegistrado() {
+        assertThat(RedactorDeDocumentos.conDigitoDeVerificacion("800154801")).isEqualTo("800154801-6");
+        assertThat(RedactorDeDocumentos.conDigitoDeVerificacion("900.478.852")).isEqualTo("900.478.852-5");
+        assertThat(RedactorDeDocumentos.conDigitoDeVerificacion("900.478.852-5")).isEqualTo("900.478.852-5");
+        assertThat(RedactorDeDocumentos.conDigitoDeVerificacion("43512887")).isEqualTo("43512887");
+        assertThat(RedactorDeDocumentos.conDigitoDeVerificacion(null)).isNull();
+        Contrato c = contrato();
+        c.setContratistaNit("800154801");
+        assertThat(texto("INFORME_SUPERVISION", Map.of(), Map.of(), c)).contains("CC o NIT: 800154801-6");
+        assertThat(texto("CERTIFICACION_CUMPLIMIENTO", Map.of(), Map.of(), c)).contains("800154801-6");
+        // La GIL-F-010 pide el NIT sin el dígito.
+        assertThat(hojaDeRecibo(c, Map.of()).nitProveedor()).isEqualTo("800154801");
+    }
+
+    // ── Fotos dentro de la celda de evidencia ───────────────────────────────
+
+    static BloqueDocumento.Foto foto(int ancho, int alto) {
+        try {
+            var imagen = new java.awt.image.BufferedImage(ancho, alto, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var salida = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(imagen, "jpg", salida);
+            return new BloqueDocumento.Foto(salida.toByteArray(), ancho, alto);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void lasFotosCitadasVanDentroDeLaCeldaYLaMarcaNoSeImprime() {
+        Map<String, List<List<String>>> tablas = Map.of("obligacionesGenerales", List.of(
+                List.of("Ejecutar el objeto.", "Se recibió el material.", "Bodega [[foto:7]] [[foto:9]]"),
+                List.of("Cumplir las especificaciones.", "Se verificaron.", "[[foto:7]]"),
+                List.of("Mantener los precios. [[foto:7]]", "Se mantienen.", "[[foto:404]]")));
+        List<BloqueDocumento> bloques = RedactorDeDocumentos.componer(
+                PlantillaDocumentoIA.CATALOGO.get("INFORME_SUPERVISION"), contrato(), HOY, "Nota [[foto:7]] final",
+                Map.of("formaDePago", "Único pago [[foto:7]]"), tablas,
+                Map.of(7L, foto(400, 300), 9L, foto(300, 400)));
+
+        List<BloqueDocumento.Celda> evidencias = bloques.stream()
+                .filter(BloqueDocumento.Tabla.class::isInstance).map(BloqueDocumento.Tabla.class::cast)
+                .filter(t -> t.filas().getFirst().celdas().getFirst().tramos().getFirst().texto()
+                        .startsWith("OBLIGACIONES GENERALES"))
+                .flatMap(t -> t.filas().subList(1, 4).stream()).map(f -> f.celdas().get(2)).toList();
+        assertThat(evidencias).extracting(e -> e.fotos().size()).containsExactly(2, 1, 0);
+        assertThat(evidencias).extracting(e -> e.tramos().getFirst().texto())
+                .containsExactly("Bodega", "", "[dato pendiente: fotografía de la entrega]");
+        assertThat(bloques.toString()).doesNotContain("[[foto").contains("Nota final").contains("Único pago");
     }
 }
