@@ -62,7 +62,7 @@ export function soloLoDelDocumento(
 }
 
 /** Las filas con algo escrito, con cada celda recortada; las vacías no cuentan ni se envían. */
-export function filasConContenido(filas: string[][] | undefined, columnas: number): string[][] {
+function filasConContenido(filas: string[][] | undefined, columnas: number): string[][] {
   return (filas ?? [])
     .map((fila) => Array.from({ length: columnas }, (_, i) => (fila[i] ?? '').trim()))
     .filter((fila) => fila.some((celda) => celda !== ''))
@@ -124,7 +124,7 @@ export function guardarTablasDelContrato(contratoId: number, tablas: TablasDelDo
  * con una adición, el valor actualizado del contrato ya no se puede deducir y
  * sin él el informe queda con un pendiente.
  */
-export function esObligatorio(campo: Campo, valores: Record<string, string>): boolean {
+function esObligatorio(campo: Campo, valores: Record<string, string>): boolean {
   if (!campo.opcional) return true
   if (!campo.dependeDe) return false
   const base = valores[campo.dependeDe]?.trim()
@@ -139,7 +139,7 @@ export const MAX_FILAS = 60
  * como «dato pendiente» aunque la tabla no esté vacía, y el contador lo dice
  * para que no se firme creyendo que estaba completa.
  */
-export function celdasVacias(filas: string[][] | undefined, columnas: number): number {
+function celdasVacias(filas: string[][] | undefined, columnas: number): number {
   return filasConContenido(filas, columnas).reduce((n, fila) => n + fila.filter((c) => c === '').length, 0)
 }
 

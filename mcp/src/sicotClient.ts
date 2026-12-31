@@ -33,7 +33,7 @@ const AGENTE = "servidor MCP de SICOT";
 /** Largo máximo del mensaje de error del backend que se le pasa al modelo. */
 export const LARGO_MAXIMO_MENSAJE_ERROR = 300;
 
-export class SicotApiError extends Error {
+class SicotApiError extends Error {
   constructor(
     public status: number,
     message: string,

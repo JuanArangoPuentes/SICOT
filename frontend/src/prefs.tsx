@@ -46,7 +46,7 @@ export interface Prefs {
  * recorrido guiado se lanza con su propio botón en cualquier modo, así que
  * elegirlo daba lo mismo que «Ghost».
  */
-export const MODOS_AVATAR = ['ghost', 'follower'] as const
+const MODOS_AVATAR = ['ghost', 'follower'] as const
 export type ModoAvatar = (typeof MODOS_AVATAR)[number]
 
 /** Súbelo al cambiar la paleta base — invalida los colores ya guardados. */

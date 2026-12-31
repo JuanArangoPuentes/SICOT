@@ -250,10 +250,6 @@ export interface InvitacionDeSupervisorResponse {
 
 // ─── Etapas / Subetapas ──────────────────────────────────────────────────────
 
-export interface ActualizarEstadoSubetapaRequest {
-  estado: EstadoSubetapa
-}
-
 export interface SubetapaResponse {
   id: number
   codigo: string

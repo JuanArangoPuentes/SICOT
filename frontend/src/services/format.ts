@@ -95,7 +95,7 @@ interface ConCaptura {
 }
 
 /** Con qué se presenta lo leído del EXIF: dice de dónde sale y que nadie lo comprobó. */
-export const SEGUN_LOS_METADATOS = 'Según los metadatos del archivo (no verificados)'
+const SEGUN_LOS_METADATOS = 'Según los metadatos del archivo (no verificados)'
 
 /**
  * Cuándo y dónde se tomó una foto de evidencia, leído de su EXIF al cargarla

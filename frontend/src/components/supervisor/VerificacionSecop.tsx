@@ -34,7 +34,7 @@ type Estado =
   | { fase: 'error'; mensaje: string }
 
 /** Lo que se busca ya dentro del contrato, en el menú de la captura del paso 5 de Alex. */
-export const DENTRO_DEL_CONTRATO =
+const DENTRO_DEL_CONTRATO =
   'Ya dentro del contrato, en el menú numerado de la izquierda están «Documentos del Proveedor» y «Documentos del ' +
   'contrato»: busque ahí la oferta económica, con las cantidades, y el estudio previo, con las especificaciones y ' +
   'los contactos de SST y ambiental.'

@@ -27,7 +27,7 @@ import { BotonCopiar, EnlaceExterno } from './enlacesExternos'
 export const INGRESO_SECOP = 'https://community.secop.gov.co/STS/Users/Login/Index?SkinName=CCE'
 
 export const TITULO_CARGA_EN_SECOP = 'Cómo cargar un documento firmado en el SECOP II'
-export const TITULO_ABRIR_EN_SECOP = 'Cómo abrir este contrato en el SECOP II'
+const TITULO_ABRIR_EN_SECOP = 'Cómo abrir este contrato en el SECOP II'
 
 type Captura = { src: string; alt: string }
 

@@ -6,7 +6,7 @@ import type { Rol } from './auth'
 // mide (WCAG 2.1 A y AA, que es lo que pide la Resolución 1519 de 2020), en qué
 // pantallas y cómo se cuenta lo que falla.
 
-export const NORMAS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+const NORMAS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 /** Pantallas de cada rol, por la entrada de la barra lateral que las abre. */
 export const PANTALLAS: Record<Rol, readonly string[]> = {
