@@ -11,9 +11,11 @@ import java.util.List;
  *                           del supervisor.
  * @param tablas             tablas del formato que se llenan fila por fila
  *                           (obligaciones, amparos, órdenes de pago).
+ * @param enWord             si el borrador se puede descargar en Word
+ *                           ({@code POST …/documentos/borrador-word}).
  */
 public record PlantillaDocumentoResponse(String tipo, String codigo, String nombre, boolean llevaObservaciones,
-                                         List<Campo> campos, List<Tabla> tablas) {
+                                         List<Campo> campos, List<Tabla> tablas, boolean enWord) {
 
     /**
      * @param ejemplo      cómo lo escribe el formato real diligenciado.

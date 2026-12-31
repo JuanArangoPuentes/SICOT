@@ -38,6 +38,8 @@ public final class DocumentoMapper {
                 d.getFechaSubida(),
                 d.getCapturaFecha(),
                 d.getCapturaLatitud(),
-                d.getCapturaLongitud());
+                d.getCapturaLongitud(),
+                d.getNumeroInforme(),
+                d.getPeriodoHasta());
     }
 }

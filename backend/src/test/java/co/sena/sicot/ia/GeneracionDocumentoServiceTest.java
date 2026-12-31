@@ -21,11 +21,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import org.springframework.data.domain.Limit;
+
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -560,8 +564,7 @@ class GeneracionDocumentoServiceTest {
         subetapa.setId(27L);
         subetapa.setCodigo("3.4");
         given(subetapaRepository.findByIdAndEtapaContratoId(27L, 1L)).willReturn(Optional.of(subetapa));
-        given(documentoRepository.existsByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNotNull(
-                1L, 27L, "Informe de Supervisión")).willReturn(true);
+        given(documentoRepository.existeFirmado(1L, 27L, "Informe de Supervisión", "01")).willReturn(true);
 
         assertThatThrownBy(() -> servicio.generar(1L, 27L, "INFORME_SUPERVISION"))
                 .isInstanceOf(BusinessException.class)
@@ -700,9 +703,8 @@ class GeneracionDocumentoServiceTest {
         borrador.setTipo(TipoDocumento.PDF);
         borrador.setEstado(EstadoDocumento.PENDIENTE);
         borrador.setContenido(new byte[]{1, 2, 3});
-        given(documentoRepository
-                .findFirstByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNullOrderByFechaSubidaDesc(
-                        1L, 27L, "Acta de Inicio")).willReturn(Optional.of(borrador));
+        given(documentoRepository.borradoresSinFirmar(1L, 27L, "Acta de Inicio", "01", Limit.of(1)))
+                .willReturn(List.of(borrador));
 
         assertThat(servicio.generar(1L, 27L, "ACTA_INICIO", null,
                 java.util.Map.of("cedulaSupervisor", "43.512.887")).documento().id()).isEqualTo(99L);
@@ -725,8 +727,7 @@ class GeneracionDocumentoServiceTest {
         subetapa.setId(27L);
         subetapa.setCodigo("3.4");
         given(subetapaRepository.findByIdAndEtapaContratoId(27L, 1L)).willReturn(Optional.of(subetapa));
-        given(documentoRepository.existsByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNotNull(
-                1L, 27L, "Informe de Supervisión")).willReturn(false, true);
+        given(documentoRepository.existeFirmado(1L, 27L, "Informe de Supervisión", "01")).willReturn(false, true);
         given(ollamaClient.generarSinCompetir(anyString(), anyInt(), any(), any())).willReturn("Se revisó la factura.");
 
         assertThatThrownBy(() -> servicio.generar(1L, 27L, "INFORME_SUPERVISION", "revisé la factura"))
@@ -743,13 +744,12 @@ class GeneracionDocumentoServiceTest {
         subetapa.setCodigo("3.4");
         given(subetapaRepository.findByIdAndEtapaContratoId(27L, 1L)).willReturn(Optional.of(subetapa));
         java.util.concurrent.atomic.AtomicReference<Documento> primero = new java.util.concurrent.atomic.AtomicReference<>();
-        given(documentoRepository
-                .findFirstByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNullOrderByFechaSubidaDesc(
-                        1L, 27L, "Informe de Supervisión")).willAnswer(i -> {
+        given(documentoRepository.borradoresSinFirmar(1L, 27L, "Informe de Supervisión", "01", Limit.of(1)))
+                .willAnswer(i -> {
                     // Una búsqueda lenta abre la ventana en la que, sin el
                     // cerrojo, la otra petición también la hacía antes del guardado.
                     Thread.sleep(200);
-                    return Optional.ofNullable(primero.get());
+                    return Optional.ofNullable(primero.get()).stream().toList();
                 });
         given(documentoRepository.save(any(Documento.class))).willAnswer(i -> {
             Documento d = i.getArgument(0);
@@ -765,6 +765,141 @@ class GeneracionDocumentoServiceTest {
         ArgumentCaptor<Documento> guardados = ArgumentCaptor.forClass(Documento.class);
         verify(documentoRepository, org.mockito.Mockito.times(2)).save(guardados.capture());
         assertThat(guardados.getAllValues()).allSatisfy(d -> assertThat(d).isSameAs(primero.get()));
+    }
+
+    // ── Varios Informes de Supervisión por contrato (31-12-2026) ────────────
+
+    @Test
+    void elInformeLlevaSuNumeroConDosCifrasEnElNombreYEnElDocumento() {
+        servicio.generar(1L, null, "INFORME_SUPERVISION", null,
+                Map.of("informeNumero", "2", "periodoHasta", "31/12/2026"));
+
+        Documento guardado = documentoGuardado();
+        assertThat(guardado.getNombre()).isEqualTo("Informe de Supervisión Nro. 02 — CO1.PCCNTR.7986334");
+        assertThat(guardado.getNumeroInforme()).isEqualTo("02");
+        assertThat(guardado.getPeriodoHasta()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(textoDelPdf()).contains("INFORME DE SUPERVISIÓN NRO. 02");
+        assertThat(registro()).startsWith("Informe de Supervisión Nro. 02 (GCCON-F-031) generado");
+    }
+
+    @Test
+    void conElInformeUnoFirmadoSePuedeHacerElDosPeroNoOtroUno() {
+        Subetapa subetapa = new Subetapa();
+        subetapa.setId(27L);
+        subetapa.setCodigo("3.4");
+        given(subetapaRepository.findByIdAndEtapaContratoId(27L, 1L)).willReturn(Optional.of(subetapa));
+        given(documentoRepository.existeFirmado(1L, 27L, "Informe de Supervisión", "01")).willReturn(true);
+
+        assertThatThrownBy(() -> servicio.generar(1L, 27L, "INFORME_SUPERVISION", null, Map.of("informeNumero", "1")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Ya hay un «Informe de Supervisión Nro. 01» firmado")
+                .hasMessageContaining("póngale el número que sigue");
+        assertThat(servicio.generar(1L, 27L, "INFORME_SUPERVISION", null, Map.of("informeNumero", "02")).documento()
+                .numeroInforme()).isEqualTo("02");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1,01", "01,01", "No. 3,03", "12,12"})
+    void elNumeroDelInformeSeEscribeConDosCifras(String dado, String esperado) {
+        assertThat(GeneracionDocumentoService.numeroDeInforme(dado)).isEqualTo(esperado);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"primero", "0", "00", "1 de 3"})
+    void unNumeroDeInformeQueNoSeEntiendeDiceComoEscribirlo(String dado) {
+        assertThatThrownBy(() -> GeneracionDocumentoService.numeroDeInforme(dado))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("con cifras: 01 para el primero");
+    }
+
+    // ── Fotos de evidencia dentro del documento ─────────────────────────────
+
+    private Documento fotoGuardada(long id, Contrato suyo, TipoDocumento tipo, byte[] contenido) {
+        Documento d = new Documento();
+        d.setId(id);
+        d.setContrato(suyo);
+        d.setNombre("Evidencia fotográfica 3.2 — bodega.jpg");
+        d.setTipo(tipo);
+        d.setContenido(contenido);
+        given(documentoRepository.findById(id)).willReturn(Optional.of(d));
+        return d;
+    }
+
+    private static Map<String, List<List<String>>> evidencia(String... evidencias) {
+        return Map.of("obligacionesGenerales", java.util.Arrays.stream(evidencias)
+                .map(e -> List.of("Ejecutar el objeto.", "Se recibió el material.", e)).toList());
+    }
+
+    @Test
+    void laFotoCitadaSeIncrustaEnElPdfYSuMarcaNoSeLee() throws Exception {
+        fotoGuardada(123L, contrato, TipoDocumento.IMAGEN, RedactorDeDocumentosTest.foto(2400, 1800).jpeg());
+
+        servicio.generar(1L, null, "INFORME_SUPERVISION", null, null, evidencia("[[foto:123]]"), true);
+
+        assertThat(textoDelPdf()).doesNotContain("foto:123").doesNotContain("[[");
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(documentoGuardado().getContenido())) {
+            int mayor = 0;
+            for (var pagina : pdf.getPages()) {
+                for (var nombre : pagina.getResources().getXObjectNames()) {
+                    if (pagina.getResources().getXObject(nombre)
+                            instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject img) {
+                        mayor = Math.max(mayor, img.getWidth());
+                    }
+                }
+            }
+            assertThat(mayor).isEqualTo(1200);
+        }
+    }
+
+    @Test
+    void unaFotoAjenaQueNoEsImagenOQueNoSeAbreSeRechazaDiciendoDondeEsta() {
+        Contrato ajeno = new Contrato();
+        ajeno.setId(2L);
+        fotoGuardada(5L, ajeno, TipoDocumento.IMAGEN, new byte[]{1});
+        fotoGuardada(6L, contrato, TipoDocumento.PDF, new byte[]{1});
+        fotoGuardada(7L, contrato, TipoDocumento.IMAGEN, new byte[]{1, 2, 3});
+
+        for (var caso : Map.of("[[foto:5]]", "no está entre los documentos de este contrato",
+                "[[foto:99]]", "no está entre los documentos de este contrato",
+                "[[foto:6]]", "no es una imagen", "[[foto:7]]", "no se puede abrir").entrySet()) {
+            assertThatThrownBy(() -> servicio.generar(1L, null, "INFORME_SUPERVISION", null, null,
+                    evidencia("Factura", caso.getKey()), true))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("«Obligaciones generales del contratista», fila 2")
+                    .hasMessageContaining(caso.getValue());
+        }
+        verify(documentoRepository, never()).save(any());
+    }
+
+    @Test
+    void masDeDosFotosPorFilaOMasDeOchoPorInformeSeRechazan() {
+        assertThatThrownBy(() -> servicio.generar(1L, null, "INFORME_SUPERVISION", null, null,
+                evidencia("[[foto:1]][[foto:2]][[foto:3]]"), true))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("tiene 3 fotos y caben 2");
+        assertThatThrownBy(() -> servicio.generar(1L, null, "INFORME_SUPERVISION", null, null,
+                evidencia("[[foto:1]][[foto:2]]", "[[foto:1]][[foto:2]]", "[[foto:1]][[foto:2]]",
+                        "[[foto:1]][[foto:2]]", "[[foto:1]]"), true))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("lleva 9 fotos y admite hasta 8");
+    }
+
+    // ── El borrador en Word ─────────────────────────────────────────────────
+
+    @Test
+    void elBorradorEnWordLlevaLasObservacionesRevisadasSinGuardarNiLlamarAlModelo() throws Exception {
+        var word = servicio.borradorEnWord(1L, "INFORME_SUPERVISION", "Se recibieron 30 ítems.",
+                Map.of("informeNumero", "1", "numeroFactura", "FE18352"), null);
+
+        assertThat(word.nombre())
+                .isEqualTo("Informe de Supervisión Nro. 01 — CO1.PCCNTR.7986334 (borrador sin firmar)");
+        assertThat(WordInstitucionalTest.texto(word.contenido()))
+                .contains("Se recibieron 30 ítems.").contains("FE18352").contains(WordInstitucional.AVISO);
+        verifyNoInteractions(ollamaClient, registroService);
+        verify(documentoRepository, never()).save(any());
+    }
+
+    @Test
+    void laHojaDeReciboNoSeEntregaEnWordYLoDice() {
+        assertThatThrownBy(() -> servicio.borradorEnWord(1L, "ACTA_RECIBO", null, null, null))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("hoja de cálculo");
     }
 
     // ── Tablas fila por fila (30-09-2026) ───────────────────────────────────

@@ -119,24 +119,30 @@ public final class RedactorDeDocumentos {
      */
     private static Map<String, String> conLoQueSabeElContrato(Contrato c, Map<String, String> datos) {
         Map<String, String> completo = new LinkedHashMap<>(datos);
-        siFalta(completo, "plazo", c.getPlazo());
-        siFalta(completo, "fechaAprobacionGarantias",
-                c.getFechaAprobacionGarantias() == null ? null : c.getFechaAprobacionGarantias().toString());
-        // El Informe Final los volvía a pedir aunque Gestión ya los hubiera
-        // registrado al crear el contrato.
-        siFalta(completo, "apoyoSupervision", c.getApoyoSupervision());
-        siFalta(completo, "fechaDesignacion",
-                c.getFechaDesignacion() == null ? null : c.getFechaDesignacion().toString());
+        loQueSabeElContrato(c).forEach((clave, valor) -> {
+            String dado = completo.get(clave);
+            if (dado == null || dado.isBlank()) {
+                completo.put(clave, valor);
+            }
+        });
         return completo;
     }
 
-    private static void siFalta(Map<String, String> datos, String clave, String delContrato) {
-        if (delContrato == null || delContrato.isBlank()) {
-            return;
-        }
-        String dado = datos.get(clave);
-        if (dado == null || dado.isBlank()) {
-            datos.put(clave, delContrato);
+    /** Los datos de los formatos que el contrato ya tiene registrados, por la clave de su campo. */
+    public static Map<String, String> loQueSabeElContrato(Contrato c) {
+        Map<String, String> sabe = new LinkedHashMap<>();
+        ponerSiHay(sabe, "plazo", c.getPlazo());
+        ponerSiHay(sabe, "fechaAprobacionGarantias", c.getFechaAprobacionGarantias());
+        // El Informe Final los volvía a pedir aunque Gestión ya los hubiera
+        // registrado al crear el contrato.
+        ponerSiHay(sabe, "apoyoSupervision", c.getApoyoSupervision());
+        ponerSiHay(sabe, "fechaDesignacion", c.getFechaDesignacion());
+        return sabe;
+    }
+
+    private static void ponerSiHay(Map<String, String> datos, String clave, Object delContrato) {
+        if (delContrato != null && !delContrato.toString().isBlank()) {
+            datos.put(clave, delContrato.toString());
         }
     }
 

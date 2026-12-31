@@ -18,8 +18,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -29,6 +31,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Genera el borrador (estado PENDIENTE) de un documento formal del supervisor.
@@ -140,18 +144,10 @@ public class GeneracionDocumentoService {
     public DocumentoGeneradoResponse generar(Long contratoId, Long subetapaId, String tipoClave, String notas,
                                              Map<String, String> datos, Map<String, List<List<String>>> tablas,
                                              boolean redactarConIa) {
-        PlantillaDocumentoIA plantilla = PlantillaDocumentoIA.CATALOGO.get(tipoClave);
-        if (plantilla == null) {
-            throw new BusinessException("Tipo de documento no reconocido: " + tipoClave);
-        }
-        Map<String, String> datosValidos = datosDeLaPlantilla(plantilla, datos);
-        Map<String, List<List<String>>> tablasValidas = tablasDeLaPlantilla(plantilla, tablas);
         // Antes de llamar al modelo: un error de los datos se corrige en el
         // formulario, y esperar minutos la redacción para enterarse era peor.
-        String incoherencia = RedactorDeDocumentos.incoherencia(plantilla, datosValidos, tablasValidas);
-        if (incoherencia != null) {
-            throw new BusinessException(incoherencia);
-        }
+        Pedido pedido = pedido(tipoClave, datos, tablas);
+        PlantillaDocumentoIA plantilla = pedido.plantilla();
         Contrato contrato = contratoService.buscar(contratoId);
         TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
 
@@ -171,18 +167,13 @@ public class GeneracionDocumentoService {
         // segundo borrador que la bandeja mostraba como «documento sin firmar».
         // Se mira antes de redactar, para no hacer esperar minutos a quien no
         // puede generar, y otra vez justo antes de guardar.
-        exigirQueNoHayaUnoFirmado(contrato, subetapa, plantilla);
+        exigirQueNoHayaUnoFirmado(contrato, subetapa, pedido);
+        Map<Long, BloqueDocumento.Foto> fotos = fotosCitadas(contrato, pedido);
 
         Observaciones obs = observaciones(plantilla, contrato, notas, redactarConIa);
-        LocalDate hoy = LocalDate.now(reloj);
-        List<BloqueDocumento> bloques = RedactorDeDocumentos.componer(plantilla, contrato, hoy, obs.texto(),
-                datosValidos, tablasValidas);
-
-        String firmante = contrato.getSupervisor() != null ? contrato.getSupervisor().getNombre() : null;
-        String origen = obs.conIa() ? "Generado en SICOT con apoyo del Copiloto IA" : "Generado en SICOT";
-        byte[] pdf = pdfInstitucional.generar(new DocumentoFormal(plantilla.formato(),
-                plantilla.nombre() + " — " + contrato.getNumeroContrato(), contrato.getNumeroContrato(),
-                firmante, origen, bloques, contrato.getSupervisor() != null ? contrato.getSupervisor().getId() : null));
+        DocumentoFormal formal = documentoFormal(contrato, pedido, obs.texto(), fotos,
+                obs.conIa() ? "Generado en SICOT con apoyo del Copiloto IA" : "Generado en SICOT");
+        byte[] pdf = pdfInstitucional.generar(formal);
 
         // Un borrador de este formato sin firmar en la misma subetapa es un
         // intento anterior que no llegó a firmarse (en el teléfono la conexión
@@ -206,28 +197,29 @@ public class GeneracionDocumentoService {
         Documento guardado;
         boolean reutilizado;
         synchronized (cerrojo(contrato.getId(), subetapa, plantilla)) {
-            exigirQueNoHayaUnoFirmado(contrato, subetapa, plantilla);
+            exigirQueNoHayaUnoFirmado(contrato, subetapa, pedido);
             Documento documento = null;
             if (subetapa != null) {
-                documento = documentoRepository
-                        .findFirstByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNullOrderByFechaSubidaDesc(
-                                contrato.getId(), subetapa.getId(), plantilla.nombre())
-                        .orElse(null);
+                documento = documentoRepository.borradoresSinFirmar(contrato.getId(), subetapa.getId(),
+                        plantilla.nombre(), pedido.numeroQueOcupa(), Limit.of(1)).stream().findFirst().orElse(null);
             }
             reutilizado = documento != null;
             if (documento == null) {
                 documento = new Documento();
                 documento.setContrato(contrato);
                 documento.setSubetapa(subetapa);
-                documento.setNombre(plantilla.nombre() + " — " + contrato.getNumeroContrato());
             } else {
                 log.info("Se regenera el borrador {} de '{}' sin firmar en la subetapa {}.",
                         documento.getId(), plantilla.nombre(), subetapa.getCodigo());
-                // El nombre se recalcula: si Gestión corrigió el número del
-                // contrato, el borrador guardaba el viejo y el expediente y la
-                // descarga lo seguían mostrando aunque el PDF ya llevara el nuevo.
-                documento.setNombre(plantilla.nombre() + " — " + contrato.getNumeroContrato());
             }
+            // El nombre se recalcula también al regenerar: si Gestión corrigió
+            // el número del contrato, el borrador guardaba el viejo y el
+            // expediente y la descarga lo seguían mostrando aunque el PDF ya
+            // llevara el nuevo.
+            documento.setNombre(formal.titulo());
+            documento.setNumeroInforme(pedido.numero());
+            documento.setPeriodoHasta(plantilla.llevaNumero()
+                    ? RedactorDeDocumentos.leerFecha(pedido.datos().get("periodoHasta")) : null);
             documento.setTipo(TipoDocumento.PDF);
             documento.setContentType("application/pdf");
             documento.setContenido(pdf);
@@ -242,11 +234,11 @@ public class GeneracionDocumentoService {
             guardado = documentoRepository.save(documento);
         }
 
-        int pendientes = RedactorDeDocumentos.contarPendientes(bloques);
+        int pendientes = RedactorDeDocumentos.contarPendientes(formal.bloques());
         registroService.registrar(contrato, "DOCUMENTO_GENERADO",
-                plantilla.nombre() + " (" + plantilla.codigo() + ") " + (reutilizado ? "regenerado" : "generado")
+                pedido.nombre() + " (" + plantilla.codigo() + ") " + (reutilizado ? "regenerado" : "generado")
                         + " por SICOT con los datos del contrato"
-                        + aportes(datosValidos, tablasValidas)
+                        + aportes(pedido.datos(), pedido.tablas())
                         + obs.descripcion()
                         + (subetapa != null ? " en la subetapa " + subetapa.getCodigo() : "")
                         + "; queda pendiente de firma"
@@ -256,11 +248,165 @@ public class GeneracionDocumentoService {
                 obs.motivoNotasTalCual(), co.sena.sicot.service.HuellaDeDocumento.calcular(pdf));
     }
 
-    private void exigirQueNoHayaUnoFirmado(Contrato contrato, Subetapa subetapa, PlantillaDocumentoIA plantilla) {
-        if (subetapa != null && documentoRepository.existsByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNotNull(
-                contrato.getId(), subetapa.getId(), plantilla.nombre())) {
-            throw new BusinessException("Ya hay un «" + plantilla.nombre() + "» firmado en la subetapa "
-                    + subetapa.getCodigo() + ". Un documento firmado no se reemplaza generando otro.");
+    /**
+     * El mismo documento en Word, sin firmar y sin guardarlo: para corregirlo a
+     * mano o enseñarlo antes de firmar. El documento oficial es el PDF firmado.
+     *
+     * <p>No llama nunca al modelo: las observaciones llegan ya revisadas, y
+     * redactarlas otra vez daría en el Word un texto distinto del que el
+     * supervisor acaba de leer.
+     */
+    public BorradorEnWord borradorEnWord(Long contratoId, String tipoClave, String observaciones,
+                                         Map<String, String> datos, Map<String, List<List<String>>> tablas) {
+        Pedido pedido = pedido(tipoClave, datos, tablas);
+        PlantillaDocumentoIA plantilla = pedido.plantilla();
+        if (!plantilla.seEscribeEnWord()) {
+            throw new BusinessException("El formato «" + plantilla.nombre() + "» es una hoja de cálculo y SICOT no lo"
+                    + " entrega en Word. Descargue el borrador en PDF.");
+        }
+        Contrato contrato = contratoService.buscar(contratoId);
+        String obs = plantilla.llevaObservaciones() && observaciones != null && !observaciones.isBlank()
+                ? observaciones.strip() : null;
+        DocumentoFormal formal = documentoFormal(contrato, pedido, obs, fotosCitadas(contrato, pedido),
+                "Generado en SICOT");
+        return new BorradorEnWord(formal.titulo() + " (borrador sin firmar)", WordInstitucional.generar(formal));
+    }
+
+    /** Un borrador en Word y el nombre con que se descarga, sin extensión. */
+    public record BorradorEnWord(String nombre, byte[] contenido) {
+    }
+
+    /**
+     * Lo que se pide, ya comprobado: el formato, sus datos y sus tablas.
+     *
+     * @param numero número del informe con dos cifras, o {@code null} si el
+     *               formato no lo lleva o no se dio.
+     */
+    private record Pedido(PlantillaDocumentoIA plantilla, Map<String, String> datos,
+                          Map<String, List<List<String>>> tablas, String numero) {
+        /** El lugar que ocupa entre los del contrato: sin número, el primero. */
+        String numeroQueOcupa() {
+            return numero != null ? numero : "01";
+        }
+
+        /** «Informe de Supervisión Nro. 02», «Acta de Recibo a Satisfacción de Bienes». */
+        String nombre() {
+            return plantilla.nombre() + (numero != null ? " Nro. " + numero : "");
+        }
+    }
+
+    private static Pedido pedido(String tipoClave, Map<String, String> datos, Map<String, List<List<String>>> tablas) {
+        PlantillaDocumentoIA plantilla = PlantillaDocumentoIA.CATALOGO.get(tipoClave);
+        if (plantilla == null) {
+            throw new BusinessException("Tipo de documento no reconocido: " + tipoClave);
+        }
+        Map<String, String> datosValidos = datosDeLaPlantilla(plantilla, datos);
+        Map<String, List<List<String>>> tablasValidas = tablasDeLaPlantilla(plantilla, tablas);
+        String numero = null;
+        if (plantilla.llevaNumero() && datosValidos.containsKey("informeNumero")) {
+            numero = numeroDeInforme(datosValidos.get("informeNumero"));
+            // En el documento sale igual que en el nombre: «01», no «1».
+            datosValidos.put("informeNumero", numero);
+        }
+        String incoherencia = RedactorDeDocumentos.incoherencia(plantilla, datosValidos, tablasValidas);
+        if (incoherencia != null) {
+            throw new BusinessException(incoherencia);
+        }
+        return new Pedido(plantilla, datosValidos, tablasValidas, numero);
+    }
+
+    /** «1», «No. 1» o «01» → «01». Lo que no es un número de informe se rechaza con lo que hay que escribir. */
+    static String numeroDeInforme(String dado) {
+        Matcher m = NUMERO_DE_INFORME.matcher(dado);
+        int numero = m.matches() ? Integer.parseInt(m.group(1)) : 0;
+        if (numero < 1) {
+            throw new BusinessException("El número del informe de supervisión se escribe con cifras: 01 para el"
+                    + " primero, 02 para el segundo.");
+        }
+        return "%02d".formatted(numero);
+    }
+
+    private static final Pattern NUMERO_DE_INFORME = Pattern.compile("\\D*(\\d{1,3})\\D*");
+
+    private DocumentoFormal documentoFormal(Contrato contrato, Pedido pedido, String observaciones,
+                                            Map<Long, BloqueDocumento.Foto> fotos, String origen) {
+        List<BloqueDocumento> bloques = RedactorDeDocumentos.componer(pedido.plantilla(), contrato,
+                LocalDate.now(reloj), observaciones, pedido.datos(), pedido.tablas(), fotos);
+        var supervisor = contrato.getSupervisor();
+        return new DocumentoFormal(pedido.plantilla().formato(),
+                pedido.nombre() + " — " + contrato.getNumeroContrato(), contrato.getNumeroContrato(),
+                supervisor != null ? supervisor.getNombre() : null, origen, bloques,
+                supervisor != null ? supervisor.getId() : null);
+    }
+
+    /** Fotos por fila: dos verticales con su texto son lo que cabe en una celda sin pasar de media página. */
+    static final int MAX_FOTOS_POR_FILA = 2;
+    /** Fotos por documento: con más, el PDF deja de caber en lo que admite el SECOP II. */
+    static final int MAX_FOTOS = 8;
+
+    /**
+     * Las fotos que citan las celdas de evidencia, reducidas. Solo valen las
+     * imágenes de ESTE contrato: la marca lleva un id, y sin la comprobación un
+     * supervisor podría poner en su informe la foto de un contrato ajeno.
+     */
+    private Map<Long, BloqueDocumento.Foto> fotosCitadas(Contrato contrato, Pedido pedido) {
+        Map<Long, String> citadas = new LinkedHashMap<>();
+        int total = 0;
+        for (PlantillaDocumentoIA.TablaDelDocumento tabla : pedido.plantilla().tablas()) {
+            List<List<String>> filas = pedido.tablas().getOrDefault(tabla.clave(), List.of());
+            for (int f = 0; f < filas.size(); f++) {
+                int deLaFila = 0;
+                for (int c = 0; c < tabla.columnas().size(); c++) {
+                    if (!tabla.columnas().get(c).admiteFotos()) {
+                        continue;
+                    }
+                    for (Long id : RedactorDeDocumentos.fotosCitadas(filas.get(f).get(c))) {
+                        citadas.putIfAbsent(id, "«" + tabla.etiqueta() + "», fila " + (f + 1));
+                        deLaFila++;
+                    }
+                }
+                if (deLaFila > MAX_FOTOS_POR_FILA) {
+                    throw new BusinessException("En «" + tabla.etiqueta() + "», la fila " + (f + 1) + " tiene "
+                            + deLaFila + " fotos y caben " + MAX_FOTOS_POR_FILA + ". Quite las que sobran.");
+                }
+                total += deLaFila;
+            }
+        }
+        if (total > MAX_FOTOS) {
+            throw new BusinessException("El documento lleva " + total + " fotos y admite hasta " + MAX_FOTOS
+                    + ". Deje las que mejor muestran la entrega; las demás siguen en Documentos.");
+        }
+        Map<Long, BloqueDocumento.Foto> fotos = new HashMap<>();
+        // Una por una: cada original pesa varios megas y se suelta al reducirla.
+        citadas.forEach((id, donde) -> fotos.put(id, fotoDelContrato(contrato, id, donde)));
+        return fotos;
+    }
+
+    private BloqueDocumento.Foto fotoDelContrato(Contrato contrato, Long id, String donde) {
+        Documento foto = documentoRepository.findById(id)
+                .filter(d -> d.getContrato() != null && contrato.getId().equals(d.getContrato().getId()))
+                .orElseThrow(() -> new BusinessException("La foto de " + donde + " no está entre los documentos de"
+                        + " este contrato. Quítela de la fila y agréguela de nuevo."));
+        if (foto.getTipo() != TipoDocumento.IMAGEN || foto.getContenido() == null) {
+            throw new BusinessException("Lo que citó como foto en " + donde + " («" + foto.getNombre()
+                    + "») no es una imagen. Quítelo de la fila y agregue una foto.");
+        }
+        try {
+            return FotosDeEvidencia.reducir(foto.getContenido());
+        } catch (IOException | RuntimeException e) {
+            log.warn("No se pudo leer la foto {} para el documento: {}", id, e.getMessage());
+            throw new BusinessException("La foto «" + foto.getNombre() + "» de " + donde + " no se puede abrir."
+                    + " Quítela de la fila, o cárguela de nuevo en Documentos y agréguela otra vez.");
+        }
+    }
+
+    private void exigirQueNoHayaUnoFirmado(Contrato contrato, Subetapa subetapa, Pedido pedido) {
+        if (subetapa != null && documentoRepository.existeFirmado(contrato.getId(), subetapa.getId(),
+                pedido.plantilla().nombre(), pedido.numeroQueOcupa())) {
+            throw new BusinessException("Ya hay un «" + pedido.nombre() + "» firmado en la subetapa "
+                    + subetapa.getCodigo() + ". Un documento firmado no se reemplaza generando otro."
+                    + (pedido.plantilla().llevaNumero()
+                            ? " Si es el informe de otro periodo, póngale el número que sigue." : ""));
         }
     }
 

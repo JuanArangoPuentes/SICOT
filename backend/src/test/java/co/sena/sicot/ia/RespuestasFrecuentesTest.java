@@ -169,7 +169,7 @@ class RespuestasFrecuentesTest {
         Instant subida = LocalDate.of(2026, 10, 1).atTime(10, 0).atZone(BOGOTA).toInstant();
         DocumentoResponse cargado = new DocumentoResponse(2L, 1L, 21L, null, null, null, "Acta de Inicio firmada",
                 TipoDocumento.PDF, EstadoDocumento.PENDIENTE, 10L, false, null, null, null, null, "Alex", subida, null,
-                null, null);
+                null, null, null, null);
 
         String r = frecuentes.responder("¿qué documentos tengo?", ETAPAS, () -> List.of(cargado)).orElseThrow()
                 .respuesta().respuesta();
@@ -200,7 +200,7 @@ class RespuestasFrecuentesTest {
                                                Instant fechaFirma) {
         return new DocumentoResponse(1L, 1L, subetapaId, null, codigo, nombreFormato, "archivo", tipo,
                 EstadoDocumento.APROBADO, 10L, false, fechaFirma == null ? null : "f1", fechaFirma, null, null,
-                "Alex", fechaFirma, null, null, null);
+                "Alex", fechaFirma, null, null, null, null, null);
     }
 
     @Test

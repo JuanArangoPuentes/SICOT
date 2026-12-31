@@ -154,6 +154,10 @@ class MatrizDeAutorizacionIntegrationTest extends PruebaDeIntegracion {
                     "/api/contratos/{C}/documentos/{D}/verificacion", TODOS),
             r("POST", "/api/contratos/{contratoId}/documentos/generar", "/api/contratos/{C}/documentos/generar",
                     SUPERVISOR_Y_ADMIN),
+            r("POST", "/api/contratos/{contratoId}/documentos/borrador-word",
+                    "/api/contratos/{C}/documentos/borrador-word", SUPERVISOR_Y_ADMIN),
+            r("GET", "/api/contratos/{contratoId}/documentos/datos-recordados",
+                    "/api/contratos/{C}/documentos/datos-recordados", TODOS),
             r("POST", "/api/contratos/{contratoId}/documentos/{id}/firmar",
                     "/api/contratos/{C}/documentos/{D}/firmar", SOLO_SUPERVISOR),
             // Copiloto

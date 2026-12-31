@@ -101,7 +101,8 @@ public class IAController {
                                                         col.ejemplo(), col.delContrato(), col.admiteFotos()))
                                                 .toList(),
                                         conTodasSusCeldas(t), t.avisoDeSugeridas(), t.opcional()))
-                                .toList()))
+                                .toList(),
+                        p.seEscribeEnWord()))
                 .toList();
     }
 

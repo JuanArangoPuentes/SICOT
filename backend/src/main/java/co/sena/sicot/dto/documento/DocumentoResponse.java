@@ -4,6 +4,7 @@ import co.sena.sicot.entity.enums.EstadoDocumento;
 import co.sena.sicot.entity.enums.TipoDocumento;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 /**
  * Vista de un documento para el cliente.
@@ -40,6 +41,13 @@ public record DocumentoResponse(
         Instant capturaFecha,
         /** Dónde se tomó la foto, según su GPS. Las dos o ninguna; {@code null} si no lo trae. */
         Double capturaLatitud,
-        Double capturaLongitud
+        Double capturaLongitud,
+        /**
+         * Número del Informe de Supervisión con dos cifras («01»). {@code null} en los demás documentos y en
+         * los informes anteriores a la V33: uno firmado sin número es el 01.
+         */
+        String numeroInforme,
+        /** Último día del periodo que cubre el informe; {@code null} si no se dio. */
+        LocalDate periodoHasta
 ) {
 }

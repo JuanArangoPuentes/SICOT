@@ -157,6 +157,19 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
     private static final Map<String, String> DEPENDE_DE = Map.of(
             "valorActual", "adicion", "fechaTerminacionActual", "prorroga");
 
+    /**
+     * Si un contrato lleva varios documentos de este formato, cada uno con su
+     * número: solo el Informe de Supervisión, que es periódico.
+     */
+    public boolean llevaNumero() {
+        return "INFORME_SUPERVISION".equals(clave);
+    }
+
+    /** Si SICOT lo sabe escribir en Word: todos menos la GIL-F-010, que es una hoja de cálculo. */
+    public boolean seEscribeEnWord() {
+        return formato.encabezado() != Encabezado.HOJA_DE_CALCULO;
+    }
+
     public static boolean esPorDocumento(String clave) {
         return POR_DOCUMENTO.contains(clave);
     }
@@ -178,6 +191,12 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
     public static String dependeDe(String clave) {
         return DEPENDE_DE.get(clave);
     }
+
+    /**
+     * El nombre con que empieza todo Informe de Supervisión en el expediente,
+     * lleve o no su número detrás. No choca con «Informe Final de Supervisión».
+     */
+    public static final String INFORME_DE_SUPERVISION = "Informe de Supervisión";
 
     private static final String GESTION_CONTRACTUAL = "GESTIÓN CONTRACTUAL";
 
@@ -367,7 +386,7 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                                     "contratista@correo.com")),
                     false),
             "INFORME_SUPERVISION", new PlantillaDocumentoIA(
-                    "INFORME_SUPERVISION", "GCCON-F-031", "Informe de Supervisión",
+                    "INFORME_SUPERVISION", "GCCON-F-031", INFORME_DE_SUPERVISION,
                     new FormatoInstitucional("GCCON-F-031", "V05", "GCCON-F-031 V05",
                             Encabezado.CLASIFICACION_EN_CELDAS, GESTION_CONTRACTUAL, "INFORME DE SUPERVISIÓN",
                             Familia.CALIBRI, 11f, LOGO_GCCON, paginaGccon(706.95f),

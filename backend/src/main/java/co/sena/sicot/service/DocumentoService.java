@@ -12,6 +12,7 @@ import co.sena.sicot.entity.enums.TipoDocumento;
 import co.sena.sicot.exception.BusinessException;
 import co.sena.sicot.exception.ResourceNotFoundException;
 import co.sena.sicot.ia.EstampaDeFirma;
+import co.sena.sicot.ia.PlantillaDocumentoIA;
 import co.sena.sicot.mapper.DocumentoMapper;
 import co.sena.sicot.repository.DocumentoRepository;
 import co.sena.sicot.repository.FirmaElectronicaRepository;
@@ -260,10 +261,7 @@ public class DocumentoService {
         // anterior y se firmaba después desde Documentos (revisión del
         // 24-09-2026). Solo aplica a lo generado por SICOT en una subetapa: dos
         // fotos de evidencia de la misma subetapa son perfectamente válidas.
-        if (documento.isGeneradoPorIa() && documento.getSubetapa() != null
-                && documentoRepository.existsByContratoIdAndSubetapaIdAndNombreAndFirmaIdIsNotNullAndIdNot(
-                        documento.getContrato().getId(), documento.getSubetapa().getId(),
-                        documento.getNombre(), documento.getId())) {
+        if (documento.isGeneradoPorIa() && documento.getSubetapa() != null && yaHayOtroFirmado(documento)) {
             throw new BusinessException("Ya hay un «" + documento.getNombre() + "» firmado en esta subetapa. "
                     + "Un documento firmado no se reemplaza firmando otro.");
         }
@@ -356,6 +354,24 @@ public class DocumentoService {
                         + firmaDeSicot.map(f -> " Firma criptográfica de SICOT (" + f.algoritmo()
                                 + ", clave " + f.huellaClave() + ").").orElse(""));
         return DocumentoMapper.toResponse(guardado);
+    }
+
+    /**
+     * ¿Hay en la subetapa otro documento firmado que sea el mismo que este? El
+     * Informe de Supervisión se compara por su número y no por el nombre: uno
+     * firmado antes de que los informes llevaran número («Informe de
+     * Supervisión — CO1…») es el 01, y firmar «… Nro. 01 — CO1…» dejaría dos.
+     */
+    private boolean yaHayOtroFirmado(Documento documento) {
+        Long contratoId = documento.getContrato().getId();
+        Long subetapaId = documento.getSubetapa().getId();
+        String informe = PlantillaDocumentoIA.INFORME_DE_SUPERVISION;
+        if (documento.getNombre().startsWith(informe)) {
+            return documentoRepository.existeFirmado(contratoId, subetapaId, informe,
+                    documento.getNumeroInforme() != null ? documento.getNumeroInforme() : "01");
+        }
+        return documentoRepository.existsByContratoIdAndSubetapaIdAndNombreAndFirmaIdIsNotNullAndIdNot(
+                contratoId, subetapaId, documento.getNombre(), documento.getId());
     }
 
     /**

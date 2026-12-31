@@ -134,7 +134,8 @@ public class SecurityConfig {
                     // verificarAccesoAlContrato): solo el que tiene asignado.
                     auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/documentos")
                             .hasAnyRole("SUPERVISOR", "GESTION", "ADMINISTRADOR");
-                    auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/documentos/generar")
+                    auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/documentos/generar",
+                                    "/api/contratos/*/documentos/borrador-word")
                             .hasAnyRole("SUPERVISOR", "ADMINISTRADOR");
                     // Firmar es solo del SUPERVISOR: los documentos de un contrato
                     // los firma su supervisor asignado (DocumentoService.firmar lo

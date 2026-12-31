@@ -145,6 +145,92 @@ class UnSoloDocumentoFirmadoPorPasoIntegrationTest extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.message", containsString("Ya hay un")));
     }
 
+    /**
+     * El Informe de Supervisión es periódico: con el 01 firmado se hace el 02,
+     * y el 01 no se repite (31-12-2026). El firmado sin número, de antes de la
+     * V33, cuenta como el 01.
+     */
+    @Test
+    void conElInformeUnoFirmadoSeHaceElDosYNoOtroUno() throws Exception {
+        firmar(generar());
+
+        generarCon("{\"informeNumero\":\"1\"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Ya hay un «Informe de Supervisión Nro. 01» firmado")));
+
+        JsonNode dos = objectMapper.readTree(generarCon("{\"informeNumero\":\"2\",\"periodoHasta\":\"30/06/2026\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre")
+                        .value("Informe de Supervisión Nro. 02 — CO1.PCCNTR.UN-SOLO-DOC"))
+                .andExpect(jsonPath("$.numeroInforme").value("02"))
+                .andExpect(jsonPath("$.periodoHasta").value("2026-06-30"))
+                .andReturn().getResponse().getContentAsString());
+        JsonNode otraVez = objectMapper.readTree(generarCon("{\"informeNumero\":\"02\"}").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(otraVez.get("id").asLong()).isEqualTo(dos.get("id").asLong());
+        firmar(otraVez);
+
+        mockMvc.perform(get("/api/contratos/{c}/documentos", contratoId)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.numeroInforme == '02')].fechaFirma").isNotEmpty());
+    }
+
+    /** Un borrador sin número y el mismo ya numerado son un solo informe, no dos. */
+    @Test
+    void unBorradorSinNumeroSeVuelveElDelNumeroQueSeEscribe() throws Exception {
+        long id = generar().get("id").asLong();
+        generarCon("{\"informeNumero\":\"3\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value((int) id)).andExpect(jsonPath("$.numeroInforme").value("03"));
+        // Y con otro número ya no es ese: cada periodo tiene el suyo.
+        generarCon("{\"informeNumero\":\"4\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(org.hamcrest.Matchers.not((int) id)));
+    }
+
+    /** Lo del contrato vuelve en cualquier equipo; las cédulas y las cuentas no se guardan. */
+    @Test
+    void loQueSeEscribioDelContratoVuelveParaElSiguienteDocumento() throws Exception {
+        generarCon("{\"formaDePago\":\"Pagos parciales\",\"cedulaSupervisor\":\"1020304050\",\"numeroFactura\":\"FE1\"}")
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/contratos/{c}/documentos/datos-recordados", contratoId)
+                        .header("Authorization", "Bearer " + supervisor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.formaDePago").value("Pagos parciales"))
+                .andExpect(jsonPath("$.datos.length()").value(1))
+                .andExpect(jsonPath("$.tablas").isEmpty());
+    }
+
+    @Test
+    void elBorradorEnWordSeDescargaYNoDejaNadaEnElExpediente() throws Exception {
+        byte[] docx = mockMvc.perform(post("/api/contratos/{c}/documentos/borrador-word", contratoId)
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"INFORME_SUPERVISION\",\"notas\":\"Se recibió todo.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Disposition", containsString(".docx")))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(docx).startsWith('P', 'K');
+        assertThat(documentoRepository.listarPorContrato(contratoId)).isEmpty();
+    }
+
+    private void firmar(JsonNode generado) throws Exception {
+        mockMvc.perform(post("/api/contratos/{c}/documentos/{id}/firmar", contratoId, generado.get("id").asLong())
+                        .header("Authorization", "Bearer " + supervisor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"huellaRevisada\":\"" + generado.get("huellaDelBorrador").asString()
+                                + "\",\"contrasena\":\"Supervisor123*\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions generarCon(String datos) throws Exception {
+        return mockMvc.perform(post("/api/contratos/{c}/documentos/generar", contratoId)
+                .header("Authorization", "Bearer " + supervisor)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipo\":\"INFORME_SUPERVISION\",\"subetapaId\":" + subetapaId + ",\"datos\":" + datos + "}"));
+    }
+
     private JsonNode generar() throws Exception {
         String r = mockMvc.perform(post("/api/contratos/{c}/documentos/generar", contratoId)
                         .header("Authorization", "Bearer " + supervisor)
