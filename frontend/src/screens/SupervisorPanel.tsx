@@ -48,7 +48,7 @@ import {
   EmptyContractState,
   ErrorContratoState,
 } from '@/components/supervisor/EstadosSinContrato'
-import { SectionHeader, StageJourney, StatCard, type LiveAlert, type Stage } from '@/components/ui'
+import { Modal, SectionHeader, StageJourney, StatCard, type LiveAlert, type Stage } from '@/components/ui'
 import {
   AvatarIcon,
   IconBell,
@@ -63,11 +63,15 @@ import {
 import {
   ACTA_FIRMADA_Y_ENVIO,
   AI_GENERATED_DOCS,
+  CIERRE_DEL_CONTRATO,
+  CIERRE_DEL_PASO,
   HERRAMIENTA_POR_PASO,
+  SUBETAPA_DE_LAS_FOTOS,
   SUBETAPAS_CON_EVIDENCIA_FOTOGRAFICA,
-  TUTORIAL,
   FORMAL_DOCS,
 } from '@/data/contractFlow'
+import CuerpoPlegable from '@/components/supervisor/CuerpoPlegable'
+import FilaDeSubPaso, { idDeLaFila } from '@/components/supervisor/FilaDeSubPaso'
 import EvidenciaFotografica from '@/components/supervisor/EvidenciaFotografica'
 import ActaFirmadaYEnvio from '@/components/supervisor/ActaFirmadaYEnvio'
 import VerificacionSecop from '@/components/supervisor/VerificacionSecop'
@@ -84,7 +88,7 @@ import DatosDelDocumento, {
   tablasDelContrato,
 } from '@/components/supervisor/DatosDelDocumento'
 import RevisarAntesDeFirmar from '@/components/supervisor/RevisarAntesDeFirmar'
-import type { Step, Tab, ChatMsg } from '@/types/domain'
+import type { Step, SubStep, Tab, ChatMsg } from '@/types/domain'
 import type {
   AccionCopiloto,
   AuthResponse,
@@ -136,8 +140,12 @@ import { itemsDeLaBandeja } from '@/components/supervisor/itemsDeLaBandeja'
 import {
   DETALLE_PASO,
   TITULO_VISTA,
+  ESTADO_EN_PALABRAS,
+  bienvenidaDelContrato,
   claveDePaso,
   etiquetasDeBarra,
+  fraseDeLoQueSigue,
+  loQueSigue,
   pasoDeClave,
 } from '@/components/supervisor/recorridoDelContrato'
 import { mapEtapas } from '@/services/mappers'
@@ -145,6 +153,14 @@ import { diasEnPalabras, diasHasta, formatFecha, vigenciaEnPalabras } from '@/se
 
 /** Lo que el supervisor dio en el formulario de datos: los datos sueltos y las filas de las tablas. */
 type DatosParaGenerar = { campos: Record<string, string>; tablas: TablasDelDocumento }
+
+/**
+ * Por debajo de este ancho el Copiloto no cabe al lado del contrato y es una
+ * capa encima, que al entrar está cerrada: el supervisor abre el contrato para
+ * trabajar en él. El mismo 980 está en index.css (`.split-aside`).
+ */
+const COPILOTO_EN_CAPA = '(max-width: 980px)'
+const copilotoTapaElContrato = () => window.matchMedia?.(COPILOTO_EN_CAPA).matches ?? false
 
 export default function SupervisorPanel({
   vista,
@@ -201,15 +217,35 @@ export default function SupervisorPanel({
   // enlace. Ver docs/decisiones/ADR-007.
   const tab = vista
   const setTab = onCambiarVista
-  const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set([1]))
+  // Qué está abierto en el recorrido. Mientras el supervisor no toque nada, lo
+  // que le toca: el paso en curso y su primer sub-paso sin cerrar, que se
+  // calculan al pintar con el estado del servidor (ver `loQueSigue`). Hasta el
+  // 31-12-2026 era siempre el Paso 1, que le llega hecho.
+  //
+  // `null` es «no ha elegido pasos»; en el sub-paso, `undefined` es «no ha
+  // elegido» y `null` es «los cerró todos».
+  const [pasosElegidos, setPasosElegidos] = useState<Set<number> | null>(null)
+  const [subPasoElegido, setSubPasoElegido] = useState<string | null | undefined>(undefined)
+  // A dónde llevar la pantalla después de abrir algo por código. De un solo
+  // uso: abrir una fila con su propio botón no mueve nada, porque quien la
+  // pulsó ya la está mirando.
+  const [destino, setDestino] = useState<{ id: string; bloque: ScrollLogicalPosition } | null>(null)
   // Sube cada vez que el 2.2 guarda contactos o el 2.4 guarda fechas. Los dos
   // están montados a la vez y cada uno usa lo del otro en sus correos (el del
   // 2.4 va a los contactos del 2.2; el del 2.2 lista las fechas del 2.4): con
   // esto cada uno vuelve a pedir lo que guardó el otro, en vez de quedarse con
   // lo que leyó al abrirse.
   const [versionDelArranque, setVersionDelArranque] = useState(0)
-  const [activeSubStep, setActiveSubStep] = useState<string | null>(null)
   const [tutorialMode, setTutorialMode] = useState(false)
+  // El sub-paso cerrado que el supervisor quiere volver a abrir, y el de las
+  // fotos que va a cerrar sin haber cargado ninguna: los dos se confirman antes.
+  const [porCorregir, setPorCorregir] = useState<{ stepId: number; sub: SubStep } | null>(null)
+  const [corrigiendo, setCorrigiendo] = useState(false)
+  const [cierreSinFotos, setCierreSinFotos] = useState<{ stepId: number; subStepId: string } | null>(null)
+  // Por qué no se pudo cerrar un sub-paso, junto a su botón. Hasta el 31-12-2026
+  // se decía solo en el chat: con el Copiloto plegado —y en el teléfono, donde
+  // tapa el contrato, casi siempre lo está— el botón parecía no hacer nada.
+  const [falloEnFila, setFalloEnFila] = useState<{ subStepId: string; texto: string } | null>(null)
   const [procesandoFirma, setProcesandoFirma] = useState<string | null>(null)
   // Qué se está haciendo con el documento del sub-paso ocupado, para que el
   // botón diga «Generando…» o «Firmando…»: decía «Generando y firmando…»
@@ -320,7 +356,13 @@ export default function SupervisorPanel({
       .then((r) => setTieneFirma(r.tieneFirmaActiva))
       .catch(() => setTieneFirma(null))
   }, [])
-  const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([{ role: 'ai', text: TUTORIAL.welcome }])
+  const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([])
+  // El saludo habla de este contrato, así que espera a sus etapas. Se fija una
+  // vez: si cambiara con cada sub-paso, el primer mensaje de la conversación se
+  // reescribiría solo. Va aparte del chat porque no es parte de la conversación
+  // que se le manda al modelo (ver historialCopiloto.ts).
+  const [bienvenida, setBienvenida] = useState<string | null>(null)
+  if (bienvenida === null && steps.length > 0) setBienvenida(bienvenidaDelContrato(steps))
   // El chat solo CRECE: nunca se borra ni se reescribe un mensaje ya dicho.
   // Esa invariante estaba escrita veinticuatro veces como
   // `setChatMsgs((prev) => [...prev, …])`, y una sola de esas copias que
@@ -359,20 +401,28 @@ export default function SupervisorPanel({
   }, [esperandoALaIa])
   // El copiloto ocupa una columna alta y ancha a la derecha. Se puede plegar
   // cuando el supervisor quiere leer la ficha o las gráficas a ancho completo;
-  // vuelve a abrirse desde el botón de la cabecera.
-  const [copilotoAbierto, setCopilotoAbierto] = useState(true)
+  // vuelve a abrirse desde el botón de la cabecera. Donde no cabe al lado, tapa
+  // el contrato: por eso ahí empieza cerrado, y se cierra si la ventana se
+  // estrecha o la tableta se gira con él abierto.
+  const [copilotoAbierto, setCopilotoAbierto] = useState(() => !copilotoTapaElContrato())
+  useEffect(() => {
+    const consulta = window.matchMedia?.(COPILOTO_EN_CAPA)
+    const alCambiar = (e: MediaQueryListEvent) => {
+      if (e.matches) setCopilotoAbierto(false)
+    }
+    consulta?.addEventListener?.('change', alCambiar)
+    return () => consulta?.removeEventListener?.('change', alCambiar)
+  }, [])
+  /** Si está tapando el contrato, se aparta: lo que viene pasa en el contrato. */
+  const apartarElCopiloto = () => {
+    if (copilotoTapaElContrato()) setCopilotoAbierto(false)
+  }
   const descargandoDesdeElChat = useRef(false)
   // El avatar flotante lo abre aunque esté plegado: App ya llevó a la vista
   // Contrato, que es donde vive el panel.
   useEffect(() => {
     if (pedidosCopiloto > 0) setCopilotoAbierto(true)
   }, [pedidosCopiloto])
-  const chatEndRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [chatMsgs])
-
   // Precalentar el Copiloto en cuanto se abre el contrato.
   //
   // No pinta nada ni se espera: solo le pide al backend que vaya cargando el
@@ -478,13 +528,24 @@ export default function SupervisorPanel({
     recargar: recargarDocumentos,
   } = useRecursoDelContrato<DocumentoResponse[]>(contrato?.id ?? null, getDocumentosContrato, SIN_DOCUMENTOS)
 
+  // Lo que está abierto ahora mismo, con lo elegido o, si no ha elegido, con lo
+  // que le toca.
+  const sigue = loQueSigue(steps)
+  const pasosAbiertos = pasosElegidos ?? new Set(sigue ? [sigue.paso.id] : [])
+  const subPasoAbierto = subPasoElegido === undefined ? (sigue?.sub.id ?? null) : subPasoElegido
+
   const toggleStep = (id: number) => {
-    setExpandedSteps((prev) => {
-      const n = new Set(prev)
-      if (n.has(id)) n.delete(id)
-      else n.add(id)
-      return n
-    })
+    const n = new Set(pasosAbiertos)
+    if (n.has(id)) n.delete(id)
+    else n.add(id)
+    setPasosElegidos(n)
+  }
+
+  /** Abre un sub-paso, y su paso con él, y lleva la pantalla hasta su fila. */
+  const abrirSubPaso = (stepId: number, subStepId: string) => {
+    setPasosElegidos(new Set([stepId]))
+    setSubPasoElegido(subStepId)
+    setDestino({ id: idDeLaFila(subStepId), bloque: 'start' })
   }
 
   const getStats = (step: Step) => {
@@ -501,8 +562,8 @@ export default function SupervisorPanel({
     if (!step || !primeraPendiente) return
     setTab('contrato')
     setTutorialMode(true)
-    setActiveSubStep(primeraPendiente.id)
-    setExpandedSteps(new Set([stepId]))
+    abrirSubPaso(stepId, primeraPendiente.id)
+    apartarElCopiloto()
     // La guía sale de la plantilla del procedimiento, al instante; antes era
     // una pregunta al modelo por sub-paso (ver data/guiaSubPaso.ts).
     agregarAlChat({ role: 'ai', text: guiaDelSubPaso(step, primeraPendiente), origen: 'guia' })
@@ -733,6 +794,11 @@ export default function SupervisorPanel({
         : { ...s, subSteps: s.subSteps.map((ss) => (ss.id === subStepId ? { ...ss, completed: true } : ss)) },
     )
     setSteps(updated)
+    setFalloEnFila(null)
+    // Con qué se decide lo que sigue: lo que devuelva el servidor o, si no se
+    // pudo volver a leer, lo que se acaba de hacer aquí.
+    let recorrido = updated
+    let guardado = false
 
     // Persistir en el backend: el servidor recalcula porcentaje y estado de la etapa.
     // Si esta era la última subetapa del paso, además activa la primera subetapa
@@ -744,6 +810,7 @@ export default function SupervisorPanel({
         // cola y la lectura de abajo lo trae encima de la copia, rotulado
         // como pendiente de enviar (ADR-015).
         const enviado = await cambiarEstadoSubetapa(contrato.id, { id: sub.apiId, codigo: sub.id }, 'COMPLETADA')
+        guardado = true
         const pasoActualizado = updated.find((s) => s.id === stepId)
         const eraUltimaDelPaso = pasoActualizado?.subSteps.every((s) => s.completed)
         if (eraUltimaDelPaso) {
@@ -763,8 +830,9 @@ export default function SupervisorPanel({
             )
           }
         }
-        const etapas = await getEtapasContrato(contrato.id)
-        setSteps(mapEtapas(etapas))
+        const releidas = mapEtapas(await getEtapasContrato(contrato.id))
+        setSteps(releidas)
+        if (releidas.length > 0) recorrido = releidas
         if (enviado === null) {
           agregarAlChat({
             role: 'ai',
@@ -774,57 +842,78 @@ export default function SupervisorPanel({
           })
         }
       } catch (e) {
-        // No se guardó de verdad en el servidor — revertir el avance optimista
-        // en vez de dejar un porcentaje "completado" que un refresco borraría
-        // sin explicación.
-        setSteps(previo)
-        const mensaje = motivoDelServidor(e, 'No se pudo guardar el avance en el servidor.')
-        agregarAlChat({
-          role: 'ai',
-          text: `No pude registrar "${sub?.label ?? subStepId}" como completado: ${mensaje}. Vuelva a intentarlo.`,
-        })
-        return
+        if (!guardado) {
+          // No se guardó de verdad en el servidor — revertir el avance optimista
+          // en vez de dejar un porcentaje "completado" que un refresco borraría
+          // sin explicación.
+          setSteps(previo)
+          const mensaje = motivoDelServidor(e, 'No se pudo guardar el avance en el servidor.')
+          // El que no se cerró es el que sigue abierto, no el de después.
+          abrirSubPaso(stepId, subStepId)
+          setFalloEnFila({
+            subStepId,
+            texto: `No pude registrar "${sub.label}" como completado: ${mensaje}. Vuelva a intentarlo.`,
+          })
+          return
+        }
+        // El cierre sí quedó en el servidor; lo que falló fue abrir el paso que
+        // sigue o volver a leer las etapas. Decir «no pude registrarlo» era
+        // falso, y volver a intentarlo no encontraba nada que hacer.
+        console.error('El sub-paso se cerró, pero no se pudieron releer las etapas:', e)
       }
     }
-
-    // Avanzar dentro del tutorial del paso activo (cualquiera de los 6, no solo el 3)
-    if (tutorialMode) {
-      const pasoActual = updated.find((s) => s.id === stepId)
-      const orden = pasoActual?.subSteps.map((ss) => ss.id) ?? []
-      const idx = orden.indexOf(subStepId)
-      if (idx !== -1 && idx < orden.length - 1) {
-        const next = orden[idx + 1]
-        setActiveSubStep(next)
-        const nextSub = pasoActual?.subSteps.find((ss) => ss.id === next)
-        if (pasoActual && nextSub)
-          agregarAlChat({ role: 'ai', text: guiaDelSubPaso(pasoActual, nextSub), origen: 'guia' })
-      } else {
-        setActiveSubStep(null)
-        setTutorialMode(false)
-        // No se pisa `steps` aquí: el fetch de arriba (getEtapasContrato) ya trajo
-        // el estado real del servidor, incluida la activación del paso siguiente —
-        // sobrescribirlo con el snapshot local `updated` borraba esa activación.
-        const doneMsg = TUTORIAL[`step${stepId}done`] ?? `Ha completado el Paso ${stepId}.`
-        agregarAlChat({ role: 'ai', text: doneMsg })
-      }
-    }
+    pasarALoQueSigue(recorrido, stepId)
   }
 
-  // Punto de entrada del botón de cada sub-paso. Si es el último sub-paso
-  // pendiente del paso activo, en vez de completarlo de inmediato, primero le
-  // pide al supervisor que describa qué hizo/verificó en todo el paso y pasa
-  // esa descripción por el Copiloto para una revisión — recién con la
-  // confirmación explícita del supervisor después de leer la revisión se
-  // marca el paso como completado de verdad.
-  const handleActionSubStep = (stepId: number, subStepId: string) => {
+  // Cerrado un sub-paso, se abre el siguiente que falte: el primero sin cerrar
+  // del mismo paso o, si ya no queda ninguno, el del paso que siga.
+  //
+  // Hasta el 31-12-2026 se avanzaba por la posición —el de debajo, estuviera
+  // cerrado o no— y solo con el tutorial en marcha; al llegar al último de la
+  // lista se anunciaba «Ha completado el Paso 3» aunque quedaran otros sin
+  // cerrar por encima.
+  const pasarALoQueSigue = (recorrido: Step[], stepId: number) => {
+    const paso = recorrido.find((s) => s.id === stepId)
+    const enElMismoPaso = paso?.subSteps.find((ss) => !ss.completed)
+    if (paso && enElMismoPaso) {
+      abrirSubPaso(stepId, enElMismoPaso.id)
+      if (tutorialMode) agregarAlChat({ role: 'ai', text: guiaDelSubPaso(paso, enElMismoPaso), origen: 'guia' })
+      return
+    }
+    setTutorialMode(false)
+    const siguiente = loQueSigue(recorrido)
+    agregarAlChat({
+      role: 'ai',
+      text: `${CIERRE_DEL_PASO[stepId] ?? `Paso ${stepId} completo.`} ${
+        siguiente ? fraseDeLoQueSigue(siguiente) : CIERRE_DEL_CONTRATO
+      }`,
+    })
+    if (siguiente) abrirSubPaso(siguiente.paso.id, siguiente.sub.id)
+    else setSubPasoElegido(null)
+  }
+
+  // Punto de entrada del botón de cada sub-paso.
+  //
+  // Dos casos pasan antes por el Copiloto. El primero, cuando con este
+  // sub-paso el paso queda completo: se le pide al supervisor que cuente qué
+  // hizo en todo el paso, y la revisión de esa descripción es de apoyo. El
+  // segundo, cuando el documento lleva observaciones: salen de lo que él
+  // cuente, así que se le preguntan aunque al paso le falte algo por cerrar.
+  //
+  // «Con este el paso queda completo» se mira en el estado de los demás y no en
+  // la posición de este (ver `pasarALoQueSigue`).
+  const handleActionSubStep = (stepId: number, subStepId: string, sinFotosAceptado = false) => {
     const step = steps.find((s) => s.id === stepId)
-    const orden = step?.subSteps.map((ss) => ss.id) ?? []
-    const esUltimoSubPaso = orden.length > 0 && orden.indexOf(subStepId) === orden.length - 1
-    if (esUltimoSubPaso && step) {
-      const documento = AI_GENERATED_DOCS.has(subStepId)
-        ? FORMAL_DOCS.find((d) => d.subStepId === subStepId)?.name
-        : undefined
-      setRevisionPaso({ stepId, subStepId, listaParaConfirmar: false, documento })
+    const sub = step?.subSteps.find((ss) => ss.id === subStepId)
+    if (!step || !sub) return
+    if (subStepId === SUBETAPA_DE_LAS_FOTOS && !sinFotosAceptado && faltanLasFotos(step)) {
+      setCierreSinFotos({ stepId, subStepId })
+      return
+    }
+    const sinCerrar = step.subSteps.filter((ss) => ss.id !== subStepId && !ss.completed)
+    const formal = AI_GENERATED_DOCS.has(subStepId) ? FORMAL_DOCS.find((d) => d.subStepId === subStepId) : undefined
+    if (sinCerrar.length === 0) {
+      setRevisionPaso({ stepId, subStepId, listaParaConfirmar: false, documento: formal?.name })
       // La revisión espera en el chat: con el panel plegado, nada cambiaba en pantalla.
       setCopilotoAbierto(true)
       const resumenSubPasos = step.subSteps.map((ss) => `- ${ss.id} ${ss.label}`).join('\n')
@@ -834,7 +923,65 @@ export default function SupervisorPanel({
       })
       return
     }
+    if (formal?.llevaObservaciones) {
+      setRevisionPaso({ stepId, subStepId, listaParaConfirmar: false, documento: formal.name, cierraElPaso: false })
+      setCopilotoAbierto(true)
+      const faltan = sinCerrar.map((ss) => `- ${ss.id} ${ss.label}`).join('\n')
+      agregarAlChat({
+        role: 'ai',
+        text: `Cuénteme brevemente qué hizo o verificó: va en las observaciones de «${formal.name}». Escríbalo abajo y lo reviso con usted, o continúe sin observaciones con el botón.\n\nEn el Paso ${stepId} todavía están sin cerrar:\n${faltan}\n\nPuede firmar el documento ahora, pero el paso no queda completo hasta cerrarlos.`,
+      })
+      return
+    }
     ejecutarAccionSubPaso(stepId, subStepId)
+  }
+
+  // El 3.2 son las fotos. Cerrarlo sin ninguna casi siempre es un olvido, y
+  // después no se pueden volver a tomar: se pregunta, no se impide. Las del 3.1
+  // también cuentan, que es donde se toman al recibir. Si no se pudo consultar
+  // la lista de documentos no se afirma que falten.
+  const faltanLasFotos = (step: Step) => {
+    if (errorDocumentos || cargandoDocumentos) return false
+    const conFotos = new Set(
+      step.subSteps.filter((ss) => SUBETAPAS_CON_EVIDENCIA_FOTOGRAFICA.has(ss.id)).map((ss) => ss.apiId),
+    )
+    return !docsContrato.some((d) => d.tipo === 'IMAGEN' && d.subetapaId !== null && conFotos.has(d.subetapaId))
+  }
+
+  /** Lo del Paso 1 lo hicieron Contratación y Gestión: no es del supervisor corregirlo. */
+  const sePuedeCorregir = (stepId: number, sub: SubStep) =>
+    sub.completed &&
+    stepId > 1 &&
+    sub.apiId != null &&
+    !AI_GENERATED_DOCS.has(sub.id) &&
+    contrato?.estado !== 'FINALIZADO' &&
+    contrato?.estado !== 'CANCELADO'
+
+  // Volver a abrir un sub-paso cerrado por error. El servidor siempre lo ha
+  // admitido y lo deja escrito como corrección en el registro; lo que no había
+  // era un botón, y un «Marcar completado» pulsado sin querer no tenía vuelta
+  // atrás. Los que terminan en un documento firmado no se reabren: la firma no
+  // se deshace.
+  const corregirSubPaso = async () => {
+    if (!porCorregir || !contrato) return
+    const { stepId, sub } = porCorregir
+    if (!sub.apiId) return
+    setCorrigiendo(true)
+    try {
+      await cambiarEstadoSubetapa(contrato.id, { id: sub.apiId, codigo: sub.id }, 'EN_CURSO')
+      setSteps(mapEtapas(await getEtapasContrato(contrato.id)))
+      setPorCorregir(null)
+      abrirSubPaso(stepId, sub.id)
+      void onRefreshRegistros().catch(() => {})
+    } catch (e) {
+      setPorCorregir(null)
+      setFalloEnFila({
+        subStepId: sub.id,
+        texto: `No pude abrir otra vez el ${sub.id}: ${motivoDelServidor(e, 'el servidor no respondió')}. Vuelva a intentarlo.`,
+      })
+    } finally {
+      setCorrigiendo(false)
+    }
   }
 
   // Revisión de IA de la descripción del supervisor sobre lo que hizo en el
@@ -920,7 +1067,12 @@ export default function SupervisorPanel({
     const r = revisionPaso
     dejarLaRevisionEnCurso()
     setRevisionPaso(null)
-    if (r) ejecutarAccionSubPaso(r.stepId, r.subStepId, r.descripcion, undefined, r)
+    if (!r) return
+    // Sin documento de por medio, lo que sigue pasa en el contrato: el paso que
+    // se abre o el motivo por el que no se pudo cerrar. Con documento, los
+    // avisos de que se está armando van en el chat.
+    if (!r.documento) apartarElCopiloto()
+    ejecutarAccionSubPaso(r.stepId, r.subStepId, r.descripcion, undefined, r)
   }
 
   const cancelarRevision = (pedidoPorEscrito: boolean) => {
@@ -930,7 +1082,7 @@ export default function SupervisorPanel({
     if (pedidoPorEscrito && r)
       agregarAlChat({
         role: 'ai',
-        text: `De acuerdo, el Paso ${r.stepId} sigue abierto. Cuando quiera cerrarlo, vuelva a pulsar el botón de su último sub-paso.`,
+        text: `De acuerdo, el ${r.subStepId} sigue abierto. Cuando quiera cerrarlo, vuelva a pulsar su botón.`,
       })
   }
 
@@ -1003,36 +1155,37 @@ export default function SupervisorPanel({
   // Navigate to a specific sub-step from another view
   const goToSubStep = (subStepId: string, stepId: number) => {
     setTab('contrato')
-    setExpandedSteps((prev) => {
-      const n = new Set(prev)
-      n.add(stepId)
-      return n
-    })
-    setActiveSubStep(subStepId)
+    abrirSubPaso(stepId, subStepId)
     setTutorialMode(true)
+    apartarElCopiloto()
   }
 
-  // Llevar la pantalla hasta el sub-paso que se acaba de abrir.
+  // Llevar la pantalla hasta lo que se acaba de abrir.
   //
-  // `goToSubStep` cambiaba de pestaña, expandía el paso y lo marcaba como
-  // activo, pero dejaba el recorrido donde estuviera — casi siempre arriba del
-  // todo. En un monitor el sub-paso suele quedar a la vista igual; en un
-  // teléfono no: «Ir a firmar» en Documentos, o «Abrir la carga de fotos» del
-  // Copiloto, dejaban al supervisor ante los seis pasos plegados, teniendo que
+  // Sin esto, «Ir a firmar» en Documentos o «Abrir la carga de fotos» del
+  // Copiloto dejaban al supervisor ante los seis pasos plegados, teniendo que
   // buscar a mano a dónde lo acababan de llevar (visto en el emulador el
   // 08-10-2026). El sub-paso se pinta DESPUÉS de expandir su paso, así que se
-  // busca en el siguiente fotograma y no en el mismo.
+  // busca en el siguiente fotograma y no en el mismo. Y se olvida al llegar:
+  // volver de otra pestaña no puede mover la pantalla otra vez.
   useEffect(() => {
-    if (!activeSubStep || tab !== 'contrato') return
+    if (!destino || tab !== 'contrato') return
     const fotograma = requestAnimationFrame(() => {
-      document.querySelector('.substep-row.active-tutorial')?.scrollIntoView({ block: 'center' })
+      document.getElementById(destino.id)?.scrollIntoView({ block: destino.bloque })
+      setDestino(null)
     })
     return () => cancelAnimationFrame(fotograma)
-  }, [activeSubStep, tab])
+  }, [destino, tab])
 
   const irAPaso = (stepId: number) => {
     setTab('contrato')
-    setExpandedSteps(new Set([stepId]))
+    setPasosElegidos(new Set([stepId]))
+    // Con el paso, lo primero que le falte: abrir el Paso 4 y ver tres filas
+    // cerradas obliga a adivinar por cuál seguir.
+    const paso = steps.find((s) => s.id === stepId)
+    setSubPasoElegido(paso?.subSteps.find((ss) => !ss.completed)?.id ?? null)
+    setDestino({ id: claveDePaso(stepId), bloque: 'nearest' })
+    apartarElCopiloto()
   }
 
   // Lo que una respuesta del Copiloto ofrece abrir. Solo se llama cuando el
@@ -1314,28 +1467,23 @@ export default function SupervisorPanel({
               aria-label="Contrato en supervisión"
               value={contrato.id}
               onChange={(e) => onSeleccionarContrato(Number(e.target.value))}
-              style={{
-                fontSize: 12,
-                padding: '5px 8px',
-                width: 'auto',
-                minWidth: 220,
-                maxWidth: '100%',
-                fontFamily: 'var(--font-mono)',
-              }}
+              style={{ fontSize: 12.5, padding: '5px 8px', width: 'auto', minWidth: 220, maxWidth: 'min(100%, 460px)' }}
             >
-              {/* Los activos primero: son los que se supervisan; un borrador o
-                  uno cancelado se puede abrir, pero no es lo que se busca. */}
+              {/* Primero los que están en ejecución: son los que se supervisan;
+                  uno sin iniciar o cancelado se puede abrir, pero no es lo que
+                  se busca. Con el contratista, que es como se habla de ellos:
+                  tres números que solo cambian en la mitad no dicen cuál es. */}
               {[...contratos]
                 .sort((a, b) => (a.estado === 'ACTIVO' ? 0 : 1) - (b.estado === 'ACTIVO' ? 0 : 1))
                 .map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.numeroContrato}
-                    {c.estado !== 'ACTIVO' ? ` (${c.estado.toLowerCase()})` : ''}
+                    {[c.numeroContrato, c.contratista, ESTADO_EN_PALABRAS[c.estado]].filter(Boolean).join(' · ')}
                   </option>
                 ))}
             </select>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {contratos.filter((c) => c.estado === 'ACTIVO').length} activos de {contratos.length} asignados
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {contratos.length} contratos asignados · {contratos.filter((c) => c.estado === 'ACTIVO').length} en
+              ejecución
             </span>
           </>
         ) : undefined
@@ -1391,17 +1539,259 @@ export default function SupervisorPanel({
 
       {/* ── Contrato ── */}
       {tab === 'contrato' && (
-        <div className="split-panel" style={{ flex: 1, display: 'flex', overflow: 'hidden', minWidth: 0 }}>
-          <div style={{ flex: 1, overflowY: 'auto', padding: '16px 22px 26px', minWidth: 0 }}>
+        <div
+          className={`split-panel${copilotoAbierto ? ' con-copiloto' : ''}`}
+          style={{ flex: 1, display: 'flex', overflow: 'hidden', minWidth: 0 }}
+        >
+          <div
+            className="columna-del-contrato"
+            style={{ flex: 1, overflowY: 'auto', padding: '16px 22px 26px', minWidth: 0 }}
+          >
             {/* Recorrido del contrato — ocupa todo el ancho de la columna de
                   contenido, con la etapa actual marcada. */}
-            <div data-tour="progreso" style={{ marginBottom: 16 }}>
+            <div data-tour="progreso" style={{ marginBottom: 18 }}>
               <StageJourney
                 stages={stages}
                 currentKey={etapaActualKey}
                 overallPct={avanceGlobal}
-                onStageClick={(key) => setExpandedSteps(new Set([pasoDeClave(key)]))}
+                onStageClick={(key) => irAPaso(pasoDeClave(key))}
               />
+            </div>
+
+            {/* Etapas y sub-pasos.
+
+                Van aquí, y no al final: es donde el supervisor trabaja. Hasta el
+                31-12-2026 estaban debajo de los indicadores y de la ficha, y en
+                un portátil había que bajar dos pantallas para llegar a lo que
+                tocaba hacer. */}
+            <SectionHeader
+              eyebrow="Proceso GCCON-P-010"
+              title="Etapas y sub-pasos"
+              desc="Abra cada sub-paso para ver qué hacer y dónde conseguir lo que pide. SICOT arma los documentos formales con los datos del contrato; usted los revisa y los firma."
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 24 }}>
+              {steps.length === 0 && (
+                <div
+                  className="card"
+                  style={{ padding: '28px 20px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}
+                >
+                  Las etapas de este contrato todavía no se han cargado desde el servidor.
+                </div>
+              )}
+              {steps.map((step) => {
+                const stats = getStats(step)
+                const isOpen = pasosAbiertos.has(step.id)
+                const esElPasoEnCurso = step.id === activeStep?.id
+                const idCuerpo = `${claveDePaso(step.id)}-cuerpo`
+                return (
+                  <div
+                    key={step.id}
+                    id={claveDePaso(step.id)}
+                    className="card"
+                    style={{
+                      overflow: 'hidden',
+                      scrollMarginTop: 12,
+                      borderColor: esElPasoEnCurso ? 'var(--accent)' : 'var(--border)',
+                    }}
+                  >
+                    {/* Un <button>, por la regla de la ADR-021. Plegar y
+                        desplegar un paso es la navegación principal del panel
+                        del supervisor: con un <div onClick> no se alcanzaba
+                        con el teclado, y quien no usa ratón no podía abrir
+                        ningún paso del proceso. `aria-expanded` dice si está
+                        abierto. El aspecto de la fila lo devuelve .step-row en
+                        index.css; lo vigila la prueba de extremo a extremo
+                        «los seis pasos se pueden abrir y cerrar sin ratón». */}
+                    <button
+                      type="button"
+                      className="step-row"
+                      aria-expanded={isOpen}
+                      aria-controls={idCuerpo}
+                      onClick={() => toggleStep(step.id)}
+                    >
+                      <StepCircle n={step.id} status={step.status} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 14,
+                            fontWeight: 600,
+                            color: step.status === 'pending' ? 'var(--text-secondary)' : 'var(--text-primary)',
+                            marginBottom: 5,
+                          }}
+                        >
+                          Paso {step.id} — {step.title}
+                          {esElPasoEnCurso && (
+                            <span
+                              style={{
+                                marginLeft: 8,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                letterSpacing: '0.06em',
+                                color: 'var(--on-accent)',
+                                background: 'var(--accent)',
+                                padding: '2px 7px',
+                                borderRadius: 4,
+                              }}
+                            >
+                              ACTIVO
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <ProgressBar pct={stats.pct} />
+                          <span
+                            style={{
+                              fontSize: 11.5,
+                              color: 'var(--text-muted)',
+                              whiteSpace: 'nowrap',
+                              fontFamily: 'var(--font-mono)',
+                            }}
+                          >
+                            {stats.done}/{stats.total} — {stats.pct}%
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          color: 'var(--text-muted)',
+                          fontSize: 12,
+                          transform: isOpen ? 'rotate(180deg)' : 'none',
+                          transition: 'transform 0.2s',
+                        }}
+                      >
+                        ▼
+                      </span>
+                    </button>
+
+                    <CuerpoPlegable id={idCuerpo} abierto={isOpen} className="step-cuerpo">
+                      {step.subSteps.map((ss) => {
+                        const formal = AI_GENERATED_DOCS.has(ss.id)
+                          ? FORMAL_DOCS.find((d) => d.subStepId === ss.id)
+                          : undefined
+                        const procesando = procesandoFirma === ss.id
+                        const etiquetaAccion = procesando
+                          ? datosDocumento?.subStepId === ss.id
+                            ? 'Esperando datos…'
+                            : revisionBorrador?.subStepId === ss.id
+                              ? 'Revisando el borrador…'
+                              : faseDocumento === 'firmando'
+                                ? 'Firmando…'
+                                : 'Generando…'
+                          : formal
+                            ? 'Firmar documento'
+                            : 'Marcar completado'
+                        const abierto = subPasoAbierto === ss.id
+                        return (
+                          <FilaDeSubPaso
+                            key={ss.id}
+                            sub={ss}
+                            abierto={abierto}
+                            esElSiguiente={sigue?.sub.id === ss.id}
+                            aviso={
+                              sigue && !ss.completed && step.id > sigue.paso.id
+                                ? `Su contrato va en el Paso ${sigue.paso.id}. Si ya hizo este sub-paso puede registrarlo; si no, siga primero con el ${sigue.sub.id}.`
+                                : undefined
+                            }
+                            documentoFormal={formal && { nombre: formal.name }}
+                            etiquetaAccion={etiquetaAccion}
+                            ocupado={procesando}
+                            fallo={falloEnFila?.subStepId === ss.id ? falloEnFila.texto : undefined}
+                            onAlternar={() => setSubPasoElegido(abierto ? null : ss.id)}
+                            onAccion={() => handleActionSubStep(step.id, ss.id)}
+                            onCorregir={
+                              sePuedeCorregir(step.id, ss)
+                                ? () => setPorCorregir({ stepId: step.id, sub: ss })
+                                : undefined
+                            }
+                          >
+                            {SUBETAPAS_CON_EVIDENCIA_FOTOGRAFICA.has(ss.id) && (
+                              <EvidenciaFotografica
+                                contratoId={contrato.id}
+                                subetapaApiId={ss.apiId}
+                                codigoSubetapa={ss.id}
+                                onCargada={() => {
+                                  void onRefreshRegistros().catch(() => {})
+                                  recargarDocumentos()
+                                }}
+                              />
+                            )}
+                            {/* Los pasos del proceso real (etapa 2). Solo en el paso
+                                en curso o uno abierto sin cerrar: cerrado, ya no hay
+                                nada que hacer en él. */}
+                            {!ss.completed && ss.documentosRequeridos === ACTA_FIRMADA_Y_ENVIO && (
+                              <ActaFirmadaYEnvio
+                                contratoId={contrato.id}
+                                subetapaApiId={ss.apiId}
+                                documentos={docsContrato}
+                                onCargado={() => {
+                                  // El documento ya quedó cargado: si refrescar la
+                                  // bitácora falla, no es un error de la carga, y sin el
+                                  // catch quedaba como rechazo suelto (rechazosSueltos.ts).
+                                  void onRefreshRegistros().catch(() => {})
+                                  recargarDocumentos()
+                                }}
+                              />
+                            )}
+                            {!ss.completed && HERRAMIENTA_POR_PASO[ss.label] === 'VERIFICACION_SECOP' && (
+                              <VerificacionSecop contratoId={contrato.id} numeroContrato={contrato.numeroContrato} />
+                            )}
+                            {/* Paso 2.2: los profesionales de SST y ambiental, y el correo
+                                que ya sale dirigido a ellos. A diferencia de las otras
+                                herramientas, sigue con el sub-paso cerrado: el correo de
+                                las fechas del 2.4 sale dirigido a estos contactos. */}
+                            {HERRAMIENTA_POR_PASO[ss.label] === 'CORREO_SST' && (
+                              <ContactosSstAmbiental
+                                contrato={contrato}
+                                version={versionDelArranque}
+                                onGuardado={() => {
+                                  setVersionDelArranque((v) => v + 1)
+                                  // Sin red el guardado va a la cola y el registro no
+                                  // se puede refrescar: no es un error de nadie.
+                                  void onRefreshRegistros().catch(() => {})
+                                }}
+                              />
+                            )}
+                            {/* Paso 2.4, en el orden en que lo hace el supervisor según el
+                                paso 5 de la hoja de Alex: cómo contactar al contratista, el
+                                correo, el Excel de bienes y cantidades que va adjunto (al de
+                                SST no se le manda el pedido) y las fechas que acuerden.
+                                Las fechas siguen con el 2.4 cerrado: los recordatorios
+                                llegan después y una fecha se puede mover. Van en la misma
+                                posición abierto o cerrado, para que cerrar el paso no las
+                                desmonte y se pierda una edición a medias. */}
+                            {HERRAMIENTA_POR_PASO[ss.label] === 'CORREO_CONTRATISTA' && (
+                              <>
+                                {!ss.completed && (
+                                  <>
+                                    <ContactoDelContratista
+                                      contrato={contrato}
+                                      onActualizado={(c) => {
+                                        onContratoActualizado?.(c)
+                                        void onRefreshRegistros().catch(() => {})
+                                      }}
+                                    />
+                                    <BorradorDeCorreo tipo="CORREO_CONTRATISTA" contrato={contrato} />
+                                    <SolicitudDePedido contrato={contrato} />
+                                  </>
+                                )}
+                                <AcuerdoDeEntregas
+                                  contrato={contrato}
+                                  version={versionDelArranque}
+                                  onGuardado={() => {
+                                    setVersionDelArranque((v) => v + 1)
+                                    void onRefreshRegistros().catch(() => {})
+                                  }}
+                                />
+                              </>
+                            )}
+                          </FilaDeSubPaso>
+                        )
+                      })}
+                    </CuerpoPlegable>
+                  </div>
+                )
+              })}
             </div>
 
             {/* Indicadores del contrato.
@@ -1413,18 +1803,7 @@ export default function SupervisorPanel({
                 —incluido el Cronograma, que antes solo coloreaba un segmento
                 de la barra sin tener cifra propia aquí— dicen cada una algo
                 que la barra no dice. */}
-            <div
-              style={{
-                display: 'grid',
-                // 170 y no 190: con el cuarto indicador (Cronograma) de vuelta,
-                // 190 dejaba tres por fila y el cuarto solo en la siguiente,
-                // ocupando el ancho de una sola columna con hueco vacío al
-                // lado. A 170 las cuatro caben en una fila en escritorio.
-                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-                gap: 12,
-                marginBottom: 16,
-              }}
-            >
+            <div className="indicadores-del-contrato" style={{ marginBottom: 16 }}>
               <StatCard
                 label="Etapas cerradas"
                 value={`${etapasCerradas}/${steps.length}`}
@@ -1472,360 +1851,8 @@ export default function SupervisorPanel({
             </div>
 
             {/* Ficha completa del contrato */}
-            <div data-tour="contrato" style={{ marginBottom: 16 }}>
+            <div data-tour="contrato" style={{ marginBottom: 22 }}>
               <ContratoInfo contrato={contrato} />
-            </div>
-
-            {/* Etapas y sub-pasos */}
-            <SectionHeader
-              eyebrow="Proceso GCCON-P-010"
-              title="Etapas y sub-pasos"
-              desc="Cada paso se abre para ver sus puntos de control. El Copiloto lo guía en el paso activo y SICOT arma los documentos formales con los datos del contrato; usted revisa y firma."
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 22 }}>
-              {steps.length === 0 && (
-                <div
-                  className="card"
-                  style={{ padding: '28px 20px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}
-                >
-                  Las etapas de este contrato todavía no se han cargado desde el servidor.
-                </div>
-              )}
-              {steps.map((step) => {
-                const stats = getStats(step)
-                const isOpen = expandedSteps.has(step.id)
-                return (
-                  <div
-                    key={step.id}
-                    className="card"
-                    style={{
-                      overflow: 'hidden',
-                      borderColor: step.status === 'active' ? 'var(--accent)' : 'var(--border)',
-                    }}
-                  >
-                    {/* Un <button>, por la regla de la ADR-021. Plegar y
-                        desplegar un paso es la navegación principal del panel
-                        del supervisor: con un <div onClick> no se alcanzaba
-                        con el teclado, y quien no usa ratón no podía abrir
-                        ningún paso del proceso. `aria-expanded` dice si está
-                        abierto. El aspecto de la fila lo devuelve .step-row en
-                        index.css; lo vigila la prueba de extremo a extremo
-                        «los seis pasos se pueden abrir y cerrar sin ratón». */}
-                    <button
-                      type="button"
-                      className="step-row"
-                      aria-expanded={isOpen}
-                      onClick={() => toggleStep(step.id)}
-                    >
-                      <StepCircle n={step.id} status={step.status} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: 13.5,
-                            fontWeight: 500,
-                            color: step.status === 'pending' ? 'var(--text-muted)' : 'var(--text-primary)',
-                            marginBottom: 5,
-                          }}
-                        >
-                          Paso {step.id} — {step.title}
-                          {step.status === 'active' && (
-                            <span
-                              style={{
-                                marginLeft: 8,
-                                fontSize: 9.5,
-                                fontWeight: 700,
-                                letterSpacing: '0.08em',
-                                color: 'var(--on-accent)',
-                                background: 'var(--accent)',
-                                padding: '2px 7px',
-                                borderRadius: 3,
-                              }}
-                            >
-                              ACTIVO
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <ProgressBar pct={stats.pct} />
-                          <span
-                            style={{
-                              fontSize: 11,
-                              color: 'var(--text-muted)',
-                              whiteSpace: 'nowrap',
-                              fontFamily: 'var(--font-mono)',
-                            }}
-                          >
-                            {stats.done}/{stats.total} — {stats.pct}%
-                          </span>
-                        </div>
-                      </div>
-                      <span
-                        style={{
-                          color: 'var(--text-muted)',
-                          fontSize: 12,
-                          transform: isOpen ? 'rotate(180deg)' : 'none',
-                          transition: 'transform 0.2s',
-                        }}
-                      >
-                        ▼
-                      </span>
-                    </button>
-
-                    {isOpen && (
-                      <div style={{ borderTop: '1px solid var(--border)', padding: '8px 8px 12px' }}>
-                        {step.subSteps.map((ss, idx) => {
-                          const isActiveTutorial = activeSubStep === ss.id
-                          const isAiDoc = AI_GENERATED_DOCS.has(ss.id)
-                          const procesando = procesandoFirma === ss.id
-                          const actionLabel = procesando
-                            ? datosDocumento?.subStepId === ss.id
-                              ? 'Esperando datos…'
-                              : revisionBorrador?.subStepId === ss.id
-                                ? 'Revisando el borrador…'
-                                : faseDocumento === 'firmando'
-                                  ? 'Firmando…'
-                                  : 'Generando…'
-                            : isAiDoc
-                              ? 'Firmar documento'
-                              : 'Marcar completado'
-                          const completedLabel = isAiDoc ? 'Firmado' : 'Completado'
-                          return (
-                            <div key={ss.id} className={`substep-row${isActiveTutorial ? ' active-tutorial' : ''}`}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <div
-                                  style={{
-                                    width: 18,
-                                    height: 18,
-                                    borderRadius: '50%',
-                                    flexShrink: 0,
-                                    background: ss.completed
-                                      ? 'var(--accent)'
-                                      : isActiveTutorial
-                                        ? 'var(--accent-soft)'
-                                        : 'transparent',
-                                    border: ss.completed
-                                      ? 'none'
-                                      : isActiveTutorial
-                                        ? '1.5px solid var(--accent)'
-                                        : '1.5px solid var(--step-pending)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    fontSize: 10,
-                                  }}
-                                >
-                                  {ss.completed ? (
-                                    <span style={{ color: 'var(--on-accent)', fontWeight: 700 }}>✓</span>
-                                  ) : (
-                                    <span
-                                      style={{
-                                        color: isActiveTutorial ? 'var(--accent)' : 'var(--text-muted)',
-                                        fontSize: 9,
-                                      }}
-                                    >
-                                      {idx + 1}
-                                    </span>
-                                  )}
-                                </div>
-                                <span
-                                  style={{
-                                    fontSize: 13,
-                                    color: ss.completed
-                                      ? 'var(--text-muted)'
-                                      : isActiveTutorial
-                                        ? 'var(--text-primary)'
-                                        : 'var(--text-secondary)',
-                                    textDecoration: ss.completed ? 'line-through' : 'none',
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      fontFamily: 'var(--font-mono)',
-                                      fontSize: 11.5,
-                                      color: 'var(--text-muted)',
-                                      marginRight: 6,
-                                    }}
-                                  >
-                                    {ss.id}
-                                  </span>
-                                  {ss.label}
-                                  {isAiDoc && !ss.completed && (
-                                    <span
-                                      style={{
-                                        marginLeft: 6,
-                                        fontSize: 10,
-                                        color: 'var(--accent)',
-                                        background: 'var(--accent-soft)',
-                                        padding: '1px 5px',
-                                        borderRadius: 3,
-                                      }}
-                                    >
-                                      SICOT genera
-                                    </span>
-                                  )}
-                                  {/* El «tercer estado» de ADR-015: hecho en este
-                                      equipo, todavía sin aceptar por el servidor.
-                                      Sin el rótulo, un cierre guardado sin red se
-                                      veía igual que uno que ya está en el
-                                      expediente. */}
-                                  {ss.pendienteDeEnviar && (
-                                    <span
-                                      title="Hecho sin conexión. Se envía al servidor cuando vuelva la red."
-                                      style={{
-                                        marginLeft: 6,
-                                        fontSize: 10,
-                                        color: 'var(--alert-leve)',
-                                        border: '1px solid var(--alert-leve)',
-                                        padding: '0 5px',
-                                        borderRadius: 3,
-                                        textDecoration: 'none',
-                                        display: 'inline-block',
-                                      }}
-                                    >
-                                      Pendiente de enviar
-                                    </span>
-                                  )}
-                                </span>
-                              </div>
-                              {/* Responsable y documento van como texto, no como
-                                  etiquetas de color.
-
-                                  Eran tres «chips» por sub-paso, y con los 27 sub-pasos
-                                  de entonces eran 81 rectángulos de color en una sola pantalla,
-                                  todos con el mismo peso visual que las cosas que
-                                  sí piden acción. El dato sigue estando; lo que se
-                                  quita es el grito.
-
-                                  El estado «Pendiente» desapareció porque ya se lee
-                                  dos veces en la misma fila: el círculo va vacío y
-                                  el texto va sin tachar. Cuando SÍ está cerrado se
-                                  dice, porque «Firmado» y «Completado» no son lo
-                                  mismo y esa diferencia sí importa. */}
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  gap: 8,
-                                  flexWrap: 'wrap',
-                                  paddingLeft: 26,
-                                  alignItems: 'center',
-                                  fontSize: 11.5,
-                                  color: 'var(--text-muted)',
-                                  lineHeight: 1.5,
-                                }}
-                              >
-                                <span>
-                                  {ss.responsible} · {ss.document}
-                                </span>
-                                {ss.completed && (
-                                  <span style={{ color: isAiDoc ? 'var(--info)' : 'var(--accent)', fontWeight: 600 }}>
-                                    {completedLabel}
-                                  </span>
-                                )}
-                                {isActiveTutorial && !ss.completed && (
-                                  <button
-                                    className="btn-green"
-                                    onClick={() => handleActionSubStep(step.id, ss.id)}
-                                    disabled={procesando}
-                                    style={{
-                                      padding: '4px 12px',
-                                      fontSize: 11,
-                                      marginLeft: 4,
-                                      opacity: procesando ? 0.6 : 1,
-                                      cursor: procesando ? 'default' : 'pointer',
-                                    }}
-                                  >
-                                    {actionLabel}
-                                  </button>
-                                )}
-                              </div>
-                              {SUBETAPAS_CON_EVIDENCIA_FOTOGRAFICA.has(ss.id) && contrato && (
-                                <EvidenciaFotografica
-                                  contratoId={contrato.id}
-                                  subetapaApiId={ss.apiId}
-                                  codigoSubetapa={ss.id}
-                                  onCargada={() => {
-                                    void onRefreshRegistros().catch(() => {})
-                                    recargarDocumentos()
-                                  }}
-                                />
-                              )}
-                              {/* Los pasos del proceso real (etapa 2). Solo en el paso
-                                  en curso o uno abierto sin cerrar: cerrado, ya no hay
-                                  nada que hacer en él. */}
-                              {contrato && !ss.completed && ss.documentosRequeridos === ACTA_FIRMADA_Y_ENVIO && (
-                                <ActaFirmadaYEnvio
-                                  contratoId={contrato.id}
-                                  subetapaApiId={ss.apiId}
-                                  documentos={docsContrato}
-                                  onCargado={() => {
-                                    // El documento ya quedó cargado: si refrescar la
-                                    // bitácora falla, no es un error de la carga, y sin el
-                                    // catch quedaba como rechazo suelto (rechazosSueltos.ts).
-                                    void onRefreshRegistros().catch(() => {})
-                                    recargarDocumentos()
-                                  }}
-                                />
-                              )}
-                              {contrato && !ss.completed && HERRAMIENTA_POR_PASO[ss.label] === 'VERIFICACION_SECOP' && (
-                                <VerificacionSecop contratoId={contrato.id} numeroContrato={contrato.numeroContrato} />
-                              )}
-                              {/* Paso 2.2: los profesionales de SST y ambiental, y el correo
-                                  que ya sale dirigido a ellos. A diferencia de las otras
-                                  herramientas, sigue con el sub-paso cerrado: el correo de
-                                  las fechas del 2.4 sale dirigido a estos contactos. */}
-                              {contrato && HERRAMIENTA_POR_PASO[ss.label] === 'CORREO_SST' && (
-                                <ContactosSstAmbiental
-                                  contrato={contrato}
-                                  version={versionDelArranque}
-                                  onGuardado={() => {
-                                    setVersionDelArranque((v) => v + 1)
-                                    // Sin red el guardado va a la cola y el registro no
-                                    // se puede refrescar: no es un error de nadie.
-                                    void onRefreshRegistros().catch(() => {})
-                                  }}
-                                />
-                              )}
-                              {/* Paso 2.4, en el orden en que lo hace el supervisor según el
-                                  paso 5 de la hoja de Alex: cómo contactar al contratista, el
-                                  correo, el Excel de bienes y cantidades que va adjunto (al de
-                                  SST no se le manda el pedido) y las fechas que acuerden.
-                                  Las fechas siguen con el 2.4 cerrado: los recordatorios
-                                  llegan después y una fecha se puede mover. Van en la misma
-                                  posición abierto o cerrado, para que cerrar el paso no las
-                                  desmonte y se pierda una edición a medias. */}
-                              {contrato && HERRAMIENTA_POR_PASO[ss.label] === 'CORREO_CONTRATISTA' && (
-                                <>
-                                  {!ss.completed && (
-                                    <>
-                                      <ContactoDelContratista
-                                        contrato={contrato}
-                                        onActualizado={(c) => {
-                                          onContratoActualizado?.(c)
-                                          void onRefreshRegistros().catch(() => {})
-                                        }}
-                                      />
-                                      <BorradorDeCorreo tipo="CORREO_CONTRATISTA" contrato={contrato} />
-                                      <SolicitudDePedido contrato={contrato} />
-                                    </>
-                                  )}
-                                  <AcuerdoDeEntregas
-                                    contrato={contrato}
-                                    version={versionDelArranque}
-                                    onGuardado={() => {
-                                      setVersionDelArranque((v) => v + 1)
-                                      void onRefreshRegistros().catch(() => {})
-                                    }}
-                                  />
-                                </>
-                              )}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
             </div>
 
             {/* Gráficas del contrato */}
@@ -1851,14 +1878,13 @@ export default function SupervisorPanel({
             <PanelCopiloto
               prefs={prefs}
               contrato={contrato}
-              chatMsgs={chatMsgs}
+              chatMsgs={bienvenida ? [{ role: 'ai', text: bienvenida }, ...chatMsgs] : chatMsgs}
               pensando={pensando}
               respuestaEnCurso={respuestaEnCurso}
               tutorialMode={tutorialMode}
               revisionPaso={revisionPaso}
               activeStep={activeStep}
               chatInput={chatInput}
-              chatEndRef={chatEndRef}
               sugerencias={QUICK_SUGGESTIONS}
               onCerrar={() => setCopilotoAbierto(false)}
               onCambiarEntrada={setChatInput}
@@ -1902,6 +1928,53 @@ export default function SupervisorPanel({
       {/* ── Registros ── */}
       {tab === 'registros' && (
         <Registros extra={registros} estado={estadoRegistros} onReintentar={onReintentarRegistros} />
+      )}
+
+      {porCorregir && (
+        <Modal title={`Corregir el ${porCorregir.sub.id}`} onClose={() => setPorCorregir(null)} width={460}>
+          <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+            Se vuelve a abrir «{porCorregir.sub.label}» para que lo corrija y lo cierre otra vez. No se borra nada de lo
+            que ya cargó o registró, y la corrección queda anotada en Registros con su nombre y la fecha.
+          </p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: 18 }}>
+            <button className="btn-ghost" onClick={() => setPorCorregir(null)} style={{ padding: '9px 16px' }}>
+              Cancelar
+            </button>
+            <button
+              className="btn-green"
+              onClick={() => void corregirSubPaso()}
+              disabled={corrigiendo}
+              style={{ padding: '9px 16px' }}
+            >
+              {corrigiendo ? 'Abriendo…' : 'Abrir para corregir'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {cierreSinFotos && (
+        <Modal title="No ha cargado fotos" onClose={() => setCierreSinFotos(null)} width={460}>
+          <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+            Las fotos son la prueba de qué se entregó, cuándo y dónde, y van con el Informe de Supervisión. Si las tiene
+            en el teléfono, todavía puede elegirlas de la galería.
+          </p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: 18 }}>
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                const c = cierreSinFotos
+                setCierreSinFotos(null)
+                handleActionSubStep(c.stepId, c.subStepId, true)
+              }}
+              style={{ padding: '9px 16px' }}
+            >
+              Cerrar sin fotos
+            </button>
+            <button className="btn-green" onClick={() => setCierreSinFotos(null)} style={{ padding: '9px 16px' }}>
+              Cargar fotos
+            </button>
+          </div>
+        </Modal>
       )}
 
       {datosDocumento && (

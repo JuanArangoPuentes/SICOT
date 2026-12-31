@@ -25,8 +25,12 @@ export function mapEtapas(etapas: EtapaResponse[]): Step[] {
       id: ss.codigo,
       label: ss.nombre,
       responsible: ss.responsable,
-      document: DOCUMENTO_POR_SUBETAPA[ss.codigo] ?? ss.descripcion,
+      // Vacío si el sub-paso no maneja ningún documento. Antes se ponía aquí la
+      // descripción, y la fila decía «Documento: Evidencia fotográfica con
+      // georreferenciación activa».
+      document: DOCUMENTO_POR_SUBETAPA[ss.codigo] ?? '',
       description: ss.descripcion,
+      explicacion: ss.explicacion ?? null,
       completed: ss.estado === 'COMPLETADA',
       aiGenerated: AI_GENERATED_DOCS.has(ss.codigo),
       apiId: ss.id,
@@ -38,9 +42,8 @@ export function mapEtapas(etapas: EtapaResponse[]): Step[] {
   }))
 }
 
-// Categorías de la bitácora. Cubren las doce acciones que el backend registra
-// hoy. Cualquier acción nueva cae en 'Otro' en vez de ser clasificada a la
-// fuerza en una categoría que no le corresponde.
+// Categorías de la bitácora. Cualquier acción que no esté aquí cae en 'Otro' en
+// vez de ser clasificada a la fuerza en una categoría que no le corresponde.
 const CATEGORIA_POR_ACCION: Record<string, Registro['tipo']> = {
   CONTRATO_CREADO: 'Contrato',
   CONTRATO_ACTUALIZADO: 'Contrato',
@@ -52,14 +55,39 @@ const CATEGORIA_POR_ACCION: Record<string, Registro['tipo']> = {
   SUBETAPA_AVANZADA: 'Etapa',
   SUBETAPA_REVERTIDA: 'Etapa',
   ETAPA_RETROCEDIDA: 'Etapa',
+  DESIGNACION_REGISTRADA: 'Contrato',
+  CONTACTO_CONTRATISTA_COMPLETADO: 'Contrato',
+  CONTACTOS_SST_AMBIENTAL: 'Contrato',
+  ENTREGAS_ACORDADAS: 'Contrato',
+  DOCUMENTO_CARGADO: 'Documento',
+  DOCUMENTO_GENERADO: 'Documento',
   DOCUMENTO_FIRMADO: 'Documento',
+  INTEGRIDAD_COMPROMETIDA: 'Documento',
   FIRMA_ASIGNADA: 'Firma',
   FIRMA_REVOCADA: 'Firma',
   FIRMA_RESTAURADA: 'Firma',
 }
 
+// Cómo se lee cada acción donde pasar el código a minúsculas no alcanza: sin
+// tilde («Designacion registrada») o en la jerga de la base de datos
+// («Subetapa revertida», que es el sub-paso que alguien abrió para corregir).
+const ACCION_EN_PALABRAS: Record<string, string> = {
+  DESIGNACION_REGISTRADA: 'Designación registrada',
+  CONTACTO_CONTRATISTA_COMPLETADO: 'Contacto del contratista completado',
+  CONTACTOS_SST_AMBIENTAL: 'Contactos de SST y ambiental',
+  ENTREGAS_ACORDADAS: 'Fechas de entrega acordadas',
+  ESTADO_CAMBIADO: 'Estado del contrato cambiado',
+  SUBETAPA_AVANZADA: 'Sub-paso actualizado',
+  SUBETAPA_REVERTIDA: 'Sub-paso abierto para corregir',
+  ETAPA_ACTUALIZADA: 'Paso actualizado',
+  ETAPA_RETROCEDIDA: 'Paso abierto otra vez',
+  INTEGRIDAD_COMPROMETIDA: 'Documento alterado',
+}
+
 /** `CONTRATO_CREADO` -> `Contrato creado`. */
 function humanizarAccion(accion: string): string {
+  const conocida = ACCION_EN_PALABRAS[accion]
+  if (conocida) return conocida
   const texto = accion.replace(/_/g, ' ').toLowerCase()
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 }

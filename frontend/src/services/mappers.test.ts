@@ -98,12 +98,61 @@ describe('mapEtapas · documento del sub-paso', () => {
   it('pone el documento del GCCON-P-010 y deja el resto como lo da el backend', () => {
     const [sub] = mapEtapas([etapa('3.4')])[0].subSteps
 
-    expect(sub.document).toBe('GCCON-F-031')
+    expect(sub.document).toBe('Informe de Supervisión (GCCON-F-031)')
     expect(sub.label).toBe('Del backend')
     expect(sub.responsible).toBe('Supervisor')
   })
 
-  it('una subetapa que no conoce muestra la descripción del backend', () => {
-    expect(mapEtapas([etapa('9.9')])[0].subSteps[0].document).toBe('Descripción del backend')
+  // Hasta el 31-12-2026 el hueco se llenaba con la descripción, y la fila decía
+  // «Documento: Revisar las obligaciones del contrato y…». Si no hay documento,
+  // no se dice que lo haya.
+  it('una subetapa sin documento no se inventa uno: la descripción va en su campo', () => {
+    const [sub] = mapEtapas([etapa('9.9')])[0].subSteps
+
+    expect(sub.document).toBe('')
+    expect(sub.description).toBe('Descripción del backend')
+  })
+
+  it('la explicación del sub-paso llega del backend; con uno que no la manda queda en null', () => {
+    const conExplicacion = etapa('2.1')
+    conExplicacion.subEtapas[0].explicacion = { queEs: 'Qué es', paraQue: 'Para qué', deDondeSale: null }
+
+    expect(mapEtapas([conExplicacion])[0].subSteps[0].explicacion?.queEs).toBe('Qué es')
+    expect(mapEtapas([etapa('2.1')])[0].subSteps[0].explicacion).toBeNull()
+  })
+})
+
+/**
+ * Lo que el supervisor lee en Registros. «Designacion registrada», sin tilde, y
+ * «Subetapa revertida» salían así del código de la acción.
+ */
+describe('mapRegistros · la acción en palabras', () => {
+  const accion = (codigo: string) =>
+    mapRegistros([
+      {
+        id: 1,
+        contratoId: 7,
+        usuarioId: 3,
+        usuarioNombre: 'Ana Gómez',
+        accion: codigo,
+        descripcion: null,
+        fecha: '2026-12-31T15:00:00Z',
+        origen: 'USUARIO',
+      },
+    ])[0]
+
+  it.each([
+    ['DESIGNACION_REGISTRADA', 'Designación registrada', 'Contrato'],
+    ['SUBETAPA_REVERTIDA', 'Sub-paso abierto para corregir', 'Etapa'],
+    ['ENTREGAS_ACORDADAS', 'Fechas de entrega acordadas', 'Contrato'],
+    ['DOCUMENTO_CARGADO', 'Documento cargado', 'Documento'],
+  ])('%s se lee «%s»', (codigo, texto, tipo) => {
+    expect(accion(codigo).accion).toBe(texto)
+    expect(accion(codigo).tipo).toBe(tipo)
+  })
+
+  it('una acción que no conoce se lee igual, en «Otro»', () => {
+    expect(accion('ALGO_NUEVO').accion).toBe('Algo nuevo')
+    expect(accion('ALGO_NUEVO').tipo).toBe('Otro')
   })
 })

@@ -254,6 +254,14 @@ export interface ActualizarEstadoSubetapaRequest {
   estado: EstadoSubetapa
 }
 
+/** Qué es un sub-paso, para qué sirve y dónde se consigue lo que pide. */
+export interface ExplicacionSubetapa {
+  queEs: string
+  paraQue: string
+  /** null si el sub-paso no pide nada de fuera de SICOT. */
+  deDondeSale: string | null
+}
+
 export interface SubetapaResponse {
   id: number
   codigo: string
@@ -263,6 +271,8 @@ export interface SubetapaResponse {
   responsable: string
   /** Lo que hay que cargar antes de cerrar el paso; hoy solo 'ACTA_FIRMADA_Y_ENVIO'. */
   documentosRequeridos?: string | null
+  /** null en los sub-pasos de contratos anteriores al proceso actual. */
+  explicacion?: ExplicacionSubetapa | null
 }
 
 export interface EtapaResponse {

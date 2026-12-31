@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { createRef, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import PanelCopiloto, { type RevisionPaso } from './PanelCopiloto'
 import type { AccionCopiloto, ContratoResponse } from '@/services/api/types'
@@ -15,7 +15,6 @@ function montar(revisionPaso: RevisionPaso | null, props: Partial<ComponentProps
       revisionPaso={revisionPaso}
       activeStep={undefined}
       chatInput=""
-      chatEndRef={createRef<HTMLDivElement>()}
       sugerencias={[]}
       onCerrar={vi.fn()}
       onCambiarEntrada={vi.fn()}

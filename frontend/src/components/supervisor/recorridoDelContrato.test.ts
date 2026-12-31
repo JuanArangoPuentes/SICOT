@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { Tab } from '@/types/domain'
+import type { Step, Tab } from '@/types/domain'
 import {
   DETALLE_PASO,
   TITULO_VISTA,
+  bienvenidaDelContrato,
   claveDePaso,
   etiquetaCorta,
   etiquetaDeCola,
   etiquetasDeBarra,
+  loQueSigue,
   pasoDeClave,
 } from './recorridoDelContrato'
 
@@ -54,7 +56,26 @@ describe('etiquetasDeBarra', () => {
         'INICIO — Acta de Inicio (GCCON-F-018)',
         'INSPECCIÓN — Monitoreo y Ejecución',
       ]),
-    ).toEqual(['Estudios y Suscripción', 'Acta de Inicio', 'Inspección'])
+    ).toEqual(['Estudios', 'Acta de Inicio', 'Inspección'])
+  })
+
+  // Los nombres que tienen los pasos desde el 15-10-2026. Enteros no caben en
+  // el segmento ni a dos renglones: se leían «Designación de la…» y «Acta de
+  // Inicio y…» (visto el 31-12-2026).
+  it('recorta la cola a la parte que distingue', () => {
+    expect(
+      etiquetasDeBarra([
+        'INICIO — Designación de la supervisión (GCCON-F-032)',
+        'INICIO — Acta de Inicio y arranque (GCCON-F-018)',
+      ]),
+    ).toEqual(['Designación', 'Acta de Inicio'])
+  })
+
+  it('si al recortar quedan iguales, las deja enteras', () => {
+    expect(etiquetasDeBarra(['INICIO — Acta de Inicio y arranque', 'INICIO — Acta de Inicio y cierre'])).toEqual([
+      'Acta de Inicio y arranque',
+      'Acta de Inicio y cierre',
+    ])
   })
 
   it('las etiquetas de los seis pasos reales del proceso son todas distintas', () => {
@@ -83,6 +104,70 @@ describe('etiquetasDeBarra', () => {
 
   it('una lista vacía no falla', () => {
     expect(etiquetasDeBarra([])).toEqual([])
+  })
+})
+
+/** Pasos con sus sub-pasos: «2.1 ✓» es uno cerrado. */
+const recorrido = (...pasos: Array<{ id: number; status: Step['status']; subs: string[] }>): Step[] =>
+  pasos.map((p) => ({
+    id: p.id,
+    title: `Título del ${p.id}`,
+    status: p.status,
+    subSteps: p.subs.map((s) => ({
+      id: s.split(' ')[0],
+      label: `Sub-paso ${s.split(' ')[0]}`,
+      responsible: 'Supervisor',
+      document: '',
+      completed: s.endsWith('✓'),
+    })),
+  }))
+
+describe('loQueSigue', () => {
+  it('es el primer sub-paso sin cerrar del paso en curso', () => {
+    const sigue = loQueSigue(
+      recorrido(
+        { id: 1, status: 'completed', subs: ['1.1 ✓'] },
+        { id: 2, status: 'active', subs: ['2.1 ✓', '2.2', '2.3'] },
+      ),
+    )
+    expect([sigue?.paso.id, sigue?.sub.id]).toEqual([2, '2.2'])
+  })
+
+  // El supervisor puede cerrar el 3.4 antes que el 3.1: lo que sigue es lo que
+  // falta, no el de después del último que cerró.
+  it('vuelve atrás si quedó uno sin cerrar antes de otros cerrados', () => {
+    const sigue = loQueSigue(recorrido({ id: 3, status: 'active', subs: ['3.1', '3.2 ✓', '3.4 ✓'] }))
+    expect(sigue?.sub.id).toBe('3.1')
+  })
+
+  it('sin un paso en curso, o con el que hay ya completo, el primero al que le falte algo', () => {
+    expect(loQueSigue(recorrido({ id: 1, status: 'pending', subs: ['1.1'] }))?.sub.id).toBe('1.1')
+    expect(
+      loQueSigue(
+        recorrido({ id: 2, status: 'active', subs: ['2.1 ✓'] }, { id: 3, status: 'pending', subs: ['3.1', '3.2'] }),
+      )?.sub.id,
+    ).toBe('3.1')
+  })
+
+  it('con todo cerrado, o sin etapas, no sigue nada', () => {
+    expect(loQueSigue(recorrido({ id: 6, status: 'completed', subs: ['6.4 ✓'] }))).toBeNull()
+    expect(loQueSigue([])).toBeNull()
+  })
+})
+
+describe('bienvenidaDelContrato', () => {
+  it('dice en qué paso va y qué sigue', () => {
+    const texto = bienvenidaDelContrato(
+      recorrido({ id: 1, status: 'completed', subs: ['1.1 ✓'] }, { id: 2, status: 'active', subs: ['2.1 ✓', '2.2'] }),
+    )
+    expect(texto).toContain('Su contrato va en el Paso 2 de 2: Título del 2.')
+    expect(texto).toContain('Lo siguiente es el 2.2, Sub-paso 2.2.')
+  })
+
+  it('con el contrato terminado no ofrece nada por hacer', () => {
+    const texto = bienvenidaDelContrato(recorrido({ id: 6, status: 'completed', subs: ['6.4 ✓'] }))
+    expect(texto).toContain('están completos')
+    expect(texto).not.toContain('Lo siguiente')
   })
 })
 

@@ -334,6 +334,9 @@ describe('SupervisorPanel — las acciones que ofrece el Copiloto', () => {
       },
     })
     const { onCambiarVista } = await montar()
+    // El que toca se abre solo al entrar: se cierra para ver que la respuesta
+    // no lo abre por su cuenta.
+    fireEvent.click(screen.getByRole('button', { name: /^1\.1/ }))
 
     await escribirAlCopiloto('firma el documento')
     expect(screen.getByText(/le abro ese sub-paso/i)).toBeInTheDocument()
@@ -427,7 +430,7 @@ describe('SupervisorPanel — la revisión del paso es consultiva', () => {
     await escribirAlCopiloto('cancelar')
 
     expect(preguntarCopiloto).not.toHaveBeenCalled()
-    expect(screen.getByText(/el paso 1 sigue abierto/i)).toBeInTheDocument()
+    expect(screen.getByText(/el 1\.1 sigue abierto/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /confirmar paso 1/i })).not.toBeInTheDocument()
   })
 

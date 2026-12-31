@@ -168,65 +168,32 @@ export function StageJourney({
   const detalle = stages.find((s) => s.key === hoveredKey) ?? actual
 
   return (
-    <div className="card" style={{ padding: '16px 20px 18px' }}>
-      {/* Cabecera: etapa actual + avance global */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: 20,
-          flexWrap: 'wrap',
-          marginBottom: 16,
-        }}
-      >
+    <div className="card" style={{ padding: '14px 18px 15px' }}>
+      {/* Cabecera: en qué paso va y cuánto lleva. En dos columnas y no con
+          `flex-wrap`: el nombre de un paso es largo, y al no caber empujaba el
+          porcentaje a un renglón propio, suelto a la izquierda. Ahora es el
+          nombre el que baja de renglón. */}
+      <div className="journey-cabecera">
         <div style={{ minWidth: 0 }}>
-          <div className="eyebrow">Recorrido del contrato · GCCON-P-010</div>
-          {actual ? (
-            <>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 12,
-                    color: 'var(--text-muted)',
-                    letterSpacing: '0.04em',
-                  }}
-                >
-                  PASO {currentIdx + 1} DE {total}
-                </span>
-                <h2 style={{ fontSize: 21, color: STAGE_COLOR[actual.state], letterSpacing: '-0.015em' }}>
-                  {(actual.fullLabel ?? actual.label).toUpperCase()}
-                </h2>
-              </div>
-              {/* La descripción de la etapa NO se repite aquí a propósito. Estaba
-                  dos veces en esta misma tarjeta —bajo el título y otra vez en el
-                  bloque de detalle del pie—, y el bloque del pie hace además algo
-                  que este párrafo no hacía: cambia al señalar otra etapa. Tener el
-                  mismo texto dos veces obligaba a leerlo dos veces para descubrir
-                  que era el mismo. */}
-            </>
-          ) : (
-            <h2 style={{ fontSize: 19 }}>Etapas del contrato</h2>
-          )}
+          <div className="eyebrow">Recorrido del contrato{actual ? ` · Paso ${currentIdx + 1} de ${total}` : ''}</div>
+          <h2 style={{ fontSize: 18, letterSpacing: '-0.01em', lineHeight: 1.3 }}>
+            {actual ? (actual.fullLabel ?? actual.label) : 'Etapas del contrato'}
+          </h2>
         </div>
-
-        <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
-            AVANCE GLOBAL
-          </div>
+        <div style={{ textAlign: 'right' }}>
           <div
             style={{
               fontFamily: 'var(--font-display)',
-              fontSize: 30,
+              fontSize: 26,
               fontWeight: 700,
               color: 'var(--accent)',
               lineHeight: 1.05,
             }}
           >
             {avance}
-            <span style={{ fontSize: 17 }}>%</span>
+            <span style={{ fontSize: 16 }}>%</span>
           </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>Avance global</div>
         </div>
       </div>
 
@@ -253,9 +220,11 @@ export function StageJourney({
               {/* alignItems flex-start y no center: con el rótulo a dos líneas,
                   centrarlo dejaba el número de la etapa flotando a media altura
                   y desalineado respecto a los demás segmentos, que sí caben en
-                  una. minHeight reserva las dos líneas para que todos los
-                  segmentos tengan el riel a la misma altura. */}
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginBottom: 6, minHeight: 30 }}>
+                  una. Lo que mantiene todos los rieles a la misma altura es
+                  que el segmento sea una columna y el riel vaya abajo (ver
+                  .journey-seg): reservar dos renglones por si acaso dejaba un
+                  hueco cuando todos caben en uno. */}
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginBottom: 6 }}>
                 <span
                   style={{
                     width: 17,
@@ -320,7 +289,7 @@ export function StageJourney({
                 <span
                   style={{
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 10,
+                    fontSize: 11,
                     color: esActual ? color : 'var(--text-muted)',
                   }}
                 >
@@ -329,17 +298,16 @@ export function StageJourney({
                 {esActual && (
                   <span
                     style={{
-                      fontSize: 8.5,
-                      fontWeight: 800,
-                      letterSpacing: '0.1em',
+                      fontSize: 11,
+                      fontWeight: 700,
                       color: 'var(--on-accent)',
                       background: color,
-                      padding: '1px 6px',
-                      borderRadius: 3,
+                      padding: '0 7px',
+                      borderRadius: 4,
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    AQUÍ
+                    Aquí
                   </span>
                 )}
               </div>
@@ -348,38 +316,16 @@ export function StageJourney({
         })}
       </div>
 
-      {/* Detalle de la etapa señalada (o de la actual si no hay ninguna señalada) */}
+      {/* Qué se hace en la etapa señalada (o en la actual si no hay ninguna
+          señalada). El nombre solo cuando es otra: el de la actual ya es el
+          título de esta misma tarjeta. */}
       {detalle && (
-        <div
-          className="surface"
-          style={{ marginTop: 14, padding: '10px 13px', display: 'flex', gap: 10, alignItems: 'flex-start' }}
-        >
-          <span
-            style={{
-              width: 3,
-              alignSelf: 'stretch',
-              borderRadius: 2,
-              background: STAGE_COLOR[detalle.state],
-              flexShrink: 0,
-            }}
-          />
-          <div style={{ minWidth: 0 }}>
-            <div
-              style={{
-                fontSize: 11.5,
-                fontWeight: 700,
-                color: STAGE_COLOR[detalle.state],
-                letterSpacing: '0.04em',
-                textTransform: 'uppercase',
-              }}
-            >
-              {detalle.label} · {detalle.pct}% completado
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55, marginTop: 2 }}>
-              {detalle.detail}
-            </div>
-          </div>
-        </div>
+        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, marginTop: 10 }}>
+          {detalle !== actual && (
+            <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{detalle.label}. </strong>
+          )}
+          {detalle.detail}
+        </p>
       )}
     </div>
   )

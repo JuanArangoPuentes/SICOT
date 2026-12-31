@@ -264,7 +264,7 @@ describe('SupervisorPanel', () => {
     )
     expect(new Set(rotulos).size).toBe(rotulos.length)
     // Y en concreto: las dos etapas que el GCCON-P-010 llama "INICIO".
-    expect(rotulos[0]).toContain('estudios y suscripción')
+    expect(rotulos[0]).toContain('estudios')
     expect(rotulos[1]).toContain('acta de inicio')
   })
 

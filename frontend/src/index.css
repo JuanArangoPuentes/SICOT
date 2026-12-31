@@ -66,6 +66,13 @@ ol {
   list-style: none;
 }
 
+/* Lo que lleva `hidden` no se ve, tenga la clase que tenga: cualquier regla con
+   `display: flex` le gana al `hidden` del navegador, y el cuerpo plegado de un
+   sub-paso (CuerpoPlegable.tsx) seguiría a la vista. */
+[hidden] {
+  display: none !important;
+}
+
 /* Sin esto una tabla deja huecos entre celdas y los bordes se dibujan dobles. */
 table {
   border-collapse: collapse;
@@ -735,6 +742,13 @@ input[type='radio'] {
 }
 
 /* ── Barra grande de etapa (recorrido del contrato) ── */
+.journey-cabecera {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 18px;
+  margin-bottom: 12px;
+}
 .journey {
   display: flex;
   width: 100%;
@@ -744,6 +758,11 @@ input[type='radio'] {
   position: relative;
   flex: 1;
   min-width: 0;
+  /* El riel siempre al pie, tenga el rótulo un renglón o dos: así los seis
+     quedan a la misma altura. */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   background: none;
   border: none;
   padding: 0;
@@ -753,6 +772,7 @@ input[type='radio'] {
 }
 .journey-track {
   position: relative;
+  flex-shrink: 0;
   height: 12px;
   border-radius: 6px;
   background: var(--bg-elevated);
@@ -780,12 +800,13 @@ input[type='radio'] {
 /* Rótulo de cada segmento: hasta dos líneas, sin recortar con puntos
    suspensivos. En una sola línea, «ACTA DE INICIO» quedaba en «ACTA DE …», que
    no distingue el Acta de Inicio del Acta de Recibo — dos etapas distintas del
-   mismo proceso. El color lo pone el componente, porque depende del estado. */
+   mismo proceso. El color lo pone el componente, porque depende del estado.
+
+   En minúscula corriente desde el 31-12-2026: en mayúsculas y con espacio entre
+   letras, «CERTIFICACIÓN» no cabía en su segmento y se leía «CERTIFICACIÓ». */
 .journey-seg-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.25;
   text-align: left;
   display: -webkit-box;
@@ -903,17 +924,231 @@ input[type='radio'] {
   background: rgba(255, 255, 255, 0.035);
 }
 
-.substep-row {
+.step-cuerpo {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 14px;
-  border-radius: 8px;
+  gap: 2px;
+  padding: 8px 8px 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── Sub-pasos: filas que se abren ───────────────────────────────────────────
+   Cerradas, son una lista corta de lo que hay que hacer; abierta, la fila trae
+   la explicación, las herramientas y, al final, el botón que la cierra
+   (components/supervisor/FilaDeSubPaso.tsx). */
+.substep-row {
+  border: 1px solid transparent;
+  border-radius: 10px;
   transition: background var(--t);
+  /* Al llevar la pantalla hasta un sub-paso, su cabecera no queda pegada al
+     borde de arriba. */
+  scroll-margin-top: 12px;
+}
+.substep-row.substep-abierto {
+  background: var(--bg-surface);
+  border-color: var(--border);
 }
 .substep-row.active-tutorial {
+  border-color: var(--accent-line);
+}
+.substep-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.substep-cabecera:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+.substep-marca {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+}
+.substep-siguiente .substep-marca {
+  border: 2px solid var(--accent);
   background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
+}
+.substep-siguiente .substep-cabecera {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.substep-cerrado .substep-marca {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.substep-nombre {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.substep-codigo {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.substep-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.substep-etiqueta {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.substep-etiqueta-siguiente {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.substep-etiqueta-hecho {
+  border-color: transparent;
+  color: var(--accent);
+}
+.substep-etiqueta-aviso {
+  border-color: var(--alert-leve);
+  color: var(--alert-leve);
+}
+.substep-flecha {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-muted);
+  transition: transform var(--t);
+}
+.substep-abierto .substep-flecha {
+  transform: rotate(180deg);
+}
+.substep-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 14px 14px 41px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.substep-cuerpo strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.substep-que-es {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+.substep-responsable {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.substep-aviso {
+  padding: 8px 12px;
+  border-left: 3px solid var(--alert-leve);
+  border-radius: 0 6px 6px 0;
+  background: rgba(229, 169, 60, 0.08);
+  color: var(--text-primary);
+}
+.substep-fallo {
+  border-left-color: var(--alert-critica);
+  background: rgba(242, 104, 107, 0.09);
+}
+/* El botón que cierra el sub-paso va al final, después de lo que hay que
+   hacer, separado de las herramientas. */
+.substep-accion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+.substep-accion button {
+  padding: 9px 18px;
+  font-size: 13px;
+}
+.substep-nota {
+  flex: 1 1 220px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.enlace-plegable {
+  padding: 2px 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.enlace-plegable:hover {
+  color: var(--text-primary);
+}
+
+/* ── Indicadores del contrato ────────────────────────────────────────────────
+   Cuatro en fila, dos y dos, o uno debajo de otro; nunca tres y uno suelto. Se
+   mide el ancho de la columna y no el de la pantalla: con el Copiloto abierto
+   la columna es la mitad y la pantalla sigue siendo ancha. */
+.columna-del-contrato {
+  container-type: inline-size;
+  container-name: columna-del-contrato;
+}
+.indicadores-del-contrato {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+@container columna-del-contrato (max-width: 760px) {
+  .indicadores-del-contrato {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container columna-del-contrato (max-width: 340px) {
+  .indicadores-del-contrato {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* En una columna estrecha las etiquetas del sub-paso bajan a su propio renglón:
+   al lado del nombre lo dejaban en tres palabras por línea. */
+@container columna-del-contrato (max-width: 560px) {
+  .substep-cabecera {
+    flex-wrap: wrap;
+  }
+  .substep-etiquetas {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    padding-left: 29px;
+  }
+  .substep-etiquetas:empty {
+    display: none;
+  }
+  .substep-cuerpo {
+    padding-left: 14px;
+  }
 }
 
 /* ── Avatar ── */
@@ -979,37 +1214,65 @@ input[type='radio'] {
 }
 
 /* ── Responsive ── */
+/* El Copiloto y el contrato, según el ancho.
+
+   Al lado mientras quepan los dos: 420 px en una pantalla ancha y 330 en una
+   mediana. Cuando no caben, el Copiloto es una capa encima del contrato que se
+   abre y se cierra, y al entrar está cerrada (COPILOTO_EN_CAPA, en
+   SupervisorPanel.tsx, es este mismo 980).
+
+   Hasta el 31-12-2026, por debajo de 1180 px el Copiloto iba debajo del contrato
+   con el 60 % del alto: en un portátil de 1366 px con la ventana sin maximizar
+   el contrato se quedaba en media pantalla, y en un teléfono entre la cabecera,
+   las sugerencias y el campo quedaban unos 25 px para leer los mensajes. */
+.split-panel {
+  position: relative;
+}
 @media (max-width: 1180px) {
-  .split-panel {
-    flex-direction: column !important;
-  }
   .split-aside {
+    width: 330px !important;
+    min-width: 0 !important;
+  }
+}
+@media (max-width: 980px) {
+  .split-aside {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
     width: 100% !important;
     border-left: none !important;
-    border-top: 1px solid var(--border);
-    /* En columna el aside deja de tener la altura de la pantalla y pasa a
-       repartirla con el contenido. Conservaba el `flex-shrink: 0` y la altura
-       de su contenido que trae en línea, así que crecía con la conversación
-       hasta pasarse del alto del `.split-panel` — que recorta con
-       `overflow: hidden` y no desplaza—. El compositor del Copiloto (el campo,
-       el botón de enviar y las sugerencias) es lo último de la columna, así
-       que era lo primero que quedaba fuera, y entonces no había forma de
-       volver a escribirle: ni desplazando, ni ocultando y mostrando el panel,
-       ni cambiando de pestaña y volviendo. Con pocos mensajes cabía, así que
-       la pantalla se rompía justo cuando empezaba a usarse. Visto en el
-       emulador el 07-10-2026, con el APK de publicación.
-
-       El tope es del 60 % para que el panel siga debajo del contenido y no lo
-       tape —es el mismo reparto que ya se ve con la conversación corta—, y el
-       `min-height: 0` es lo que permite que la lista de mensajes se encoja y
-       desplace en vez de empujar al compositor. */
-    max-height: 60% !important;
-    min-height: 0 !important;
-    /* El panel trae en línea `min-width: 340px`: en un teléfono con el tamaño
-       de pantalla ampliado (320-340 px de ancho útil) quedaba más ancho que su
-       contenedor y el botón de enviar salía recortado (auditoría del
-       17-10-2026). */
-    min-width: 0 !important;
+  }
+  /* Tapado del todo, el contrato tampoco debe recibir el foco del teclado ni
+     leerse en un lector de pantalla. No se desmonta: lo que se estaba
+     escribiendo en un sub-paso sigue ahí al volver. */
+  .split-panel.con-copiloto > .columna-del-contrato {
+    visibility: hidden;
+  }
+}
+/* «Volver al contrato» solo existe cuando el Copiloto tapa el contrato. */
+.volver-al-contrato {
+  display: none;
+}
+@media (max-width: 980px) {
+  .volver-al-contrato {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .cerrar-copiloto {
+    display: none !important;
+  }
+  /* En una fila que se desliza: apiladas ocupaban cuatro renglones de los que
+     hacen falta para leer la conversación. */
+  .sugerencias-del-copiloto {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+  }
+  .sugerencias-del-copiloto > button {
+    flex-shrink: 0;
   }
 }
 @media (max-width: 1000px) {

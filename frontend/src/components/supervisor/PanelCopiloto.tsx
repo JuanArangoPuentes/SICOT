@@ -12,7 +12,7 @@
 // confirmar. Ese estado gobierna también el recorrido de etapas, así que vive
 // en el panel y esta columna solo lo presenta.
 
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef } from 'react'
 import { AvatarIcon, IconArrowRight, IconChevron } from '@/components/icons'
 import type { ChatMsg, Step } from '@/types/domain'
 import type { AccionCopiloto, ContratoResponse } from '@/services/api/types'
@@ -26,6 +26,12 @@ export type RevisionPaso = {
   descripcion?: string
   /** Nombre del documento que se genera y firma al confirmar, si el sub-paso lo lleva. */
   documento?: string
+  /**
+   * false si al paso le quedan otros sub-pasos sin cerrar: se le pregunta qué
+   * hizo para las observaciones del documento, no para cerrar el paso, y el
+   * botón no puede decir «Confirmar Paso 3».
+   */
+  cierraElPaso?: boolean
 }
 
 export default function PanelCopiloto({
@@ -39,7 +45,6 @@ export default function PanelCopiloto({
   revisando = false,
   activeStep,
   chatInput,
-  chatEndRef,
   sugerencias,
   onCerrar,
   onCambiarEntrada,
@@ -65,7 +70,6 @@ export default function PanelCopiloto({
   revisando?: boolean
   activeStep: Step | undefined
   chatInput: string
-  chatEndRef: RefObject<HTMLDivElement | null>
   sugerencias: ReadonlyArray<{ label: string; question: string }>
   onCerrar: () => void
   onCambiarEntrada: (texto: string) => void
@@ -84,14 +88,18 @@ export default function PanelCopiloto({
   // Si el sub-paso lleva documento, confirmar también lo firma: el botón lo
   // dice, para que nadie firme un acta sin saberlo. Y dice si se confirma sin
   // la revisión del Copiloto, que es de apoyo y nunca obligatoria.
-  const confirmar = revisionPaso?.documento
-    ? `Confirmar Paso ${revisionPaso.stepId} y firmar ${revisionPaso.documento}`
-    : `Confirmar Paso ${revisionPaso?.stepId} como completado`
+  const confirmar =
+    revisionPaso?.cierraElPaso === false
+      ? `Continuar con la firma de ${revisionPaso.documento}`
+      : revisionPaso?.documento
+        ? `Confirmar Paso ${revisionPaso.stepId} y firmar ${revisionPaso.documento}`
+        : `Confirmar Paso ${revisionPaso?.stepId} como completado`
+  const sinDescribir = revisionPaso?.cierraElPaso === false ? 'sin observaciones' : 'sin revisión'
   const etiquetaConfirmar = revisionPaso?.listaParaConfirmar
     ? confirmar
     : revisando
       ? `${confirmar} sin esperar la revisión`
-      : `${confirmar} sin revisión`
+      : `${confirmar} ${sinDescribir}`
 
   // La lista se abre por el último mensaje, no por el primero.
   //
@@ -373,7 +381,6 @@ export default function PanelCopiloto({
             </button>
           </div>
         )}
-        <div ref={chatEndRef} />
       </div>
 
       {/* Sugerencias rápidas */}

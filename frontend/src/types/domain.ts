@@ -1,7 +1,7 @@
 // Tipos de dominio compartidos por toda la aplicación SICOT.
 // Extraído 1:1 desde el App.tsx original de Figma Make — sin cambios de lógica.
 
-import type { AccionCopiloto } from '@/services/api/types'
+import type { AccionCopiloto, ExplicacionSubetapa } from '@/services/api/types'
 
 // Vistas de cada panel. Son los segmentos que aparecen en la URL
 // (/supervisor/alertas, /admin/usuarios) — ver docs/decisiones/ADR-007.
@@ -30,6 +30,10 @@ export interface SubStep {
   // Descripción de la subetapa en la plantilla GCCON-P-010 del backend; la usa
   // la guía del tutorial (data/guiaSubPaso.ts) sin tener que preguntarle al modelo.
   description?: string
+  // Qué es, para qué sirve y dónde se consigue lo que pide, escrito por el
+  // servidor (ExplicacionDelSubpaso.java). null en los sub-pasos de contratos
+  // anteriores al proceso actual: se muestra entonces la descripción.
+  explicacion?: ExplicacionSubetapa | null
   // true = the copiloto generates this document and the supervisor only signs it
   aiGenerated?: boolean
   // id numérico de la subetapa en el backend (para PATCH /api/subetapas/{id}/estado)

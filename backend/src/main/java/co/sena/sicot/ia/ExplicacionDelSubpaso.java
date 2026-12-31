@@ -1,5 +1,6 @@
 package co.sena.sicot.ia;
 
+import co.sena.sicot.dto.etapa.ExplicacionSubetapa;
 import co.sena.sicot.dto.etapa.SubetapaResponse;
 
 import java.util.LinkedHashMap;
@@ -60,8 +61,15 @@ import java.util.Optional;
  * proceso nuevo sería contestarles sobre un sub-paso que no tienen. Si el
  * nombre no está en esta tabla no hay explicación, y quien llama se queda con
  * la descripción que traiga el contrato.
+ *
+ * <h2>También en la pantalla</h2>
+ * Desde el 31-12-2026 esta tabla la muestra además la fila del sub-paso
+ * ({@link #paraLaPantalla}), no solo el Copiloto cuando se le pregunta: el
+ * supervisor lee qué hacer junto al botón que lo cierra, sin tener que
+ * preguntarlo. Es la misma tabla, así que las dos partes no pueden decir cosas
+ * distintas.
  */
-final class ExplicacionDelSubpaso {
+public final class ExplicacionDelSubpaso {
 
     /**
      * @param queEs        qué se hace en el sub-paso, dicho de forma que
@@ -149,25 +157,32 @@ final class ExplicacionDelSubpaso {
                         + "usted firma después en el Informe de Supervisión (GCCON-F-031)."));
         POR_NOMBRE.put("ficha tecnica", new Explicacion(
                 "Contar y revisar lo entregado contra la ficha técnica del contrato: que las cantidades sean las "
-                        + "pactadas y que la calidad y las especificaciones correspondan.",
+                        + "pactadas y que la calidad y las especificaciones correspondan. Si son bienes, pídale al "
+                        + "almacén la nota de entrada: el Informe de Supervisión la cita con su número y su fecha.",
                 "Es la verificación que sostiene el Informe de Supervisión y, más adelante, el Acta de Recibo a "
                         + "Satisfacción. Lo que no coincida conviene dejarlo anotado antes de recibir.",
                 "La ficha técnica va con el estudio previo del proceso, en el expediente del SECOP II; las cantidades "
-                        + "y los valores, en la oferta económica."));
+                        + "y los valores, en la oferta económica. La nota de entrada la expide el almacén del Centro "
+                        + "cuando ingresan los bienes."));
         POR_NOMBRE.put("informe de supervision", new Explicacion(
                 "El informe con el que usted deja constancia del control de la ejecución: inspección física, "
                         + "novedades y avances del contrato. Lo arma SICOT con los datos del contrato y usted lo "
                         + "revisa y lo firma.",
                 "Cierra el paso de inspección: deja en el expediente el respaldo de lo que verificó en la bodega, de "
-                        + "las fotos y de la comparación con la ficha técnica."));
+                        + "las fotos y de la comparación con la ficha técnica.",
+                "Tenga a mano la factura, la planilla de seguridad social y, si hubo entrega de bienes, la nota de "
+                        + "entrada del almacén: el informe pide sus números, fechas y valores. El texto oficial "
+                        + "también dice que usted validó los antecedentes fiscales, penales, disciplinarios y de "
+                        + "medidas correctivas del contratista: consúltelos antes de firmar."));
         POR_NOMBRE.put("aportes a seguridad social", new Explicacion(
-                "Revisar la planilla PILA del contratista y comprobar que los aportes a seguridad social del periodo "
-                        + "están pagados.",
+                "Revisar la planilla PILA del contratista —la Planilla Integrada de Liquidación de Aportes— y "
+                        + "comprobar que los aportes a seguridad social del periodo están pagados.",
                 "Es una de las dos comprobaciones del paso de recepción —la otra es la factura— que van antes de "
                         + "firmar el Acta de Recibo a Satisfacción (4.3).",
                 dondeSeConsigue("aportes a seguridad social")));
         POR_NOMBRE.put("factura electronica", new Explicacion(
-                "Revisar la factura electrónica de venta del contratista y comprobar que está validada en la DIAN.",
+                "Revisar la factura electrónica de venta (FEV) del contratista y comprobar que está validada en la "
+                        + "DIAN.",
                 "Va antes del Acta de Recibo a Satisfacción (4.3) y del trámite de pago del paso 5: es la factura que "
                         + "respalda lo que se recibe.",
                 dondeSeConsigue("factura electronica")));
@@ -205,7 +220,7 @@ final class ExplicacionDelSubpaso {
                 "Cierra formalmente su supervisión del contrato."));
         POR_NOMBRE.put("sigep", new Explicacion(
                 "El cierre y el archivo del expediente digital del contrato en SIGEP. Lo hace la Unidad de "
-                        + "Contratación, no usted.",
+                        + "Contratación, no usted: márquelo cuando le confirmen que quedó hecho.",
                 "Deja el expediente cerrado y archivado cuando el contrato termina."));
 
         PASOS.put("designacion",
@@ -239,10 +254,23 @@ final class ExplicacionDelSubpaso {
      * quien llama debe quedarse con la descripción del propio sub-paso.
      */
     static Optional<Explicacion> delSubpaso(SubetapaResponse sub) {
-        if (sub == null || sub.nombre() == null) {
+        return sub == null ? Optional.empty() : porNombre(sub.nombre());
+    }
+
+    /**
+     * La misma explicación, para la fila del sub-paso en el panel del
+     * supervisor. Vacío si esta tabla no conoce ese sub-paso.
+     */
+    public static Optional<ExplicacionSubetapa> paraLaPantalla(String nombreDelSubpaso) {
+        return porNombre(nombreDelSubpaso)
+                .map(e -> new ExplicacionSubetapa(e.queEs(), e.paraQue(), e.deDondeSale()));
+    }
+
+    private static Optional<Explicacion> porNombre(String nombreDelSubpaso) {
+        if (nombreDelSubpaso == null) {
             return Optional.empty();
         }
-        String nombre = PreguntaNormalizada.normalizar(sub.nombre());
+        String nombre = PreguntaNormalizada.normalizar(nombreDelSubpaso);
         return POR_NOMBRE.entrySet().stream()
                 .filter(e -> nombre.contains(e.getKey()))
                 .map(Map.Entry::getValue)

@@ -9,13 +9,14 @@ import { Chip, type ChipType } from '@/components/ui'
 import type { ContratoResponse, EstadoContrato } from '@/services/api/types'
 import { diasHasta, fechaDelCentro, formatCOP, formatFecha } from '@/services/format'
 import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
+import { ESTADO_EN_PALABRAS } from './recorridoDelContrato'
 
-const ESTADO_CHIP: Record<EstadoContrato, { label: string; type: ChipType }> = {
-  ACTIVO: { label: 'Activo', type: 'vigente' },
-  BORRADOR: { label: 'Borrador', type: 'pending' },
-  SUSPENDIDO: { label: 'Suspendido', type: 'sugerido' },
-  FINALIZADO: { label: 'Finalizado', type: 'finished' },
-  CANCELADO: { label: 'Cancelado', type: 'conflicto' },
+const ESTADO_CHIP: Record<EstadoContrato, ChipType> = {
+  ACTIVO: 'vigente',
+  BORRADOR: 'pending',
+  SUSPENDIDO: 'sugerido',
+  FINALIZADO: 'finished',
+  CANCELADO: 'conflicto',
 }
 
 function Dato({
@@ -61,7 +62,7 @@ function Dato({
 }
 
 export default function ContratoInfo({ contrato }: { contrato: ContratoResponse }) {
-  const estado = ESTADO_CHIP[contrato.estado] ?? { label: contrato.estado, type: 'pending' as ChipType }
+  const estado: string = ESTADO_EN_PALABRAS[contrato.estado] ?? contrato.estado
 
   // Días restantes de vigencia — dato calculado con la fecha de fin real.
   const diasRestantes = diasHasta(contrato.fechaFin)
@@ -113,7 +114,10 @@ export default function ContratoInfo({ contrato }: { contrato: ContratoResponse 
             >
               {contrato.numeroContrato}
             </span>
-            <Chip text={estado.label} type={estado.type} />
+            <Chip
+              text={estado.charAt(0).toUpperCase() + estado.slice(1)}
+              type={ESTADO_CHIP[contrato.estado] ?? 'pending'}
+            />
             {contrato.tipoContrato && <Chip text={contrato.tipoContrato} type="document" />}
           </div>
           <div style={{ fontSize: 13.5, color: 'var(--text-primary)', marginTop: 8, lineHeight: 1.55, maxWidth: 760 }}>
