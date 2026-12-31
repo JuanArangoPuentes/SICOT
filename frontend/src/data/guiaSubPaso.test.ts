@@ -71,11 +71,23 @@ describe('guiaDelSubPaso', () => {
     expect(t).toContain('este sub-paso lo realiza Unidad de Contratación')
   })
 
-  it('en 6.3, que no cierra el paso, no promete pedir observaciones', () => {
+  // El 6.3 no es el último del paso, pero el Informe Final sí lleva
+  // observaciones: el panel las pide también ahí desde el 31-12-2026.
+  it('en 6.3, que no cierra el paso, también dice que pedirá las observaciones', () => {
     const cierre = paso(6, 'CIERRE', [{ id: '6.3' }, { id: '6.4' }])
     const t = guiaDelSubPaso(cierre, sub({ id: '6.3', label: 'Firma del Informe Final' }))
-    expect(t).not.toContain('le pediré que me cuente')
-    expect(t).toContain('sin observaciones')
+    expect(t).toContain('eso va como observaciones del documento')
+    expect(t).not.toContain('sin observaciones')
+  })
+
+  it('explica con las palabras del Copiloto cuando el servidor las trae, y si no con la descripción', () => {
+    const explicacion = { queEs: 'Mirar la mercancía.', paraQue: 'Para no recibir mal.', deDondeSale: 'En la bodega.' }
+    const nuevo = guiaDelSubPaso(paso(3, 'INSPECCIÓN'), sub({ id: '3.1', description: 'Verificación.', explicacion }))
+    expect(nuevo).toContain('Mirar la mercancía.\n\nEn la bodega.')
+    expect(nuevo).not.toContain('Verificación.')
+    expect(guiaDelSubPaso(paso(3, 'X'), sub({ description: 'Verificación.', explicacion: null }))).toContain(
+      'Verificación.',
+    )
   })
 
   it('en el último sub-paso del paso sí promete pedir observaciones', () => {

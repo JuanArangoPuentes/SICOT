@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/services/api/client'
 import { CortadaPorSegundoPlano } from '@/services/segundoPlano'
 import type { AccionCopiloto } from '@/services/api/types'
+import type { Step } from '@/types/domain'
 import {
-  QUICK_SUGGESTIONS,
   RENOVAR_COPILOTO_MS,
   mensajeDelCopiloto,
   porQueNoRespondio,
+  sugerenciasDelPaso,
 } from './conversacionDelCopiloto'
 
 describe('porQueNoRespondio', () => {
@@ -90,21 +91,44 @@ describe('mensajeDelCopiloto', () => {
 })
 
 describe('las piezas fijas', () => {
-  // Las cinco las contesta el backend sin modelo, al instante. Si se cambia
-  // una pregunta hay que cambiarla también en CopilotoChatServiceTest y
-  // FichaDeDocumentoFormalTest, que comprueban que no lleguen a Ollama.
-  it('hay cinco preguntas de un toque, con etiqueta corta y pregunta completa', () => {
-    expect(QUICK_SUGGESTIONS).toHaveLength(5)
-    for (const { label, question } of QUICK_SUGGESTIONS) {
-      expect(label.length).toBeGreaterThan(0)
-      expect(question.length).toBeGreaterThan(label.length)
-      expect(question).toContain('?')
+  const paso = (id: number, cerrados: number): Step => ({
+    id,
+    title: 'Paso',
+    status: 'active',
+    subSteps: [1, 2, 3].map((n) => ({
+      id: `${id}.${n}`,
+      label: 'Sub-paso',
+      responsible: 'Supervisor',
+      document: '',
+      completed: n <= cerrados,
+    })),
+  })
+
+  // Las contesta el backend sin modelo, al instante. Si se cambia una pregunta
+  // hay que cambiarla también en CopilotoChatServiceTest, que comprueba que
+  // ninguna llegue a Ollama.
+  it('en cada paso hay cinco preguntas de un toque, con etiqueta corta y distinta', () => {
+    for (const id of [2, 3, 4, 5, 6]) {
+      const sugerencias = sugerenciasDelPaso(paso(id, 0))
+      expect(sugerencias).toHaveLength(5)
+      expect(new Set(sugerencias.map((s) => s.label)).size).toBe(5)
+      for (const { label, question } of sugerencias) {
+        expect(label.length).toBeLessThanOrEqual(28)
+        expect(question).toContain('?')
+      }
     }
   })
 
-  it('las etiquetas no se repiten, porque son botones uno al lado del otro', () => {
-    const etiquetas = QUICK_SUGGESTIONS.map((s) => s.label)
-    expect(new Set(etiquetas).size).toBe(etiquetas.length)
+  it('pregunta por el sub-paso que sigue y por el documento de ese paso', () => {
+    const etiquetas = sugerenciasDelPaso(paso(4, 1)).map((s) => s.label)
+    expect(etiquetas).toContain('¿Qué hago en el 4.2?')
+    expect(etiquetas).toContain('¿Qué es el GIL-F-010?')
+    expect(etiquetas.join()).not.toContain('ESUCON')
+  })
+
+  it('con el contrato terminado, o sin paso en curso, solo quedan las que valen siempre', () => {
+    expect(sugerenciasDelPaso(undefined)).toHaveLength(3)
+    expect(sugerenciasDelPaso(paso(6, 3)).map((s) => s.label)).not.toContain('¿Qué hago en el 6.4?')
   })
 
   // Un tercio de los 30 minutos que Ollama mantiene el modelo cargado: aunque

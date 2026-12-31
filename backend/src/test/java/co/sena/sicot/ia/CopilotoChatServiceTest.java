@@ -17,6 +17,7 @@ import co.sena.sicot.service.Cronograma;
 import co.sena.sicot.service.CronogramaService;
 import co.sena.sicot.service.DocumentoService;
 import co.sena.sicot.service.EtapaService;
+import co.sena.sicot.service.EtapasDelProceso;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -307,23 +308,29 @@ class CopilotoChatServiceTest {
     // ─────────────────────────────────────────────────────────────────────────
     // Las sugerencias rápidas del panel no pasan por el modelo
     //
-    // Hasta el 1-10-2026 ninguna de las cinco entraba por un atajo: cada
-    // pulsación era una inferencia en CPU (hasta ~158 s la primera del contrato)
-    // para repetir datos fijos del catálogo o el
-    // paso actual, que es justo lo que los modelos pequeños fallan (ADR-006).
-    // Las preguntas son, letra por letra, las de QUICK_SUGGESTIONS en
-    // frontend/src/screens/SupervisorPanel.tsx.
+    // Hasta el 1-10-2026 ninguna entraba por un atajo: cada pulsación era una
+    // inferencia en CPU (hasta ~158 s la primera del contrato) para repetir
+    // datos fijos del catálogo o el paso actual, que es justo lo que los
+    // modelos pequeños fallan (ADR-006). Las preguntas son, letra por letra,
+    // las de sugerenciasDelPaso en
+    // frontend/src/components/supervisor/conversacionDelCopiloto.ts.
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("ninguna de las cinco sugerencias rápidas llega al modelo")
+    @DisplayName("ninguna de las sugerencias rápidas, en ningún paso, llega al modelo")
     void lasSugerenciasRapidasNoLleganAlModelo() {
-        List<String> sugerencias = List.of(
+        given(etapaService.listarPorContrato(1L)).willReturn(EtapasDelProceso.deUnContratoNuevo());
+        List<String> sugerencias = new ArrayList<>(List.of(
                 "¿Qué me falta en el paso en el que estoy y cómo lo registro en SICOT?",
+                "¿Qué es el Acta de Inicio (GCCON-F-018), quién la firma y en qué sub-paso se carga?",
                 FichaDeDocumentoFormalTest.SUGERENCIA_F031,
                 FichaDeDocumentoFormalTest.SUGERENCIA_F010,
                 FichaDeDocumentoFormalTest.SUGERENCIA_ESUCON,
-                FichaDeDocumentoFormalTest.SUGERENCIA_F030);
+                FichaDeDocumentoFormalTest.SUGERENCIA_F030,
+                "¿Cuántos días le quedan al contrato y va a tiempo?",
+                "¿Cuáles son los datos de contacto del contratista?"));
+        EtapasDelProceso.deUnContratoNuevo().stream().flatMap(e -> e.subEtapas().stream())
+                .forEach(s -> sugerencias.add("¿Qué tengo que hacer en el sub-paso " + s.codigo() + "?"));
 
         for (String pregunta : sugerencias) {
             ChatResponse r = servicio.responder(1L, pregunta, null);
@@ -331,6 +338,17 @@ class CopilotoChatServiceTest {
             assertThat(r.fuente()).as(pregunta).isEqualTo(ChatResponse.Fuente.SISTEMA);
         }
         verify(ollamaClient, never()).generar(anyString(), anyBoolean());
+    }
+
+    /** «¿Qué hago en el 3.2?» tiene que contestar el 3.2, y no el sub-paso que sigue. */
+    @Test
+    void laDeUnSubPasoContestaEseSubPaso() {
+        given(etapaService.listarPorContrato(1L)).willReturn(EtapasDelProceso.deUnContratoNuevo());
+
+        assertThat(servicio.responder(1L, "¿Qué tengo que hacer en el sub-paso 3.2?", null).respuesta())
+                .contains("3.2");
+        assertThat(servicio.responder(1L, "¿Qué tengo que hacer en el sub-paso 3.2?", null).accion().subpaso())
+                .isEqualTo("3.2");
     }
 
     @Test

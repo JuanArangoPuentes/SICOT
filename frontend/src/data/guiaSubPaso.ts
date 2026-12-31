@@ -5,9 +5,9 @@
 // portátil sin GPU. En la prueba integral de ese día, dentro del APK, la
 // primera pregunta se cortó a los 240 s y el supervisor se quedó sin guía. Lo
 // que el tutorial necesita decir —qué es el sub-paso, quién lo hace y qué hacer
-// en SICOT— ya está escrito en la plantilla GCCON-P-010 del backend
-// (descripción y responsable de cada subetapa), así que se arma aquí al
-// instante. El copiloto sigue disponible para preguntas de más detalle: es el
+// en SICOT— ya lo manda el backend con cada sub-paso (su explicación, la misma
+// que da el Copiloto, o la descripción de la plantilla GCCON-P-010 en los
+// contratos de antes), así que se arma aquí al instante. El copiloto sigue disponible para preguntas de más detalle: es el
 // motor el que resuelve lo que es fijo, para que baste una IA pequeña.
 
 import {
@@ -21,36 +21,41 @@ import type { Step, SubStep } from '@/types/domain'
 
 export function guiaDelSubPaso(step: Step, sub: SubStep): string {
   const partes = [`Sub-paso ${sub.id} — ${sub.label} (Paso ${step.id}: ${step.title}).`]
-  if (sub.description) partes.push(sub.description)
+  // En palabras llanas si el servidor las trae; la descripción de la plantilla
+  // está escrita con los nombres del procedimiento, no para quien llega nuevo.
+  if (sub.explicacion) {
+    partes.push(sub.explicacion.queEs)
+    if (sub.explicacion.deDondeSale) partes.push(sub.explicacion.deDondeSale)
+  } else if (sub.description) partes.push(sub.description)
   const responsable = sub.responsible?.trim()
   const esDelSupervisor = !responsable || /supervisor/i.test(responsable)
   if (responsable) partes.push(`Responsable: ${responsable}.`)
 
   const doc = AI_GENERATED_DOCS.has(sub.id) ? FORMAL_DOCS.find((d) => d.subStepId === sub.id) : undefined
-  // Solo al cerrar el último sub-paso de un paso se le piden al supervisor las
-  // observaciones (SupervisorPanel.handleActionSubStep). 3.4, 4.3 y 5.3 lo
-  // son; 6.3 no (el último del Paso 6 es 6.4), y su documento se genera y firma
-  // al pulsar el botón. Prometer las observaciones en 6.3 dejaba al supervisor
-  // esperando una pregunta que no llegaba, con el Informe Final ya firmado.
-  const pideObservaciones = step.subSteps.length === 0 || step.subSteps[step.subSteps.length - 1]?.id === sub.id
+  // Si el documento lleva observaciones se le piden siempre, cierre o no el
+  // paso (SupervisorPanel.handleActionSubStep). Hasta el 31-12-2026 solo se
+  // pedían en el último sub-paso, y el Informe Final (6.3, con el 6.4 detrás)
+  // se firmaba sin que nadie le hubiera preguntado nada al supervisor. Al que no
+  // las lleva solo se le pregunta qué hizo si con él se cierra el paso.
+  const cierraElPaso = step.subSteps.length === 0 || step.subSteps[step.subSteps.length - 1]?.id === sub.id
   if (doc) {
     partes.push(
       `Qué hacer en SICOT: cuando tenga lo necesario, pulse «Firmar documento». SICOT arma «${doc.name}»` +
         `${doc.code === 'PENDIENTE_DE_DEFINIR' ? '' : ` (${doc.code})`} con los datos exactos del contrato, ` +
         'y usted lo revisa y lo firma con su firma electrónica. ' +
-        (pideObservaciones
-          ? doc.llevaObservaciones
-            ? 'Antes le pediré que me cuente qué hizo en el paso: eso va como observaciones del documento. ' +
-              // Desde el 29-09-2026 la redacción del Copiloto se muestra antes
-              // de firmar: decir que va «tal cual» o firmarla sin enseñarla
-              // eran las dos cosas que no podían pasar.
-              'Si el Copiloto la redacta en lenguaje formal, se la mostraré junto a lo que usted escribió para que ' +
-              'decida antes de firmar. '
-            : // La Certificación no tiene apartado de observaciones:
+        (doc.llevaObservaciones
+          ? 'Antes le pediré que me cuente qué hizo: eso va como observaciones del documento. ' +
+            // Desde el 29-09-2026 la redacción del Copiloto se muestra antes
+            // de firmar: decir que va «tal cual» o firmarla sin enseñarla
+            // eran las dos cosas que no podían pasar.
+            'Si el Copiloto la redacta en lenguaje formal, se la mostraré junto a lo que usted escribió para que ' +
+            'decida antes de firmar. '
+          : cierraElPaso
+            ? // La Certificación no tiene apartado de observaciones:
               // prometer que la descripción iría al documento era falso desde
               // que sigue el formato oficial (28-09-2026).
               'Antes le pediré que me cuente qué hizo en el paso, para revisarlo con usted. '
-          : 'Se genera y se firma en el momento, sin observaciones: revise antes que todo lo del paso esté hecho. ') +
+            : 'Se genera y se firma en el momento, sin observaciones: revise antes que todo lo del paso esté hecho. ') +
         'Justo antes de generarlo le pediré los datos que el formato necesita y el contrato no tiene (facturas, ' +
         'pólizas, cédulas…); lo que deje vacío queda marcado como «dato pendiente». ' +
         // La misma frase que CargaEnSecop.DESPUES_DE_FIRMAR en el backend,

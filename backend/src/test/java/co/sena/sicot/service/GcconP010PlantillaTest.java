@@ -115,4 +115,20 @@ class GcconP010PlantillaTest {
                 .map(m -> m.group(1)).toList());
         assertThat(nuevo).isEqualTo(verificacion.getDescripcion());
     }
+
+    /**
+     * El panel del supervisor muestra debajo de cada sub-paso qué es, para qué
+     * sirve y dónde se consigue lo que pide. Si aquí se añade o se renombra uno
+     * sin escribir su explicación, el supervisor vería el título a secas.
+     */
+    @Test
+    void losVeintiunSubPasosLleganALaPantallaConSuExplicacion() {
+        var subPasos = EtapasDelProceso.deUnContratoNuevo().stream().flatMap(e -> e.subEtapas().stream()).toList();
+
+        assertThat(subPasos).hasSize(21).allSatisfy(s -> {
+            assertThat(s.explicacion()).as(s.codigo()).isNotNull();
+            assertThat(s.explicacion().queEs()).as(s.codigo()).isNotBlank();
+            assertThat(s.explicacion().paraQue()).as(s.codigo()).isNotBlank();
+        });
+    }
 }

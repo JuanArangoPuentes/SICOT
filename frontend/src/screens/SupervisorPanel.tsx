@@ -131,10 +131,10 @@ import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
 import { campoQueFalla, motivoDelServidor } from '@/services/api/errores'
 import { StepCircle, ProgressBar } from '@/components/supervisor/IndicadoresDeAvance'
 import {
-  QUICK_SUGGESTIONS,
   RENOVAR_COPILOTO_MS,
   mensajeDelCopiloto,
   porQueNoRespondio,
+  sugerenciasDelPaso,
 } from '@/components/supervisor/conversacionDelCopiloto'
 import { itemsDeLaBandeja } from '@/components/supervisor/itemsDeLaBandeja'
 import {
@@ -1932,7 +1932,7 @@ export default function SupervisorPanel({
               revisionPaso={revisionPaso}
               activeStep={activeStep}
               chatInput={chatInput}
-              sugerencias={QUICK_SUGGESTIONS}
+              sugerencias={sugerenciasDelPaso(activeStep)}
               onCerrar={() => setCopilotoAbierto(false)}
               onCambiarEntrada={setChatInput}
               onEnviar={sendChat}
