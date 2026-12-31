@@ -373,7 +373,8 @@ Certificación de cumplimiento (ESUCON) e Informe Final de Supervisión
    bandeja o desde Documentos).
 2. En **Datos para <documento>** complete lo que el contrato no tiene (factura,
    póliza, obligaciones…) y pulse **Generar y revisar**. Lo que deje vacío
-   saldrá en rojo como «dato pendiente».
+   saldrá en rojo como «dato pendiente». Lo que ya se sabe viene escrito: si
+   dice **Según el SECOP II**, compárelo con su soporte.
 3. Se abre **Revisar antes de firmar**. Abra **Ver borrador completo (PDF)** y
    léalo: firmado ya no se puede corregir. Si el Copiloto redactó sus notas y
    algo no dice lo mismo que usted escribió, pulse **Usar mis notas tal cual**.
@@ -383,12 +384,40 @@ Certificación de cumplimiento (ESUCON) e Informe Final de Supervisión
    añade algo más («ninguna, pero faltó una silla»), la nota sí se redacta.
 4. Pulse **Firmar**, o **Cancelar** para dejar el sub-paso abierto.
 
+**Si no termina de una vez.** SICOT guarda en este equipo lo que va escribiendo
+y lo muestra al volver a abrir el formulario. Para descartarlo, pulse **Empezar
+de nuevo**. Las cédulas y los datos de la cuenta bancaria no se guardan: hay que
+escribirlos otra vez.
+
+**Si quiere corregirlo en Word.** En **Revisar antes de firmar**, pulse
+**Descargar en Word (sin firmar)**. Es un borrador para revisarlo con su apoyo:
+lo que cambie en él no pasa a SICOT. El documento oficial es el PDF que firma
+aquí. El Acta de Recibo no se descarga en Word.
+
+#### El Informe de Supervisión
+
+- **Obligaciones generales.** Vienen escritas las usuales de los contratos de
+  2026. Compárelas con las de su contrato y corrija, agregue o quite las que
+  hagan falta. Usted escribe lo que se hizo y su evidencia.
+- **No se requirió en el periodo.** Pulse ese botón en las obligaciones que no
+  tuvieron actividad; en esas la evidencia puede quedar vacía.
+- **Fotos en la evidencia.** Cárguelas primero en el sub-paso 3.2. Luego pulse
+  **Agregar foto de la entrega** en la obligación. Caben 2 por obligación y 8
+  por informe.
+- **Antecedentes.** Marque la casilla solo si ya consultó los antecedentes del
+  contratista.
+- **El informe del periodo siguiente.** Con el primero firmado, pulse **Hacer el
+  informe siguiente (Nro. 02)** en **Documentos** o en el sub-paso 3.4. El número
+  y el inicio del periodo vienen escritos, y el sub-paso sigue cerrado. Solo se
+  puede con el contrato **Activo**.
+
 **Para firmar necesita una firma electrónica asignada por el Administrador.**
 Sin ella, SICOT le avisa «Falta su firma electrónica» y no deja firmar.
 
 Al firmar, el PDF lleva el recuadro «Firmado electrónicamente en SICOT» y SICOT
-guarda su **huella SHA-256**. En **Documentos** cada documento firmado muestra
-su estado de integridad: **Íntegro**, **⚠ Alterado** (el contenido cambió
+guarda su **huella SHA-256**. En **Documentos**, cada archivo dice **Cargado** (lo subió alguien), **Sin
+firmar** (lo generó SICOT y falta su firma) o **Firmado**. Los firmados muestran
+además su estado de integridad: **Íntegro**, **⚠ Alterado** (el contenido cambió
 después de firmado), **Sin huella registrada** (se firmó antes de que existiera
 la huella) o **No se pudo verificar** (el servidor no respondió; no es un
 veredicto). **Descargar** baja el PDF.
@@ -594,6 +623,10 @@ menos una fecha de entrega acordada. La pantalla dice qué falta.
 Un documento firmado no se modifica: si se alterara, SICOT lo marcaría como
 **Alterado**. Por eso **Revisar antes de firmar** pide leer el borrador
 completo antes.
+
+**¿Puedo hacer más de un Informe de Supervisión?**
+Sí, uno por periodo. Con el anterior firmado, pulse **Hacer el informe
+siguiente** en **Documentos**. No se pueden firmar dos con el mismo número.
 
 ---
 
