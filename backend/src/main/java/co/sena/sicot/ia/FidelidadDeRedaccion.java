@@ -2717,8 +2717,9 @@ public final class FidelidadDeRedaccion {
      * 31-12-2026).
      *
      * <p>Una cifra está hecha en las notas si va en una cláusula en pretérito
-     * plural o con «ya», «fue», «quedaron», sin nada que la deje pendiente ni
-     * la niegue, y en ninguna otra cláusula pendiente. Una cifra detrás de
+     * plural, con «ya», «fue», «quedaron» o con un verbo de cumplir en singular
+     * o en participio (ver {@link #cumplido}), sin nada que la deje pendiente
+     * ni la niegue, y en ninguna otra cláusula pendiente. Una cifra detrás de
      * «de los» o «de las» no es lo que falta sino de qué: el total de un
      * partitivo («llegaron 15 de las 20 sillas» redactado «de las 20 sillas
      * faltan 5») o el complemento de otra cosa («falta la factura de las 20
@@ -2727,12 +2728,14 @@ public final class FidelidadDeRedaccion {
     public static boolean sinHechosDadosPorPendientes(String redactado, String notas) {
         Set<String> hechas = new HashSet<>();
         Set<String> pendientes = new HashSet<>();
+        Set<String> conTilde = preteritosConTilde(notas);
         for (List<String> clausula : clausulasConCifras(notas)) {
             List<String> fs = fichas(clausula.get(0));
             List<String> cifras = clausula.subList(1, clausula.size());
             boolean dejaPendiente = dejaPendienteConCifras(fs)
+                    || quedoPorHacer(fs)
                     || fs.stream().anyMatch(f -> SIGUE_PENDIENTE_PALABRAS.contains(f) || quedaPorHacer(f));
-            boolean hecha = fs.stream().anyMatch(f -> PRETERITO_PLURAL.matcher(f).matches()
+            boolean hecha = cumplido(fs, conTilde) || fs.stream().anyMatch(f -> PRETERITO_PLURAL.matcher(f).matches()
                     || HECHO_PALABRAS.contains(f));
             if (dejaPendiente) {
                 pendientes.addAll(cifras);
@@ -2751,12 +2754,70 @@ public final class FidelidadDeRedaccion {
             List<String[]> f = fichasConValores(clausula.get(0));
             for (int j = 0; j < f.size(); j++) {
                 String cifra = f.get(j)[0];
-                if (cifra != null && hechas.contains(cifra) && !(j >= 2 && esDeArticulo(f, j - 2))) {
+                if (cifra != null && hechas.contains(cifra) && !(j >= 2 && esDeArticulo(f, j - 2))
+                        && !nombraUnComplemento(f, j)) {
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    /**
+     * ¿Es la cifra {@code j} el número de una cosa de la que algo depende?
+     * «Falta el informe de la visita 2», «el soporte del pago 3»: ahí el 2 no
+     * cuenta lo que falta, dice de qué visita es el informe.
+     */
+    private static boolean nombraUnComplemento(List<String[]> f, int j) {
+        return j >= 2 && f.get(j - 1)[1] != null
+                && ("del".equals(f.get(j - 2)[1])
+                        || (j >= 3 && "la".equals(f.get(j - 2)[1]) && "de".equals(f.get(j - 3)[1])));
+    }
+
+    /** «Quedó por entregar 1 mesa», «quedaron por instalar 3 equipos»: en pasado, y sigue pendiente. */
+    private static boolean quedoPorHacer(List<String> fs) {
+        for (int i = 0; i + 2 < fs.size(); i++) {
+            if ((fs.get(i).equals("quedo") || fs.get(i).equals("quedaron")) && fs.get(i + 1).equals("por")
+                    && esInfinitivo(fs.get(i + 2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Raíces de los verbos con que se cumple una entrega, un trabajo o un pago. */
+    private static final List<String> CUMPLIR = List.of("entreg", "recib", "lleg", "instal", "suministr", "pag",
+            "gir", "desembols", "consign", "realiz", "ejecut", "efectu", "termin", "finaliz", "complet", "arm",
+            "mont", "pint", "repar");
+
+    /**
+     * El singular escrito sin tilde, como se teclea en el teléfono. Solo los que
+     * no son también otra palabra: «pago», «termino», «suministro» y «giro» son
+     * sustantivos, y «falta el pago de 3 facturas» no dice que se pagaron.
+     */
+    private static final Set<String> CUMPLIDO_SIN_TILDE = Set.of("entrego", "recibio", "llego", "instalo", "realizo",
+            "ejecuto", "efectuo", "finalizo");
+
+    /** Lo que pone un participio en el futuro: «serán entregadas», «para ser instalados». */
+    private static final Set<String> TODAVIA_POR_SER = Set.of("ser", "sera", "seran", "sea", "sean", "estara",
+            "estaran");
+
+    /**
+     * ¿Dice la cláusula que algo se cumplió, en singular o en participio? «El
+     * contratista entregó 15 sillas», «se pagó la factura por $2.500.000», «15
+     * sillas recibidas»: es como más se escriben las notas, y redactadas «faltan
+     * 15 sillas» o «está pendiente el pago» pasaban como fieles, porque solo se
+     * miraba el pretérito plural (sonda del 31-12-2026).
+     *
+     * <p>Solo cuentan los verbos de cumplir. «Contrató 15 sillas, no han
+     * llegado» redactado «faltan las 15 sillas» es fiel: contratar, pedir o
+     * acordar una cantidad no es haberla recibido.
+     */
+    private static boolean cumplido(List<String> fs, Set<String> preteritosConTilde) {
+        boolean porSer = fs.stream().anyMatch(TODAVIA_POR_SER::contains);
+        return fs.stream().anyMatch(f -> CUMPLIDO_SIN_TILDE.contains(f)
+                || (CUMPLIR.stream().anyMatch(f::startsWith)
+                        && (preteritosConTilde.contains(f) || (!porSer && esParticipio(f)))));
     }
 
     /**
