@@ -291,7 +291,7 @@ export default function Bandeja({
                       <div
                         style={{
                           display: 'inline-flex',
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: 700,
                           letterSpacing: '0.09em',
                           color: 'var(--accent)',
@@ -404,7 +404,7 @@ export default function Bandeja({
                     }}
                   >
                     <span
-                      style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.09em', color: 'var(--text-muted)' }}
+                      style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.09em', color: 'var(--text-muted)' }}
                     >
                       AVANCE DEL CONTRATO
                     </span>
@@ -462,7 +462,7 @@ export default function Bandeja({
               {hayCronograma && cronograma && (
                 <span
                   style={{
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: 700,
                     letterSpacing: '0.04em',
                     color: semaforoMeta.color,
@@ -528,7 +528,7 @@ export default function Bandeja({
               }}
             >
               <div style={{ flex: '1 1 90px', minWidth: 0 }}>
-                <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text-muted)' }}>
                   VIGENCIA
                 </div>
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700 }}>
@@ -536,7 +536,7 @@ export default function Bandeja({
                 </div>
               </div>
               <div style={{ flex: '1 1 90px', minWidth: 0 }}>
-                <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text-muted)' }}>
                   TERMINA
                 </div>
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700 }}>
@@ -544,7 +544,7 @@ export default function Bandeja({
                 </div>
               </div>
               <div style={{ flex: '1 1 90px', minWidth: 0 }}>
-                <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text-muted)' }}>
                   VALOR
                 </div>
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700 }}>
@@ -634,12 +634,12 @@ export default function Bandeja({
 
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
-                        <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: '0.11em', color: meta.color }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.11em', color: meta.color }}>
                           {meta.label}
                         </span>
                         <span
                           style={{
-                            fontSize: 10.5,
+                            fontSize: 11,
                             color: 'var(--text-muted)',
                             letterSpacing: '0.05em',
                             textTransform: 'uppercase',
@@ -648,7 +648,7 @@ export default function Bandeja({
                           {item.categoria}
                         </span>
                         {item.fecha && (
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)' }}>
                             {item.fecha}
                           </span>
                         )}
