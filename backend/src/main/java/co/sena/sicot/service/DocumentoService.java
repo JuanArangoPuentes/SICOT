@@ -171,6 +171,41 @@ public class DocumentoService {
     }
 
     /**
+     * Asocia a un sub-paso un documento que ya estaba cargado en el contrato.
+     *
+     * <p>Gestión carga el acta firmada al registrar el contrato, y hasta el
+     * 31-12-2026 el supervisor tenía que buscar el mismo archivo y volver a
+     * subirlo para que el sub-paso 2.1 lo contara. Es él quien dice «esta es»:
+     * SICOT no puede saber si el acta que cargó Gestión ya trae las firmas.
+     *
+     * <p>Solo lo cargado. Un borrador de SICOT se genera en su propio sub-paso, y
+     * moverlo a otro dejaría que hiciera las veces del documento que falta ahí.
+     */
+    @Transactional
+    public DocumentoResponse asociarASubetapa(Long contratoId, Long id, Long subetapaId) {
+        Documento documento = delContrato(contratoId, id);
+        Contrato contrato = documento.getContrato();
+        SecurityUtils.verificarAccesoAlContrato(contrato);
+        TransicionesDeEstado.exigirQueAdmitaCambios(contrato);
+        if (documento.isGeneradoPorIa()) {
+            throw new BusinessException("Este documento lo generó SICOT y ya pertenece a su paso. Solo se asocian "
+                    + "documentos cargados.");
+        }
+        Subetapa subetapa = buscarSubetapaDelContrato(subetapaId, contrato);
+        if (documento.getSubetapa() != null) {
+            if (documento.getSubetapa().getId().equals(subetapa.getId())) {
+                return DocumentoMapper.toResponse(documento); // repetir la petición no cambia nada
+            }
+            throw new BusinessException("Este documento ya es el soporte del sub-paso "
+                    + documento.getSubetapa().getCodigo() + ". Cargue otro archivo para este sub-paso.");
+        }
+        documento.setSubetapa(subetapa);
+        registroService.registrar(contrato, "DOCUMENTO_ASOCIADO",
+                "Documento «" + documento.getNombre() + "» asociado a la subetapa " + subetapa.getCodigo() + ".");
+        return DocumentoMapper.toResponse(documento);
+    }
+
+    /**
      * El formato tiene que existir en el catálogo. Se rechaza con un error de
      * negocio y no con un 404 porque quien se equivoca aquí no está pidiendo un
      * recurso inexistente: está cargando un archivo y eligiendo mal la etiqueta.

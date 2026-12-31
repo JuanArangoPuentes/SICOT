@@ -78,6 +78,15 @@ class IaSeguridadIntegrationTest extends PruebaDeIntegracion {
     }
 
     @Test
+    void losDatosDelSecopSePidenConElNumeroCompleto() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/ia/datos-secop")
+                        .param("numero", "10057820")
+                        .header("Authorization", "Bearer " + login("gestion@soy.sena.edu.co", "Gestion123*")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("CO1.PCCNTR.")));
+    }
+
+    @Test
     void extraccionRechazaPdfCuyoContenidoRealNoEsPdf() throws Exception {
         String gestion = login("gestion@soy.sena.edu.co", "Gestion123*");
 

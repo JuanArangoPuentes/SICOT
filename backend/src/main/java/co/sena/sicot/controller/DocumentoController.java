@@ -1,6 +1,7 @@
 package co.sena.sicot.controller;
 
 import co.sena.sicot.exception.BusinessException;
+import co.sena.sicot.dto.documento.AsociarSubetapaRequest;
 import co.sena.sicot.dto.documento.DocumentoResponse;
 import co.sena.sicot.dto.documento.FirmarDocumentoRequest;
 import co.sena.sicot.dto.documento.VerificacionIntegridadResponse;
@@ -323,5 +324,33 @@ public class DocumentoController {
         // documento queda firmado sin sello (DocumentoService.sellarFirma).
         documentoService.sellarFirma(id);
         return ResponseEntity.ok(firmado);
+    }
+
+    @Operation(summary = "Asociar a un sub-paso un documento que ya estaba cargado en el contrato",
+            description = "Para el acta que cargó Gestión al registrar el contrato: el supervisor confirma que ya "
+                    + "está firmada y cuenta como soporte del sub-paso, sin subirla otra vez. Solo documentos "
+                    + "cargados y que no sean ya de otro sub-paso. Repetir la misma petición no cambia nada.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Documento asociado",
+                    content = @Content(schema = @Schema(implementation = DocumentoResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Falta el sub-paso o no es de este contrato, el documento "
+                    + "lo generó SICOT o ya es de otro sub-paso, o el contrato está cerrado",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "No autenticado",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "Sin rol SUPERVISOR",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Documento no encontrado, o de un contrato que no es el asignado a este supervisor",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class)))
+    })
+    @PatchMapping("/{id}/subetapa")
+    // Solo SUPERVISOR: decir «esta acta ya está firmada» es responder por el
+    // sub-paso, y por sus sub-pasos responde el supervisor asignado.
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public ResponseEntity<DocumentoResponse> asociarASubetapa(@PathVariable Long contratoId, @PathVariable Long id,
+                                                              @Valid @RequestBody AsociarSubetapaRequest request) {
+        return ResponseEntity.ok(documentoService.asociarASubetapa(contratoId, id, request.subetapaId()));
     }
 }
