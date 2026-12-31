@@ -9,6 +9,7 @@ import { historialParaElCopiloto } from './historialCopiloto'
 import type {
   ChatRequest,
   ChatResponse,
+  DatosDeDocumentosResponse,
   DocumentoGeneradoResponse,
   DocumentoResponse,
   ExtraccionContratoResponse,
@@ -108,6 +109,33 @@ export async function verBorrador(
 ): Promise<ResultadoGuardado | 'abierto'> {
   const blob = await traerArchivo(contratoId, documentoId, nombreArchivo)
   return abrirArchivo(blob, nombreConExtension(`BORRADOR ${nombreArchivo}`, blob.type))
+}
+
+// El borrador que se está revisando, en Word y sin firmar: para corregirlo a
+// mano o pasárselo a alguien antes de firmar. El servidor lo arma con el mismo
+// pedido, sin guardar nada ni volver a llamar al Copiloto: en `notas` van las
+// observaciones ya revisadas.
+export async function descargarBorradorEnWord(
+  contratoId: number,
+  request: GenerarDocumentoRequest,
+  nombreArchivo: string,
+): Promise<ResultadoGuardado> {
+  const blob = await apiFetchBlob(`/api/contratos/${contratoId}/documentos/borrador-word`, {
+    method: 'POST',
+    // apiFetchBlob no lo pone: casi todo lo que descarga es un GET. Sin él, el
+    // servidor rechaza el pedido por no ser JSON.
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  if (blob.size === 0) throw new Error(`El borrador de «${nombreArchivo}» llegó vacío; no se guardó.`)
+  return guardarArchivo(blob, nombreConExtension(`BORRADOR SIN FIRMAR ${nombreArchivo}`, blob.type))
+}
+
+// Lo que ya se escribió del contrato al hacer otros documentos, desde cualquier
+// equipo: forma de pago, póliza, texto de las obligaciones. Nunca cédulas ni
+// cuentas, que el servidor no guarda.
+export function getDatosRecordados(contratoId: number): Promise<DatosDeDocumentosResponse> {
+  return apiFetch<DatosDeDocumentosResponse>(`/api/contratos/${contratoId}/documentos/datos-recordados`)
 }
 
 async function traerArchivo(contratoId: number, documentoId: number, nombreArchivo: string): Promise<Blob> {

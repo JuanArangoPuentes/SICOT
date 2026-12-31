@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import VistaDocumentos from './VistaDocumentos'
 import { ErrorAlGuardar } from '@/services/guardarArchivo'
@@ -344,12 +344,60 @@ describe('VistaDocumentos', () => {
     })
 
     expect(screen.getByText(/GCCON-F-087 · PDF/)).toHaveTextContent(/Generado por SICOT · Firmado por Ana Supervisora/)
-    expect(screen.getByText('Disponible')).toBeInTheDocument()
   })
 
-  it('un documento sin aprobar aparece como pendiente', async () => {
-    await montar({ docsContrato: [documento()] })
-    expect(screen.getByText('Pendiente')).toBeInTheDocument()
+  // «Pendiente» en una factura ya cargada hacía creer que faltaba algo con
+  // ella (31-12-2026): cada documento dice lo que se sabe de él.
+  it('lo cargado dice «Cargado», lo generado sin firma «Sin firmar» y lo firmado «Firmado»', async () => {
+    await montar({ docsContrato: [documento({ nombre: 'Factura' })] })
+    expect(screen.getByText('Cargado')).toBeInTheDocument()
+    expect(screen.queryByText('Pendiente')).not.toBeInTheDocument()
+
+    cleanup()
+    await montar({ docsContrato: [documento({ nombre: 'Otro', generadoPorIa: true })] })
+    expect(screen.getByText('Sin firmar')).toBeInTheDocument()
+
+    cleanup()
+    await montar({ docsContrato: [documento({ nombre: 'Otro', estado: 'APROBADO', firmaId: 'F' })] })
+    expect(screen.getByText('Firmado')).toBeInTheDocument()
+  })
+
+  // ── Varios Informes de Supervisión (31-12-2026) ─────────────────────────
+
+  const informe = (parcial: Partial<DocumentoResponse>) =>
+    documento({ nombre: 'Informe de Supervisión Nro. 01 — CTMA', generadoPorIa: true, ...parcial })
+
+  it('con un informe firmado ofrece hacer el siguiente, con su número', async () => {
+    const onInformeSiguiente = vi.fn()
+    const uno = informe({ id: 1, numeroInforme: '01', estado: 'APROBADO', firmaId: 'F' })
+    await montar({ onInformeSiguiente, docsContrato: [uno] })
+
+    expect(screen.getByText('Nro. 01 firmado')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hacer el informe siguiente (Nro. 02)' }))
+    expect(onInformeSiguiente).toHaveBeenCalledTimes(1)
+  })
+
+  it('con el siguiente a medias sigue diciendo que el primero está firmado, y ofrece terminarlo', async () => {
+    const uno = informe({ id: 1, estado: 'APROBADO', firmaId: 'F' })
+    const dos = informe({ id: 2, nombre: 'Informe de Supervisión Nro. 02 — CTMA', numeroInforme: '02' })
+    await montar({ onInformeSiguiente: vi.fn(), docsContrato: [dos, uno] })
+
+    expect(screen.getByRole('button', { name: 'Terminar el informe Nro. 02' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ir a firmar/i })).not.toBeInTheDocument()
+  })
+
+  it('sin informes firmados, o con el contrato terminado, no lo ofrece', async () => {
+    await montar({ onInformeSiguiente: vi.fn(), docsContrato: [informe({ id: 1, numeroInforme: '01' })] })
+    expect(screen.queryByRole('button', { name: /informe siguiente/i })).not.toBeInTheDocument()
+
+    cleanup()
+    const uno = informe({ id: 1, numeroInforme: '01', estado: 'APROBADO', firmaId: 'F' })
+    await montar({
+      contrato: contrato({ estado: 'FINALIZADO' }),
+      onInformeSiguiente: vi.fn(),
+      docsContrato: [uno],
+    })
+    expect(screen.queryByRole('button', { name: /informe siguiente/i })).not.toBeInTheDocument()
   })
 
   it('en una foto muestra aparte lo que dicen sus metadatos de captura', async () => {

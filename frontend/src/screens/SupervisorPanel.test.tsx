@@ -48,8 +48,15 @@ vi.mock('@/services/documentoService', () => {
     descargarDocumento: vi.fn(),
     verBorrador: vi.fn(),
     getPlantillasDocumento: vi.fn(),
+    getDatosRecordados: vi.fn(),
+    descargarBorradorEnWord: vi.fn(),
   }
 })
+// El formulario de un documento pregunta al SECOP II por la póliza y la firma.
+vi.mock('@/services/contratoService', async (original) => ({
+  ...(await original<typeof import('@/services/contratoService')>()),
+  verificarEnSecop: vi.fn(() => new Promise(() => {})),
+}))
 // El sondeo de novedades (ADR-016) pregunta al abrir el contrato y cada pocos
 // segundos. Sin simularlo, la petición sale a un backend que aquí no existe y
 // ensucia la salida; se deja colgada porque estas pruebas no miden la
@@ -112,6 +119,11 @@ describe('SupervisorPanel', () => {
     vi.mocked((await import('@/services/etapaService')).getEtapasContrato).mockResolvedValue([])
     vi.mocked((await import('@/services/alertaService')).getAlertasContrato).mockResolvedValue([])
     vi.mocked((await import('@/services/documentoService')).getDocumentosContrato).mockResolvedValue([])
+    vi.mocked((await import('@/services/documentoService')).getDatosRecordados).mockResolvedValue({
+      datos: {},
+      tablas: {},
+    })
+    vi.mocked((await import('@/services/contratoService')).verificarEnSecop).mockReturnValue(new Promise(() => {}))
     vi.mocked((await import('@/services/firmaService')).getMiFirma).mockResolvedValue({
       tieneFirmaActiva: true,
       firmaId: 'FIRMA-TEST',
@@ -549,6 +561,143 @@ describe('SupervisorPanel', () => {
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar documento' })))
     expect(screen.getByLabelText('Cédula del supervisor')).toHaveValue('98.587.121')
+  })
+
+  // Se cerró SICOT a medio informe: lo escrito vuelve, menos la cédula, que no
+  // se guarda en el equipo (31-12-2026).
+  it('lo escrito y no firmado vuelve al abrir SICOT otra vez, sin lo personal', async () => {
+    const { documentos } = await servicios()
+    documentos.getPlantillasDocumento.mockResolvedValue([
+      {
+        ...plantillaActa,
+        campos: [...plantillaActa.campos, { ...plantillaActa.campos[0], clave: 'rubro', etiqueta: 'Rubro' }],
+      },
+    ])
+    const { unmount } = await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+    await firmarActa()
+    fireEvent.change(screen.getByLabelText('Cédula del supervisor'), { target: { value: '1020304050' } })
+    fireEvent.change(screen.getByLabelText('Rubro'), { target: { value: 'C-3603' } })
+    await act(async () => fireEvent.click(screen.getByText('Cancelar')))
+    unmount()
+
+    await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+    await firmarActa()
+    expect(screen.getByText(/lo que dejó escrito el/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Rubro')).toHaveValue('C-3603')
+    expect(screen.getByLabelText('Cédula del supervisor')).toHaveValue('')
+  })
+
+  it('ofrece lo que se escribió del contrato en otro equipo', async () => {
+    const { documentos } = await servicios()
+    documentos.getPlantillasDocumento.mockResolvedValue([
+      { ...plantillaActa, campos: [{ ...plantillaActa.campos[0], clave: 'rubro', etiqueta: 'Rubro' }] },
+    ])
+    documentos.getDatosRecordados.mockResolvedValue({ datos: { rubro: 'C-3603' }, tablas: {} })
+    await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+
+    await firmarActa()
+    expect(screen.getByLabelText('Rubro')).toHaveValue('C-3603')
+  })
+
+  it('si no se pudo consultar lo recordado, el formulario abre igual', async () => {
+    const { documentos } = await servicios()
+    documentos.getPlantillasDocumento.mockResolvedValue([plantillaActa])
+    documentos.getDatosRecordados.mockRejectedValue(new Error('404'))
+    await montar({ vista: 'contrato', contrato: contrato(), steps: pasoConActa() })
+
+    await firmarActa()
+    expect(screen.getByLabelText('Cédula del supervisor')).toBeInTheDocument()
+  })
+
+  // ── El informe del periodo siguiente (31-12-2026) ───────────────────────
+
+  it('con el 3.4 cerrado hace el informe 02 con su periodo, y no toca el sub-paso', async () => {
+    const { documentos, etapas } = await servicios()
+    const campo = { ...plantillaActa.campos[0], porDocumento: true }
+    documentos.getPlantillasDocumento.mockResolvedValue([
+      {
+        tipo: 'INFORME_SUPERVISION',
+        codigo: 'GCCON-F-031',
+        nombre: 'Informe de Supervisión',
+        llevaObservaciones: true,
+        enWord: true,
+        campos: [
+          { ...campo, clave: 'informeNumero', etiqueta: 'Número del informe' },
+          { ...campo, clave: 'periodoDesde', etiqueta: 'Inicio del periodo' },
+        ],
+      },
+    ])
+    documentos.getDocumentosContrato.mockResolvedValue([
+      documento({
+        nombre: 'Informe de Supervisión Nro. 01 — CTMA-2026-0184',
+        subetapaId: 34,
+        generadoPorIa: true,
+        estado: 'APROBADO',
+        firmaId: 'FIRMA-TEST',
+        numeroInforme: '01',
+        periodoHasta: '2026-11-20',
+      }),
+    ])
+    documentos.generarDocumento.mockResolvedValue(
+      generado({
+        nombre: 'Informe de Supervisión Nro. 02 — CTMA',
+        numeroInforme: '02',
+        observaciones: 'Sin novedades.',
+      }),
+    )
+    documentos.firmarDocumento.mockResolvedValue(documento({ id: 9, generadoPorIa: true, firmaId: 'FIRMA-TEST' }))
+    documentos.descargarBorradorEnWord.mockResolvedValue('navegador')
+    const setSteps = vi.fn()
+    const paso3: Step = {
+      id: 3,
+      title: 'INSPECCIÓN — Monitoreo',
+      status: 'completed',
+      subSteps: [
+        {
+          id: '3.4',
+          apiId: 34,
+          label: 'Firmar el Informe de Supervisión',
+          responsible: 'Supervisor',
+          document: 'GCCON-F-031',
+          completed: true,
+        },
+      ],
+    }
+    await montar({ vista: 'contrato', contrato: contrato(), steps: [paso3], setSteps })
+    setSteps.mockClear()
+    fireEvent.click(document.querySelector('button.step-row')!)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hacer el informe siguiente (Nro. 02)' })))
+
+    expect(screen.getByLabelText('Número del informe')).toHaveValue('02')
+    expect(screen.getByLabelText('Inicio del periodo')).toHaveValue('21/11/2026')
+    fireEvent.change(screen.getByLabelText(/^Observaciones/), { target: { value: 'Sin novedades.' } })
+    await act(async () => fireEvent.click(screen.getByText('Generar y revisar')))
+    expect(documentos.generarDocumento).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        tipo: 'INFORME_SUPERVISION',
+        subetapaId: 34,
+        notas: 'Sin novedades.',
+        datos: { informeNumero: '02', periodoDesde: '21/11/2026' },
+      }),
+    )
+
+    // El Word lleva las observaciones que se están revisando.
+    expect(screen.getByRole('heading', { name: /Informe de Supervisión Nro. 02/ })).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /descargar en word/i })))
+    expect(documentos.descargarBorradorEnWord).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ tipo: 'INFORME_SUPERVISION', notas: 'Sin novedades.' }),
+      'Informe de Supervisión Nro. 02 — CTMA',
+    )
+
+    fireEvent.change(screen.getByLabelText('Su contraseña, para firmar'), { target: { value: 'Supervisor123*' } })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Firmar' })))
+    expect(documentos.firmarDocumento).toHaveBeenCalled()
+    expect(etapas.cambiarEstadoSubetapa).not.toHaveBeenCalled()
+    expect(setSteps).not.toHaveBeenCalled()
+    // Firmado, el borrador del equipo ya no sirve.
+    expect(localStorage.getItem('sicot.borradorDocumento.1.3.4')).toBeNull()
   })
 
   // Un formato cuyos datos son solo tablas (las obligaciones) también se

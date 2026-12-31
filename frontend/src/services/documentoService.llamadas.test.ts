@@ -182,3 +182,36 @@ describe('plantillas y copiloto', () => {
     ])
   })
 })
+
+describe('borrador en Word y datos recordados', () => {
+  const pedido = { tipo: 'INFORME_SUPERVISION', subetapaId: 27, notas: 'Se recibió todo.' }
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+  it('manda el mismo pedido como JSON y guarda el archivo rotulado como borrador', async () => {
+    apiFetchBlob.mockResolvedValue(new Blob(['PK'], { type: DOCX }))
+    guardarArchivo.mockResolvedValue('guardado')
+
+    await servicio.descargarBorradorEnWord(11, pedido, 'Informe de Supervisión Nro. 01 — CO1')
+
+    expect(apiFetchBlob).toHaveBeenCalledWith('/api/contratos/11/documentos/borrador-word', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pedido),
+    })
+    expect(guardarArchivo).toHaveBeenCalledWith(
+      expect.any(Blob),
+      'BORRADOR SIN FIRMAR Informe de Supervisión Nro. 01 — CO1.docx',
+    )
+  })
+
+  it('un Word vacío no se guarda', async () => {
+    apiFetchBlob.mockResolvedValue(new Blob([], { type: DOCX }))
+    await expect(servicio.descargarBorradorEnWord(11, pedido, 'Informe')).rejects.toThrow('llegó vacío')
+    expect(guardarArchivo).not.toHaveBeenCalled()
+  })
+
+  it('pide lo recordado del contrato', async () => {
+    await servicio.getDatosRecordados(11)
+    expect(apiFetch).toHaveBeenCalledWith('/api/contratos/11/documentos/datos-recordados')
+  })
+})

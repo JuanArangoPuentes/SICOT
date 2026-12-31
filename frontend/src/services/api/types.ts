@@ -304,6 +304,14 @@ export interface DocumentoResponse {
   /** Dónde se tomó la foto, según su GPS. Las dos o ninguna; null si no trae el dato. */
   capturaLatitud: number | null
   capturaLongitud: number | null
+  /**
+   * Número del Informe de Supervisión con dos cifras («01»), el único documento
+   * del que un contrato lleva varios. null en los demás; uno firmado sin número
+   * es de antes del 31-12-2026 y cuenta como el 01.
+   */
+  numeroInforme?: string | null
+  /** Último día (AAAA-MM-DD) del periodo que cubre el informe, si se dio. */
+  periodoHasta?: string | null
 }
 
 /**
@@ -741,7 +749,9 @@ export interface PlantillaDocumento {
    * otro dato dice que sí (con una adición, el valor actualizado). `porDocumento`:
    * cambia en cada documento (número de informe, factura…), así que no se
    * recuerda para el siguiente. `largo`: es un párrafo (el cumplimiento del
-   * SIGA), no un dato de una línea.
+   * SIGA), no un dato de una línea. `casilla`: se marca o no («¿Consultó los
+   * antecedentes?») y viaja como «SI». `personal`: cédula, cuenta o correo, que
+   * no se guarda ni en el servidor ni en el equipo.
    */
   campos: Array<{
     clave: string
@@ -751,6 +761,8 @@ export interface PlantillaDocumento {
     dependeDe: string | null
     porDocumento: boolean
     largo?: boolean
+    casilla?: boolean
+    personal?: boolean
   }>
   /**
    * Tablas del formato que se llenan fila por fila (obligaciones, amparos,
@@ -763,8 +775,23 @@ export interface PlantillaDocumento {
     clave: string
     etiqueta: string
     ayuda: string
-    columnas: Array<{ etiqueta: string; ejemplo: string; delContrato: boolean }>
+    /** `admiteFotos`: la celda de evidencia, donde caben fotos del contrato (ver fotosDeLaCelda.ts). */
+    columnas: Array<{ etiqueta: string; ejemplo: string; delContrato: boolean; admiteFotos?: boolean }>
+    /** Filas para empezar cuando no hay nada escrito de antes (las obligaciones generales de siempre). */
+    filasSugeridas?: string[][]
+    /** Qué decir junto a las sugeridas: que se comparen con el contrato propio. */
+    avisoDeSugeridas?: string | null
+    /** Sin filas, el apartado no sale en el documento: que esté vacía no deja nada pendiente. */
+    opcional?: boolean
   }>
+  /** Si el borrador se puede descargar en Word (POST …/documentos/borrador-word). */
+  enWord?: boolean
+}
+
+/** Lo que ya se escribió del contrato al hacer documentos anteriores (GET …/documentos/datos-recordados). */
+export interface DatosDeDocumentosResponse {
+  datos: Record<string, string>
+  tablas: TablasDelDocumento
 }
 
 /** Filas de las tablas de un documento, por clave de tabla; cada fila, sus celdas en el orden de las columnas. */
