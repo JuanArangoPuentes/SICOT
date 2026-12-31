@@ -229,6 +229,17 @@ class FlujoSupervisorEtapasIntegrationTest extends PruebaDeIntegracion {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"subetapaId\":" + pasoDelActaId + "}"))
                 .andExpect(status().isOk());
+        // Cambiarla por otra con «Cargar otra» deja dos documentos en el paso,
+        // pero dos actas no son el acta y la evidencia de su envío.
+        cargarConNombre(contratoId, pasoDelActaId, supervisorToken, "acta-buena.pdf", "application/pdf",
+                ArchivoDePrueba.pdfDeUnaPagina("acta firmada, la buena"), "Acta de Inicio firmada");
+        mockMvc.perform(patch("/api/subetapas/{id}/estado", pasoDelActaId)
+                        .header("Authorization", "Bearer " + supervisorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\":\"COMPLETADA\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString("falta la evidencia de que la devolvió")));
         cargarConNombre(contratoId, pasoDelActaId, supervisorToken, "correo.png", "image/png",
                 ArchivoDePrueba.imagen("png"), "Evidencia del envío del acta");
         mockMvc.perform(patch("/api/subetapas/{id}/estado", pasoDelActaId)

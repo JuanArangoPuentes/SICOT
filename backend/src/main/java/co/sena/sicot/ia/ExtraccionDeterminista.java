@@ -103,11 +103,11 @@ public class ExtraccionDeterminista {
             "DESIGNACI[OÓ]N[ \\t]+DE[ \\t]+SUPERVISOR", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /**
-     * Las personas del encabezado «PARA» de la designación: «Alex Fernando
-     * Zapata Rios (Supervisor)» y debajo «Yeison Dariel Zapata Monsalve (Apoyo
-     * a la supervisión)». El rol entre paréntesis es lo que las distingue, así
-     * que se exige completo: el cuerpo del formato dice «supervisor(a)» y eso no
-     * debe confundirse con un nombre.
+     * Las personas del encabezado «PARA» de la designación: «Nombre Apellido
+     * (Supervisor)» y debajo «Nombre Apellido (Apoyo a la supervisión)». El rol
+     * entre paréntesis es lo que las distingue, así que se exige completo: el
+     * cuerpo del formato dice «supervisor(a)» y eso no debe confundirse con un
+     * nombre.
      */
     private static final Pattern SUPERVISOR_EN_DESIGNACION = Pattern.compile(
             "^[ \\t]*(?:PARA[ \\t]+)?(\\p{L}[\\p{L} ]{4,80}?)[ \\t]*\\([ \\t]*Supervisora?[ \\t]*\\)",

@@ -225,8 +225,8 @@ class AccionesDeAutomatizacionTest {
         verify(alertaService).crearDelSistema(eq(7L), eq(TipoAlerta.RECORDATORIO), eq(PrioridadAlerta.BAJA), texto.capture());
         assertThat(texto.getValue())
                 .contains("CT-2026-001")
-                .contains("se completó la subetapa 2.3")
-                .contains("13 de 27 subetapas (48%)");
+                .contains("se completó el sub-paso 2.3")
+                .contains("13 de 27 sub-pasos (48%)");
     }
 
     /**
@@ -247,7 +247,7 @@ class AccionesDeAutomatizacionTest {
         verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
         assertThat(texto.getValue())
                 .contains("se firmó un documento")
-                .contains("13 de 27 subetapas (48%)")
+                .contains("13 de 27 sub-pasos (48%)")
                 .as("no aparece ninguna otra cifra de avance")
                 .doesNotContain("12 de 27")
                 .doesNotContain("14 de 27");
@@ -282,14 +282,14 @@ class AccionesDeAutomatizacionTest {
         when(registroRepository.findByContratoIdOrderByFechaDesc(eq(7L), any(Pageable.class)))
                 .thenReturn(List.of(
                         registro("SUBETAPA_AVANZADA", "Subetapa 1.3 (Estudios) avanzó de PENDIENTE a COMPLETADA."),
-                        registro("SUBETAPA_AVANZADA", "Subetapa 1.2 (Unidad) avanzó de PENDIENTE a COMPLETADA."),
+                        registro("SUBETAPA_AVANZADA", "Sub-paso 1.2 (Unidad): completado."),
                         registro("SUBETAPA_AVANZADA", "Subetapa 1.1 (Necesidad) avanzó de EN_CURSO a COMPLETADA.")));
 
         redaccionDeResumen.ejecutar(tareaDeResumen());
 
         ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
         verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
-        assertThat(texto.getValue()).contains("se completaron las subetapas 1.1, 1.2 y 1.3");
+        assertThat(texto.getValue()).contains("se completaron los sub-pasos 1.1, 1.2 y 1.3");
     }
 
     /**
@@ -311,7 +311,7 @@ class AccionesDeAutomatizacionTest {
         ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
         verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
         assertThat(texto.getValue())
-                .contains("se completó la subetapa 1.1")
+                .contains("se completó el sub-paso 1.1")
                 .as("los códigos internos de auditoría no llegan nunca al supervisor")
                 .doesNotContain("ETAPA_ACTUALIZADA")
                 .doesNotContain("SUBETAPA_AVANZADA");
@@ -349,7 +349,7 @@ class AccionesDeAutomatizacionTest {
         ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
         verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
         assertThat(texto.getValue())
-                .contains("no tiene subetapas registradas")
+                .contains("no tiene sub-pasos registrados")
                 .doesNotContain("%");
     }
 
@@ -490,6 +490,7 @@ class AccionesDeAutomatizacionTest {
         when(registroRepository.findByContratoIdOrderByFechaDesc(eq(7L), any(Pageable.class)))
                 .thenReturn(List.of(
                         registro("SUBETAPA_AVANZADA", "Subetapa 3.1 (Inspección) avanzó de PENDIENTE a EN_CURSO."),
+                        registro("SUBETAPA_AVANZADA", "Sub-paso 3.3 (Comparación): en curso."),
                         registro("SUBETAPA_AVANZADA", "Avance registrado a COMPLETADA sin número."),
                         registro("SUBETAPA_AVANZADA", null),
                         registro("DOCUMENTO_FIRMADO", "Acta firmada.")));
@@ -518,7 +519,7 @@ class AccionesDeAutomatizacionTest {
         ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
         verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
         assertThat(texto.getValue())
-                .contains("se revirtió una subetapa")
+                .contains("se volvió a abrir un sub-paso")
                 .contains("se cargó un documento");
     }
 
@@ -542,7 +543,7 @@ class AccionesDeAutomatizacionTest {
         ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
         verify(alertaService).crearDelSistema(anyLong(), any(), any(), texto.capture());
         assertThat(texto.getValue())
-                .contains("se revirtieron 2 subetapas")
+                .contains("se volvieron a abrir 2 sub-pasos")
                 .contains("se generaron 2 documentos en SICOT")
                 .contains("se firmaron 2 documentos")
                 .contains("se cargaron 3 documentos");

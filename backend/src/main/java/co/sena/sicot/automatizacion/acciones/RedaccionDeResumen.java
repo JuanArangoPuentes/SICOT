@@ -69,8 +69,14 @@ public class RedaccionDeResumen implements AccionDeTarea {
      */
     private static final Set<String> DERIVADAS = Set.of("ETAPA_ACTUALIZADA", "ETAPA_RETROCEDIDA");
 
-    /** Extrae el «1.4» de «Subetapa 1.4 (Nombre) avanzó de …». */
-    private static final Pattern NUMERO_DE_SUBETAPA = Pattern.compile("^Subetapa (\\d+\\.\\d+)");
+    /**
+     * El «1.4» de «Sub-paso 1.4 (Nombre): completado.» y, en los registros de
+     * antes del 31-12-2026, de «Subetapa 1.4 (Nombre) avanzó de EN_CURSO a
+     * COMPLETADA.». El resumen se hace sobre lo que ya está escrito, así que
+     * tiene que leer los dos.
+     */
+    private static final Pattern SUBPASO_COMPLETADO = Pattern.compile(
+            "^(?:Subetapa|Sub-paso) (\\d+\\.\\d+)\\b.*(?: a COMPLETADA|: completado)\\.?$", Pattern.DOTALL);
 
     /**
      * Los dos estados de un ESTADO_CAMBIADO («Estado del contrato: BORRADOR → ACTIVO…»). Se
@@ -184,8 +190,8 @@ public class RedaccionDeResumen implements AccionDeTarea {
             String descripcion = r.getDescripcion() == null ? "" : r.getDescripcion();
             switch (r.getAccion()) {
                 case "SUBETAPA_AVANZADA" -> {
-                    Matcher m = NUMERO_DE_SUBETAPA.matcher(descripcion);
-                    if (m.find() && descripcion.contains("a COMPLETADA")) {
+                    Matcher m = SUBPASO_COMPLETADO.matcher(descripcion);
+                    if (m.find()) {
                         completadas.add(m.group(1));
                     }
                 }
@@ -209,11 +215,12 @@ public class RedaccionDeResumen implements AccionDeTarea {
 
         if (!completadas.isEmpty()) {
             frases.add(completadas.size() == 1
-                    ? "se completó la subetapa " + completadas.iterator().next()
-                    : "se completaron las subetapas " + enumerar(new ArrayList<>(completadas)));
+                    ? "se completó el sub-paso " + completadas.iterator().next()
+                    : "se completaron los sub-pasos " + enumerar(new ArrayList<>(completadas)));
         }
         if (revertidas > 0) {
-            frases.add(revertidas == 1 ? "se revirtió una subetapa" : "se revirtieron " + revertidas + " subetapas");
+            frases.add(revertidas == 1 ? "se volvió a abrir un sub-paso para corregirlo"
+                    : "se volvieron a abrir " + revertidas + " sub-pasos para corregirlos");
         }
         // «En SICOT» y no «con el copiloto»: el documento lo arma SICOT con
         // los datos del contrato (ADR-008); el modelo, cuando interviene, solo
@@ -264,12 +271,12 @@ public class RedaccionDeResumen implements AccionDeTarea {
             long pct = Math.round(contrato.subetapasCompletadas() * 100.0 / contrato.subetapasTotales());
             texto.append(" El avance acumulado es de ").append(contrato.subetapasCompletadas())
                     .append(" de ").append(contrato.subetapasTotales())
-                    .append(" subetapas (").append(pct).append("%).");
+                    .append(" sub-pasos (").append(pct).append("%).");
         } else {
             // Sin subetapas sembradas no se afirma un porcentaje: decir «0%»
             // sugeriría que no se ha avanzado, cuando lo cierto es que no hay
             // con qué medirlo.
-            texto.append(" El contrato no tiene subetapas registradas, así que no se informa un porcentaje de avance.");
+            texto.append(" El contrato no tiene sub-pasos registrados, así que no se informa un porcentaje de avance.");
         }
 
         if (integridad) {

@@ -129,7 +129,8 @@ async function montar(cerrados: string[], props: Partial<React.ComponentProps<ty
 }
 
 const paso = (n: number) => screen.getByRole('button', { name: new RegExp(`^${n}?\\s*✓?\\s*Paso ${n} —`) })
-const fila = (codigo: string) => screen.getByRole('button', { name: new RegExp(`${codigo.replace('.', '\\.')}`) })
+// Por el comienzo del nombre: el Copiloto también ofrece «¿Qué hago en el 3.2?».
+const fila = (codigo: string) => screen.getByRole('button', { name: new RegExp(`^${codigo.replace('.', '\\.')}`) })
 const abiertos = () =>
   Object.keys(NOMBRES).filter(
     (c) =>

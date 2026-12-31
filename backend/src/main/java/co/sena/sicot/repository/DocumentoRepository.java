@@ -146,6 +146,9 @@ public interface DocumentoRepository extends JpaRepository<Documento, Long> {
     /** ¿Hay en el sub-paso un documento de este tipo cuyo nombre no encaja con el patrón? (EtapaService) */
     boolean existsBySubetapaIdAndTipoAndNombreNotLike(Long subetapaId, TipoDocumento tipo, String patron);
 
+    /** ¿Hay en el sub-paso un documento cuyo nombre no encaja con el patrón? (EtapaService) */
+    boolean existsBySubetapaIdAndNombreNotLike(Long subetapaId, String patron);
+
     /**
      * Resumen de los documentos de varios contratos, sin contenido binario.
      *

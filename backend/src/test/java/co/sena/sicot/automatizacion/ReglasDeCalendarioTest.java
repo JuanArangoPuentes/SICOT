@@ -208,7 +208,7 @@ class ReglasDeCalendarioTest {
         PayloadDeTarea.CrearAlerta alerta =
                 (PayloadDeTarea.CrearAlerta) regla.evaluar(sinSubetapas, HOY).getFirst().payload();
 
-        assertThat(alerta.mensaje()).contains("sin subetapas registradas").doesNotContain("0 de 0");
+        assertThat(alerta.mensaje()).contains("sin sub-pasos registrados").doesNotContain("0 de 0");
     }
 
     // ── ResumenSemanal ─────────────────────────────────────────────────────

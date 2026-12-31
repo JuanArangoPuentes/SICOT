@@ -159,7 +159,7 @@ public class GeneracionDocumentoService {
         if (subetapaId != null) {
             subetapa = subetapaRepository.findByIdAndEtapaContratoId(subetapaId, contrato.getId())
                     .orElseThrow(() -> new BusinessException(
-                            "La subetapa indicada no existe o no pertenece a este contrato."));
+                            "El sub-paso indicado no existe o no pertenece a este contrato."));
         }
 
         // Un documento firmado es oficial: no se reemplaza generando otro
@@ -240,7 +240,7 @@ public class GeneracionDocumentoService {
                         + " por SICOT con los datos del contrato"
                         + aportes(pedido.datos(), pedido.tablas())
                         + obs.descripcion()
-                        + (subetapa != null ? " en la subetapa " + subetapa.getCodigo() : "")
+                        + (subetapa != null ? " en el sub-paso " + subetapa.getCodigo() : "")
                         + "; queda pendiente de firma"
                         + (pendientes > 0 ? " (" + pendientes + " datos del formato quedaron marcados como pendientes)" : "")
                         + ".");
@@ -403,7 +403,7 @@ public class GeneracionDocumentoService {
     private void exigirQueNoHayaUnoFirmado(Contrato contrato, Subetapa subetapa, Pedido pedido) {
         if (subetapa != null && documentoRepository.existeFirmado(contrato.getId(), subetapa.getId(),
                 pedido.plantilla().nombre(), pedido.numeroQueOcupa())) {
-            throw new BusinessException("Ya hay un «" + pedido.nombre() + "» firmado en la subetapa "
+            throw new BusinessException("Ya hay un «" + pedido.nombre() + "» firmado en el sub-paso "
                     + subetapa.getCodigo() + ". Un documento firmado no se reemplaza generando otro."
                     + (pedido.plantilla().llevaNumero()
                             ? " Si es el informe de otro periodo, póngale el número que sigue." : ""));

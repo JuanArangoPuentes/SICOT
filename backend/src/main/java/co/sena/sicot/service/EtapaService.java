@@ -103,12 +103,13 @@ public class EtapaService {
         Contrato contrato = subetapa.getEtapa().getContrato();
         if (sentido == TransicionesDeEstado.Sentido.RETROCESO) {
             registroService.registrar(contrato, "SUBETAPA_REVERTIDA",
-                    "Subetapa " + subetapa.getCodigo() + " (" + subetapa.getNombre() + ") revertida de "
-                            + anterior.name() + " a " + nuevoEstado.name() + " (corrección).");
+                    "Sub-paso " + subetapa.getCodigo() + " (" + subetapa.getNombre() + "): abierto otra vez para "
+                            + "corregirlo. Estaba " + enPalabras(anterior) + " y queda " + enPalabras(nuevoEstado)
+                            + ".");
         } else {
             registroService.registrar(contrato, "SUBETAPA_AVANZADA",
-                    "Subetapa " + subetapa.getCodigo() + " (" + subetapa.getNombre() + ") avanzó de "
-                            + anterior.name() + " a " + nuevoEstado.name() + ".");
+                    "Sub-paso " + subetapa.getCodigo() + " (" + subetapa.getNombre() + "): "
+                            + enPalabras(nuevoEstado) + ".");
         }
 
         recalcularEtapa(subetapa.getEtapa());
@@ -135,10 +136,11 @@ public class EtapaService {
      * evidencia del envío cerraban el paso sin el acta. La evidencia se
      * reconoce por el nombre con que la guarda el panel
      * ({@code ActaFirmadaYEnvio.NOMBRE_EVIDENCIA}).
+     *
+     * <p>Y al revés: desde que un acta equivocada se puede cambiar con «Cargar
+     * otra» (31-12-2026), dos actas sumaban dos documentos y el paso se cerraba
+     * sin la evidencia. Al menos uno de los dos tiene que no ser un acta.
      */
-    /** El nombre con que el panel guarda la evidencia del envío del acta (ActaFirmadaYEnvio.tsx). */
-    static final String NOMBRE_DE_LA_EVIDENCIA = "Evidencia del envío del acta";
-
     private void exigirDocumentos(Subetapa subetapa) {
         if (GcconP010Plantilla.ENTREGAS_ACORDADAS.equals(subetapa.getDocumentosRequeridos())) {
             exigirEntregasAcordadas(subetapa);
@@ -148,17 +150,25 @@ public class EtapaService {
             return;
         }
         long cargados = documentoRepository.countBySubetapaId(subetapa.getId());
-        boolean hayPdf = documentoRepository.existsBySubetapaIdAndTipoAndNombreNotLike(subetapa.getId(),
+        boolean hayActa = documentoRepository.existsBySubetapaIdAndTipoAndNombreNotLike(subetapa.getId(),
                 TipoDocumento.PDF, NOMBRE_DE_LA_EVIDENCIA + "%");
-        if (!hayPdf || cargados < 2) {
-            String cuantos = cargados == 0 ? "Todavía no ha cargado ninguno."
-                    : !hayPdf ? "Hay " + cargados + (cargados == 1 ? " cargado" : " cargados")
+        boolean hayEvidencia = cargados >= 2
+                && documentoRepository.existsBySubetapaIdAndNombreNotLike(subetapa.getId(), NOMBRE_DEL_ACTA + "%");
+        if (!hayActa || !hayEvidencia) {
+            String loQueFalta = cargados == 0 ? "Todavía no ha cargado ninguno."
+                    : !hayActa ? "Hay " + cargados + (cargados == 1 ? " cargado" : " cargados")
                             + ", pero falta el acta firmada en PDF."
-                    : "Falta uno: hay 1 documento cargado.";
+                    : cargados == 1 ? "Falta uno: hay 1 documento cargado."
+                    : "Hay " + cargados + " cargados, pero falta la evidencia de que la devolvió.";
             throw new BusinessException("Para cerrar este paso cargue el Acta de Inicio firmada (PDF) y la evidencia"
-                    + " de que la devolvió por correo (pantallazo o PDF del correo). " + cuantos);
+                    + " de que la devolvió por correo (pantallazo o PDF del correo). " + loQueFalta);
         }
     }
+
+    /** El nombre con que el panel guarda la evidencia del envío del acta (ActaFirmadaYEnvio.tsx). */
+    static final String NOMBRE_DE_LA_EVIDENCIA = "Evidencia del envío del acta";
+    /** Así empiezan el acta que carga el supervisor y la que cargó Gestión (archivosDeLaCarga.ts). */
+    private static final String NOMBRE_DEL_ACTA = "Acta de Inicio";
 
     /**
      * El paso del contacto con el contratista se llama «acuerdo de entregas», y
@@ -180,6 +190,19 @@ public class EtapaService {
     public Etapa buscar(Long id) {
         return etapaRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("Etapa", id));
+    }
+
+    /**
+     * El estado como lo dice la pantalla. Estos textos los leen el supervisor y
+     * el Administrador en Registros: hasta el 31-12-2026 decían «avanzó de
+     * EN_CURSO a COMPLETADA».
+     */
+    private static String enPalabras(EstadoSubetapa estado) {
+        return switch (estado) {
+            case PENDIENTE -> "pendiente";
+            case EN_CURSO -> "en curso";
+            case COMPLETADA -> "completado";
+        };
     }
 
     private void recalcularEtapa(Etapa etapa) {
@@ -214,13 +237,12 @@ public class EtapaService {
             // Antes avanzar y retroceder dejaban el mismo texto: quien auditara el
             // contrato no distinguía una corrección de un avance.
             registroService.registrar(contrato, "ETAPA_RETROCEDIDA",
-                    "Etapa " + etapa.getNumero() + " (" + etapa.getNombre() + ") retrocedió de "
-                            + estadoAnterior.name() + " " + porcentajeAnterior + "% a "
-                            + nuevoEstado.name() + " " + porcentaje + "% (corrección).");
+                    "Paso " + etapa.getNumero() + " (" + etapa.getNombre() + "): baja del " + porcentajeAnterior
+                            + " % al " + porcentaje + " % por una corrección.");
         } else if (sentido == TransicionesDeEstado.Sentido.AVANCE) {
             registroService.registrar(contrato, "ETAPA_ACTUALIZADA",
-                    "Etapa " + etapa.getNumero() + " (" + etapa.getNombre() + ") ahora está en "
-                            + nuevoEstado.name() + " al " + porcentaje + "%.");
+                    "Paso " + etapa.getNumero() + " (" + etapa.getNombre() + "): "
+                            + (nuevoEstado == EstadoEtapa.COMPLETADA ? "completado." : "va en el " + porcentaje + " %."));
         }
     }
 }

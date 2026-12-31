@@ -135,7 +135,7 @@ class EtapaServiceTest {
         assertThat(registros).filteredOn(r -> r.getAccion().equals("SUBETAPA_REVERTIDA")).hasSize(1);
         assertThat(registros).filteredOn(r -> r.getAccion().equals("ETAPA_RETROCEDIDA")).hasSize(1);
         assertThat(registros).filteredOn(r -> r.getAccion().equals("SUBETAPA_REVERTIDA"))
-                .allMatch(r -> r.getDescripcion().contains("COMPLETADA a PENDIENTE"));
+                .allMatch(r -> r.getDescripcion().contains("Estaba completado y queda pendiente"));
     }
 
     @Test

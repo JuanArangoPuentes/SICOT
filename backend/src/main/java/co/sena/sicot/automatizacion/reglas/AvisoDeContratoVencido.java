@@ -54,8 +54,8 @@ public class AvisoDeContratoVencido implements ReglaDeCalendario {
 
         long diasVencido = ChronoUnit.DAYS.between(contrato.fechaFin(), hoy);
         String avance = contrato.subetapasTotales() == 0
-                ? "sin subetapas registradas"
-                : "%d de %d subetapas completadas".formatted(
+                ? "sin sub-pasos registrados"
+                : "%d de %d sub-pasos completados".formatted(
                         contrato.subetapasCompletadas(), contrato.subetapasTotales());
 
         return List.of(TareaSolicitada.ahora(

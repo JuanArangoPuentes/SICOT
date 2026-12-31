@@ -665,7 +665,9 @@ describe('SupervisorPanel', () => {
     }
     await montar({ vista: 'contrato', contrato: contrato(), steps: [paso3], setSteps })
     setSteps.mockClear()
+    // Con todo cerrado no hay nada abierto: se abre el paso y, en él, el 3.4.
     fireEvent.click(document.querySelector('button.step-row')!)
+    fireEvent.click(screen.getByRole('button', { name: /^3\.4/ }))
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hacer el informe siguiente (Nro. 02)' })))
 
     expect(screen.getByLabelText('Número del informe')).toHaveValue('02')

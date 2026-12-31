@@ -165,7 +165,7 @@ public class DocumentoService {
         registroService.registrar(contrato, "DOCUMENTO_CARGADO",
                 "Documento «" + nombreLimpio + "» cargado"
                         + (guardado.getSubetapa() != null
-                                ? " en la subetapa " + guardado.getSubetapa().getCodigo()
+                                ? " en el sub-paso " + guardado.getSubetapa().getCodigo()
                                 : "")
                         + "." + sobreLaCaptura);
         return DocumentoMapper.toResponse(guardado);
@@ -202,7 +202,7 @@ public class DocumentoService {
         }
         documento.setSubetapa(subetapa);
         registroService.registrar(contrato, "DOCUMENTO_ASOCIADO",
-                "Documento «" + documento.getNombre() + "» asociado a la subetapa " + subetapa.getCodigo() + ".");
+                "Documento «" + documento.getNombre() + "» asociado al sub-paso " + subetapa.getCodigo() + ".");
         return DocumentoMapper.toResponse(documento);
     }
 
@@ -297,7 +297,7 @@ public class DocumentoService {
         // 24-09-2026). Solo aplica a lo generado por SICOT en una subetapa: dos
         // fotos de evidencia de la misma subetapa son perfectamente válidas.
         if (documento.isGeneradoPorIa() && documento.getSubetapa() != null && yaHayOtroFirmado(documento)) {
-            throw new BusinessException("Ya hay un «" + documento.getNombre() + "» firmado en esta subetapa. "
+            throw new BusinessException("Ya hay un «" + documento.getNombre() + "» firmado en este sub-paso. "
                     + "Un documento firmado no se reemplaza firmando otro.");
         }
         var usuario = SecurityUtils.currentUsuario();
@@ -583,7 +583,7 @@ public class DocumentoService {
         // comprobación posterior — ver SubetapaRepository.
         return subetapaRepository.findByIdAndEtapaContratoId(subetapaId, contrato.getId())
                 .orElseThrow(() -> new BusinessException(
-                        "La subetapa indicada no existe o no pertenece a este contrato."));
+                        "El sub-paso indicado no existe o no pertenece a este contrato."));
     }
 
 }

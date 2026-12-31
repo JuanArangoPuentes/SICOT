@@ -194,7 +194,7 @@ class TrabajoSinConexionIntegrationTest extends PruebaDeIntegracion {
         List<JsonNode> del22 = new ArrayList<>();
         for (JsonNode r : todos) {
             if (r.get("accion").asString().startsWith("SUBETAPA_")
-                    && r.get("descripcion").asString().contains("Subetapa 2.2 ")) {
+                    && r.get("descripcion").asString().contains("Sub-paso 2.2 ")) {
                 del22.add(r);
             }
         }

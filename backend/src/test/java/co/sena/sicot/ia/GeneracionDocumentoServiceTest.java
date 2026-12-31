@@ -568,7 +568,7 @@ class GeneracionDocumentoServiceTest {
 
         assertThatThrownBy(() -> servicio.generar(1L, 27L, "INFORME_SUPERVISION"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Ya hay un «Informe de Supervisión» firmado en la subetapa 3.4");
+                .hasMessageContaining("Ya hay un «Informe de Supervisión» firmado en el sub-paso 3.4");
         verify(documentoRepository, never()).save(any());
     }
 
@@ -594,7 +594,7 @@ class GeneracionDocumentoServiceTest {
         servicio.generar(1L, 27L, "ACTA_INICIO");
 
         assertThat(registro()).isEqualTo("Acta de Inicio (GCCON-F-018) generado por SICOT con los datos del"
-                + " contrato en la subetapa 2.7; queda pendiente de firma (5 datos del formato quedaron marcados"
+                + " contrato en el sub-paso 2.7; queda pendiente de firma (6 datos del formato quedaron marcados"
                 + " como pendientes).");
     }
 
@@ -732,7 +732,7 @@ class GeneracionDocumentoServiceTest {
 
         assertThatThrownBy(() -> servicio.generar(1L, 27L, "INFORME_SUPERVISION", "revisé la factura"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Ya hay un «Informe de Supervisión» firmado en la subetapa 3.4");
+                .hasMessageContaining("Ya hay un «Informe de Supervisión» firmado en el sub-paso 3.4");
         verify(documentoRepository, never()).save(any());
     }
 
