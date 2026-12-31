@@ -191,3 +191,5 @@ F	llegaron 5 sillas, quedan en la bodega	Se recibieron 5 sillas, que quedan en l
 F	se instalaron 3 equipos, falta instalar 2	Se instalaron 3 equipos y queda pendiente la instalación de 2.
 # 31-12-2026: «se registró la entrega» no dice que no hubo novedades; agregarlo es una afirmación nueva.
 I	se registró la entrega	No se registraron novedades en la entrega.
+F	llegaron 20 sillas, falta la factura	Llegaron las 20 sillas; falta la factura de las 20 sillas.
+F	se entregaron 20 sillas, pendiente el acta	Se entregaron 20 sillas y queda pendiente el acta de los 20 bienes.

@@ -2718,9 +2718,11 @@ public final class FidelidadDeRedaccion {
      *
      * <p>Una cifra está hecha en las notas si va en una cláusula en pretérito
      * plural o con «ya», «fue», «quedaron», sin nada que la deje pendiente ni
-     * la niegue, y en ninguna otra cláusula pendiente. El total de un
-     * partitivo no cuenta como lo que falta: «llegaron 15 de las 20 sillas»
-     * redactado «de las 20 sillas faltan 5» es fiel.
+     * la niegue, y en ninguna otra cláusula pendiente. Una cifra detrás de
+     * «de los» o «de las» no es lo que falta sino de qué: el total de un
+     * partitivo («llegaron 15 de las 20 sillas» redactado «de las 20 sillas
+     * faltan 5») o el complemento de otra cosa («falta la factura de las 20
+     * sillas»).
      */
     public static boolean sinHechosDadosPorPendientes(String redactado, String notas) {
         Set<String> hechas = new HashSet<>();
@@ -2746,12 +2748,10 @@ public final class FidelidadDeRedaccion {
             if (!dejaPendienteConCifras(fichas(clausula.get(0)))) {
                 continue;
             }
-            Set<String> totales = new HashSet<>();
-            for (boolean vueltos : new boolean[]{false, true}) {
-                partitivos(clausula.get(0), vueltos).forEach(p -> totales.add(p[1]));
-            }
-            for (String cifra : clausula.subList(1, clausula.size())) {
-                if (hechas.contains(cifra) && !totales.contains(cifra)) {
+            List<String[]> f = fichasConValores(clausula.get(0));
+            for (int j = 0; j < f.size(); j++) {
+                String cifra = f.get(j)[0];
+                if (cifra != null && hechas.contains(cifra) && !(j >= 2 && esDeArticulo(f, j - 2))) {
                     return false;
                 }
             }
