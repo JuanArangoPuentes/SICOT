@@ -49,6 +49,29 @@ class DocxTextExtractorTest {
         assertThat(new ExtraccionDeterminista().extraer(texto).proveedor()).isEqualTo("EVENTOS SUPERNOVA S.A.S.");
     }
 
+    /** El informe real del Lote 4 en Word lleva «GCCON-F-031 V05» en el pie, no en el cuerpo. */
+    @Test
+    void elCodigoDelFormatoSeLeeDelPieDePagina() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            String raiz = "<w:%s xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">%s</w:%1$s>";
+            for (String[] parte : new String[][] {
+                    {"word/header1.xml", raiz.formatted("hdr", p("[Escriba texto]"))},
+                    {"word/footer1.xml", raiz.formatted("ftr", p("1") + p("GCCON-F-031 V05"))},
+                    {"word/document.xml", raiz.formatted("document", "<w:body>" + p("INFORME") + "</w:body>")}}) {
+                zip.putNextEntry(new ZipEntry(parte[0]));
+                zip.write(parte[1].getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+
+        String texto = new DocxTextExtractor().extraerTexto(bytes.toByteArray());
+
+        assertThat(texto.strip().lines()).first().isEqualTo("INFORME");
+        assertThat(new ReconocedorDeDocumento().reconocer(texto)).isEqualTo(new ReconocedorDeDocumento.Reconocido(
+                ReconocedorDeDocumento.Tipo.INFORME_SUPERVISION, "GCCON-F-031", "05"));
+    }
+
     @Test
     void unArchivoQueNoEsUnDocxDevuelveTextoVacioSinReventar() {
         assertThat(new DocxTextExtractor().extraerTexto("no soy un zip".getBytes(StandardCharsets.UTF_8))).isEmpty();

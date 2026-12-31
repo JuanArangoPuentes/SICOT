@@ -114,6 +114,7 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.POST, "/api/formatos").hasRole("ADMINISTRADOR");
                     auth.requestMatchers(HttpMethod.DELETE, "/api/formatos/*").hasRole("ADMINISTRADOR");
                     auth.requestMatchers(HttpMethod.POST, "/api/ia/**").hasAnyRole("GESTION", "ADMINISTRADOR");
+                    auth.requestMatchers(HttpMethod.GET, "/api/ia/datos-secop").hasAnyRole("GESTION", "ADMINISTRADOR");
                     auth.requestMatchers(HttpMethod.POST, "/api/contratos").hasAnyRole("GESTION", "ADMINISTRADOR");
                     auth.requestMatchers(HttpMethod.PUT, "/api/contratos/*").hasAnyRole("GESTION", "ADMINISTRADOR");
                     auth.requestMatchers(HttpMethod.PATCH, "/api/contratos/*/supervisor")
@@ -142,6 +143,8 @@ public class SecurityConfig {
                     // 02-10-2026 entraba también el ADMINISTRADOR, y podía firmar
                     // un acta cargada de cualquier contrato.
                     auth.requestMatchers(HttpMethod.POST, "/api/contratos/*/documentos/*/firmar")
+                            .hasRole("SUPERVISOR");
+                    auth.requestMatchers(HttpMethod.PATCH, "/api/contratos/*/documentos/*/subetapa")
                             .hasRole("SUPERVISOR");
                     // Todo el Copiloto (chat, chat en vivo y precalentar). Hasta
                     // el 29-12-2026 la regla nombraba solo /chat y GESTION

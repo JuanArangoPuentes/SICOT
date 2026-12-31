@@ -3,6 +3,10 @@ package co.sena.sicot.ia;
 import co.sena.sicot.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
@@ -86,6 +90,21 @@ class PdfTextExtractorTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("No se pudo leer el contenido del PDF: está dañado o protegido con contraseña. "
                         + "Vuelva a exportarlo y cárguelo de nuevo.");
+    }
+
+    /** Un PDF con contraseña no está dañado: quien lo cargó puede guardarlo sin ella. */
+    @Test
+    void unPdfConContrasenaDeAperturaSeDistingueDeUnoDanado() throws java.io.IOException {
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        try (PDDocument documento = new PDDocument()) {
+            documento.addPage(new PDPage());
+            documento.protect(new org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy(
+                    "duena", "apertura", new org.apache.pdfbox.pdmodel.encryption.AccessPermission()));
+            documento.save(salida);
+        }
+
+        assertThatThrownBy(() -> extractor.extraerTexto(salida.toByteArray()))
+                .isInstanceOf(PdfTextExtractor.ConContrasena.class);
     }
 
     /** Barrido del 15-12-2026 (N2): el texto extraído tiene tope, y llegar a él detiene la extracción. */

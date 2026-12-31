@@ -45,19 +45,18 @@ public class IAController {
     }
 
     @Operation(summary = "Extraer datos propuestos de uno o varios documentos de contrato (Gestión revisa y confirma)",
-            description = "No crea el contrato — solo propone valores para el formulario, combinando lo encontrado en todos los archivos. La confirmación es manual vía POST /api/contratos.")
+            description = "No crea el contrato — solo propone valores para el formulario, combinando lo encontrado en todos los archivos. La confirmación es manual vía POST /api/contratos. "
+                    + "Dice qué documento es cada archivo y, si alguno no se pudo leer, por qué: que ninguno se lea no es un error, es una respuesta sin datos.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Datos extraídos",
                     content = @Content(schema = @Schema(implementation = ExtraccionContratoResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Archivos inválidos, vacíos o sin texto extraíble",
+            @ApiResponse(responseCode = "400", description = "Archivos inválidos o vacíos, más de seis, o de contratos distintos",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "401", description = "No autenticado",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "403", description = "Sin rol GESTION/ADMINISTRADOR",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "415", description = "Tipo de contenido no soportado (no multipart)",
-                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
-            @ApiResponse(responseCode = "503", description = "Servicio de IA (Ollama) no disponible",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
             @ApiResponse(responseCode = "500", description = "Error interno del servidor",
                     content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class)))
@@ -67,6 +66,28 @@ public class IAController {
     public ResponseEntity<ExtraccionContratoResponse> extraerContrato(@RequestParam("archivos") List<MultipartFile> archivos) {
         return ResponseEntity.ok(limitadorDeArchivos.ejecutar("extraer datos de la ficha",
                 () -> extraccionContratoService.extraer(archivos)));
+    }
+
+    @Operation(summary = "Datos que publica el SECOP II de un contrato, a partir de su número",
+            description = "Para cuando el acta es una imagen o todavía no ha llegado. Devuelve la misma forma que la "
+                    + "extracción: «completadoDesdeSecop» dice qué campos se encontraron y «consultaSecop», si no hay "
+                    + "datos, si es porque no está publicado o porque no hubo conexión. No crea ni cambia nada.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Lo encontrado, o el motivo por el que no hay datos",
+                    content = @Content(schema = @Schema(implementation = ExtraccionContratoResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Falta el número o no tiene la forma CO1.PCCNTR.…",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "No autenticado",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "Sin rol GESTION/ADMINISTRADOR",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class)))
+    })
+    @GetMapping("/datos-secop")
+    @PreAuthorize("hasAnyRole('GESTION', 'ADMINISTRADOR')")
+    public ExtraccionContratoResponse datosDelSecop(@RequestParam("numero") String numero) {
+        return extraccionContratoService.datosDelSecop(numero);
     }
 
     @Operation(summary = "Documentos formales que SICOT arma y los datos que pide cada uno",

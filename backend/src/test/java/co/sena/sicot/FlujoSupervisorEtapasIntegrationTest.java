@@ -6,10 +6,12 @@ import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -212,8 +214,21 @@ class FlujoSupervisorEtapasIntegrationTest extends PruebaDeIntegracion {
 
         long pasoDelActaId = leerEtapas(contratoId, supervisorToken)
                 .get(1).get("subEtapas").get(0).get("id").asLong();
-        cargar(contratoId, pasoDelActaId, supervisorToken, "acta-firmada.pdf", "application/pdf",
-                ArchivoDePrueba.pdfDeUnaPagina("acta firmada"));
+        // El acta ya la cargó Gestión al registrar el contrato: el supervisor no
+        // la sube otra vez, dice que esa ya está firmada (31-12-2026).
+        String actaDeGestion = mockMvc.perform(multipart("/api/contratos/{c}/documentos", contratoId)
+                        .file(new MockMultipartFile("archivo", "acta-firmada.pdf", "application/pdf",
+                                ArchivoDePrueba.pdfDeUnaPagina("acta firmada")))
+                        .param("nombre", "Acta de Inicio (cargada por Gestión)")
+                        .header("Authorization", "Bearer " + gestionToken))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(patch("/api/contratos/{c}/documentos/{d}/subetapa", contratoId,
+                        objectMapper.readTree(actaDeGestion).get("id").asLong())
+                        .header("Authorization", "Bearer " + supervisorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"subetapaId\":" + pasoDelActaId + "}"))
+                .andExpect(status().isOk());
         cargarConNombre(contratoId, pasoDelActaId, supervisorToken, "correo.png", "image/png",
                 ArchivoDePrueba.imagen("png"), "Evidencia del envío del acta");
         mockMvc.perform(patch("/api/subetapas/{id}/estado", pasoDelActaId)

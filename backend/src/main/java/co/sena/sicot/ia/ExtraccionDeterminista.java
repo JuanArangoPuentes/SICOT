@@ -117,6 +117,20 @@ public class ExtraccionDeterminista {
             "^[ \\t]*(?:PARA[ \\t]+)?(\\p{L}[\\p{L} ]{4,80}?)[ \\t]*\\([ \\t]*Apoyo[ \\t]+a[ \\t]+la[ \\t]+supervisi[oó]n[ \\t]*\\)",
             Pattern.MULTILINE | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    /** La notificación que recuerda sus obligaciones al supervisor, anterior al GCCON-F-032. */
+    private static final Pattern ES_NOTIFICACION = Pattern.compile(
+            "obligaciones[ \\t]+como[ \\t]+supervisor", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * El destinatario de esa notificación, en tres renglones: «Señor / ALEX
+     * FERNANDO ZAPATA RIOS / Supervisor». El nombre se exige en mayúsculas y el
+     * cargo solo en su renglón: cualquier carta empieza por «Señor».
+     */
+    private static final Pattern DESTINATARIO_SUPERVISOR = Pattern.compile(
+            "^[ \\t]*(?i:se[ñn]ora?)(?:\\([ao]\\))?[ \\t]*:?[ \\t]*\\n\\s*(\\p{Lu}[\\p{Lu} ]{5,80}?)[ \\t]*\\n\\s*"
+                    + "(?i:supervisora?)(?:\\(a\\))?[ \\t]*$",
+            Pattern.MULTILINE);
+
     /** Fila «SUPERVISOR DESIGNADO …» del Acta de Inicio GCCON-F-018 V.06. */
     private static final Pattern SUPERVISOR_ETIQUETA = Pattern.compile(
             "^[ \\t]*SUPERVISOR[ \\t]+DESIGNADO[ \\t]*:?[ \\t]*(\\S[^\\n]*)$",
@@ -201,6 +215,11 @@ public class ExtraccionDeterminista {
                     + "(\\d[\\d.,]{4,19})",
             Pattern.MULTILINE | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    /** El rótulo y la cifra con «$» en el mismo renglón, con el importe en letras por medio. */
+    private static final Pattern VALOR_EN_SU_FILA = Pattern.compile(
+            "^[^\\p{L}\\n]{0,6}VALOR\\b[^\\n$]{0,200}\\$[ \\t]?([\\d.,]{5,20})",
+            Pattern.MULTILINE | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     private static final Pattern VIGENCIA = Pattern.compile(
             "desde\\s+el\\s+(.{5,45}?)\\s+hasta\\s+el\\s+(.{5,45}?)[,.]",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
@@ -217,6 +236,16 @@ public class ExtraccionDeterminista {
      */
     private static final Pattern REGISTRO_PRESUPUESTAL = Pattern.compile(
             "registro\\s+presupuestal\\s*:?\\s*(?:(?:n[o°]|nro|n[uú]mero)\\.?\\s*)?([A-Z0-9\\-]+)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * La fecha que el acta escribe en la misma fila que el número: «Número y
+     * fecha del registro presupuestal 123726 del 14/10/2026». La pide el
+     * Informe Final (GCCON-F-030) y hasta el 31-12-2026 se perdía sin avisar.
+     */
+    private static final Pattern FECHA_REGISTRO_PRESUPUESTAL = Pattern.compile(
+            "registro\\s+presupuestal\\s*:?\\s*(?:(?:n[o°]|nro|n[uú]mero)\\.?\\s*)?[A-Z0-9\\-]*\\d[A-Z0-9\\-]*"
+                    + "[ \\t]*,?[ \\t]+(?:del?|de[ \\t]+fecha)[ \\t]+([^\\n]{5,45})",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /**
@@ -627,6 +656,9 @@ public class ExtraccionDeterminista {
         if (supervisor == null) {
             supervisor = normalizarEspacios(primerGrupo(SUPERVISOR_ETIQUETA, texto, 1));
         }
+        if (supervisor == null && ES_NOTIFICACION.matcher(texto).find()) {
+            supervisor = normalizarEspacios(primerGrupo(DESTINATARIO_SUPERVISOR, texto, 1));
+        }
 
         String objeto = objeto(texto);
         String[] tabla = esDesignacion ? contratistaYObjetoDeLaDesignacion(texto) : null;
@@ -655,7 +687,7 @@ public class ExtraccionDeterminista {
                 null,
                 plazo(texto),
                 fechaAprobacionGarantias(texto),
-                List.of()
+                aIso(primerGrupo(FECHA_REGISTRO_PRESUPUESTAL, texto, 1))
         );
     }
 
@@ -811,13 +843,22 @@ public class ExtraccionDeterminista {
     }
 
     /**
-     * El valor en dígitos: primero la forma canónica del contrato («… PESOS
-     * ($45.900.300) M/CTE»), que es la más fiable porque el símbolo de peso no
-     * deja dudas, y si no está, la fila rotulada del acta.
+     * El valor en dígitos: primero la fila rotulada («VALOR 45.900.300»,
+     * «VALOR DEL CONTRATO DIEZ MILLONES DE PESOS ($10.000.000 COP)», «• Valor: $
+     * 39.552.042») y, si no la hay, la primera cifra con signo de pesos, que es
+     * como lo escribe la cláusula de un contrato en prosa.
+     *
+     * <p>Hasta el 31-12-2026 era al revés: la primera cifra con «$» de todo el
+     * texto ganaba al rótulo, y podía ser la de una cuota o la de un ítem.
      */
     private static String valorDelContrato(String texto) {
-        String conSimbolo = primerValorReal(VALOR, texto);
-        return conSimbolo != null ? conSimbolo : primerValorReal(VALOR_ETIQUETA, texto);
+        for (Pattern patron : List.of(VALOR_ETIQUETA, VALOR_EN_SU_FILA, VALOR)) {
+            String valor = primerValorReal(patron, texto);
+            if (valor != null) {
+                return valor;
+            }
+        }
+        return null;
     }
 
     /**
@@ -830,7 +871,9 @@ public class ExtraccionDeterminista {
     private static String primerValorReal(Pattern patron, String texto) {
         Matcher m = patron.matcher(texto);
         while (m.find()) {
-            String cifra = m.group(1).replaceFirst(",\\d{1,2}$", "");
+            // Los centavos van tras coma en Colombia y tras punto en lo que
+            // sale del SECOP o de un programa contable («45,900,300.00»).
+            String cifra = m.group(1).replaceFirst("[.,]\\d{1,2}$", "");
             String digitos = soloDigitos(cifra);
             if (digitos != null && !digitos.matches("0+")) {
                 return digitos;

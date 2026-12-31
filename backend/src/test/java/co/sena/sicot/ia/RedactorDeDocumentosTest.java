@@ -1035,6 +1035,18 @@ class RedactorDeDocumentosTest {
         assertThat(conDatos.identificacionSupervisor()).isEqualTo("43512887");
     }
 
+    /** 31-12-2026: sin la fecha salía solo el número, y el informe se veía completo sin estarlo. */
+    @Test
+    void elRegistroPresupuestalSinFechaDiceQueLaFechaFalta() {
+        Contrato sinFecha = contrato();
+        sinFecha.setFechaRegistroPresupuestal(null);
+
+        assertThat(pdf("INFORME_FINAL", sinFecha, null, Map.of()))
+                .contains("CERTIFICADO DE REGISTRO PRESUPUESTAL 56725 DE FECHA [dato pendiente: fecha]");
+        assertThat(pdf("ACTA_INICIO", sinFecha, null, Map.of()))
+                .contains("56725 del [dato pendiente: fecha]");
+    }
+
     @Test
     void elCdpDelInformeFinalConSoloElNumeroOSinNada() {
         assertThat(texto("INFORME_FINAL", Map.of("numeroCdp", "12425")))

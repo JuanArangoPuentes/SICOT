@@ -12,6 +12,7 @@ import type {
   DocumentoGeneradoResponse,
   DocumentoResponse,
   ExtraccionContratoResponse,
+  FormatoDocumentalResponse,
   GenerarDocumentoRequest,
   PlantillaDocumento,
   VerificacionIntegridadResponse,
@@ -41,6 +42,23 @@ export function subirDocumento(
   if (opciones?.subetapaId != null) form.append('subetapaId', String(opciones.subetapaId))
   if (opciones?.formatoId != null) form.append('formatoId', String(opciones.formatoId))
   return apiFetch<DocumentoResponse>(`/api/contratos/${contratoId}/documentos`, { method: 'POST', body: form })
+}
+
+// Hace que un documento ya cargado en el contrato cuente como soporte de un
+// sub-paso, sin subirlo otra vez (el acta que cargó Gestión).
+export function asociarASubetapa(
+  contratoId: number,
+  documentoId: number,
+  subetapaId: number,
+): Promise<DocumentoResponse> {
+  return apiFetch<DocumentoResponse>(`/api/contratos/${contratoId}/documentos/${documentoId}/subetapa`, {
+    method: 'PATCH',
+    body: JSON.stringify({ subetapaId }),
+  })
+}
+
+export function getFormatos(): Promise<FormatoDocumentalResponse[]> {
+  return apiFetch<FormatoDocumentalResponse[]>('/api/formatos')
 }
 
 export function generarDocumento(
@@ -110,6 +128,17 @@ export async function verBorrador(
   return abrirArchivo(blob, nombreConExtension(`BORRADOR ${nombreArchivo}`, blob.type))
 }
 
+// Un documento cargado, para leerlo tal cual: el acta que cargó Gestión, antes
+// de decir que esa es la firmada.
+export async function verDocumento(
+  contratoId: number,
+  documentoId: number,
+  nombreArchivo: string,
+): Promise<ResultadoGuardado | 'abierto'> {
+  const blob = await traerArchivo(contratoId, documentoId, nombreArchivo)
+  return abrirArchivo(blob, nombreConExtension(nombreArchivo, blob.type))
+}
+
 async function traerArchivo(contratoId: number, documentoId: number, nombreArchivo: string): Promise<Blob> {
   const blob = await apiFetchBlob(`/api/contratos/${contratoId}/documentos/${documentoId}/archivo`)
   // Un archivo vacío no se guarda: se bajaba un «.pdf» de 0 bytes que el
@@ -170,6 +199,12 @@ export function extraerDatosContrato(archivos: File[]): Promise<ExtraccionContra
   const form = new FormData()
   archivos.forEach((archivo) => form.append('archivos', archivo))
   return apiFetch<ExtraccionContratoResponse>('/api/ia/extraer-contrato', { method: 'POST', body: form })
+}
+
+// Lo que publica el SECOP II de un contrato, con solo su número: para cuando el
+// acta es una foto o todavía no ha llegado. Misma forma que la lectura.
+export function getDatosDelSecop(numero: string): Promise<ExtraccionContratoResponse> {
+  return apiFetch<ExtraccionContratoResponse>(`/api/ia/datos-secop?${new URLSearchParams({ numero })}`)
 }
 
 // Deja el contexto del contrato caliente en el modelo, antes de que el

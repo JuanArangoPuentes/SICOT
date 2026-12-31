@@ -17,7 +17,7 @@ import { loginComo } from '../../fixtures/auth'
  *
  * El «Revisión IA» que el mismo MDL-227 menciona ya no existe: se retiró
  * porque no llamaba a ninguna IA, solo desplegaba una lista fija (ver el
- * comentario junto al botón «Confirmar y cargar» en `GestionPanel.tsx`). No se
+ * comentario junto al botón de crear el contrato, entonces en `GestionPanel.tsx`). No se
  * prueba aquí porque ya no hay nada que probar.
  *
  * <h2>Lo que esta prueba toca de punta a punta</h2>

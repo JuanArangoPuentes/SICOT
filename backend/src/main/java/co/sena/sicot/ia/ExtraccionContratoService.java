@@ -1,6 +1,7 @@
 package co.sena.sicot.ia;
 
 import co.sena.sicot.dto.ia.ExtraccionContratoResponse;
+import co.sena.sicot.dto.ia.ExtraccionContratoResponse.ConsultaSecop;
 import co.sena.sicot.dto.secop.VerificacionSecopResponse;
 import co.sena.sicot.exception.BusinessException;
 import co.sena.sicot.service.ArchivoValidator;
@@ -13,8 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,10 +26,13 @@ import java.util.Optional;
  * formulario de creación de contrato. No inventa el proceso institucional:
  * solo extrae texto ya presente en los documentos cargados. Puede recibir
  * varios archivos a la vez (el correo real de asignación trae más de uno);
- * se extrae cada uno por separado y se combinan los resultados — el primer
- * valor no nulo encontrado gana por campo, sin sobrescribir con nulos de
- * documentos posteriores que no traían ese dato (p. ej. el manual de
- * supervisión no tiene NIT del contratista, pero el Acta de Inicio sí).
+ * se extrae cada uno por separado y se combinan los resultados.
+ *
+ * <p>Primero se reconoce qué es cada archivo ({@link ReconocedorDeDocumento}).
+ * Solo el acta, el contrato, la designación y la notificación proponen datos, y
+ * si dos traen el mismo gana el de más autoridad; de los demás sale como mucho
+ * el número. Lo que falte se le pide al SECOP II y, si aún falta algo que él
+ * pueda dar, al modelo. Un acta o una designación normales no llegan a él.
  */
 @Service
 public class ExtraccionContratoService {
@@ -38,7 +41,8 @@ public class ExtraccionContratoService {
 
     private static final int MAX_ARCHIVOS = 6;
 
-    private final PdfTextExtractor pdfTextExtractor;
+    private final ExtraccionDeTexto extraccionDeTexto;
+    private final ReconocedorDeDocumento reconocedor;
     private final OllamaClient ollamaClient;
     private final ObjectMapper objectMapper;
     private final ArchivoValidator archivoValidator;
@@ -67,7 +71,7 @@ public class ExtraccionContratoService {
      * respuesta. La extracción no manda nada hasta terminar y el túnel de
      * Cloudflare corta a los 100 s una petición callada: con 240 s por llamada,
      * Gestión recibía un 524 y perdía también lo que el código ya había leído
-     * del documento. 60 s y no más porque después todavía se consulta el SECOP
+     * del documento. 60 s y no más porque antes se consulta el SECOP
      * (dos consultas de hasta 10 s). Lo que el modelo no alcance se queda sin
      * proponer y la persona lo diligencia, como cuando el modelo no responde.
      *
@@ -79,25 +83,23 @@ public class ExtraccionContratoService {
 
     private final ExtraccionDeterminista extraccionDeterminista;
 
-    private final DocxTextExtractor docxTextExtractor;
-
     /** Tipos del formulario de Gestión. Lo que el modelo proponga fuera de ellos se descarta. */
     static final List<String> TIPOS = List.of("Suministro de Bienes", "Compraventa", "Servicios", "Obras",
             "Arrendamiento");
 
     private final DatosAbiertosSecop datosAbiertos;
 
-    public ExtraccionContratoService(PdfTextExtractor pdfTextExtractor, OllamaClient ollamaClient,
-                                      ObjectMapper objectMapper, ArchivoValidator archivoValidator,
+    public ExtraccionContratoService(ExtraccionDeTexto extraccionDeTexto, ReconocedorDeDocumento reconocedor,
+                                      OllamaClient ollamaClient, ObjectMapper objectMapper,
+                                      ArchivoValidator archivoValidator,
                                       ExtraccionDeterminista extraccionDeterminista,
-                                      DocxTextExtractor docxTextExtractor,
                                       DatosAbiertosSecop datosAbiertos) {
-        this.pdfTextExtractor = pdfTextExtractor;
+        this.extraccionDeTexto = extraccionDeTexto;
+        this.reconocedor = reconocedor;
         this.ollamaClient = ollamaClient;
         this.objectMapper = objectMapper;
         this.archivoValidator = archivoValidator;
         this.extraccionDeterminista = extraccionDeterminista;
-        this.docxTextExtractor = docxTextExtractor;
         this.datosAbiertos = datosAbiertos;
     }
 
@@ -119,81 +121,85 @@ public class ExtraccionContratoService {
         // petición completa con un 400 claro, en vez de analizar unos e
         // ignorar otros en silencio.
         for (MultipartFile archivo : validos) {
-            archivoValidator.validarTamanio(archivo);
-            archivoValidator.tipoDeArchivo(archivo);
+            try {
+                archivoValidator.validarTamanio(archivo);
+                archivoValidator.tipoDeArchivo(archivo);
+            } catch (BusinessException e) {
+                // Con varios archivos, hay que decir cuál de ellos es.
+                throw new BusinessException("«" + archivo.getOriginalFilename() + "»: " + e.getMessage());
+            }
         }
 
         long limite = System.nanoTime() + Duration.ofSeconds(presupuestoSegundos).toNanos();
-        long finDelTopeDelModelo = System.nanoTime() + Duration.ofSeconds(topeDelModeloSegundos).toNanos();
-        int procesados = 0;
-        List<String> sinTexto = new java.util.ArrayList<>();
 
-        // PRIMERA FASE, sin modelo: el texto y lo que se lee con expresiones
-        // regulares de TODOS los archivos. Cuesta milisegundos, y permite
-        // decidir después si de verdad hace falta el modelo. Hasta el 18-10-2026
-        // se llamaba al modelo archivo por archivo: con el lote real del correo
-        // de asignación (designación, notificación, un GCCON-F-031 en blanco y
-        // el manual GCCON-M-002) eran dos llamadas de 2 a 4 minutos sobre el
-        // formato en blanco y el índice del manual, que no aportaban nada.
-        List<Leido> leidos = new ArrayList<>();
-        for (MultipartFile archivo : validos) {
-            Leido leido = leer(archivo);
-            if (leido == null) {
-                sinTexto.add(archivo.getOriginalFilename());
-            } else {
-                leidos.add(leido);
-            }
-        }
+        // PRIMERO, sin modelo: el texto, qué documento es y lo que se lee con
+        // expresiones regulares de TODOS los archivos. Cuesta milisegundos, y
+        // permite decidir después si de verdad hace falta el modelo. Hasta el
+        // 18-10-2026 se llamaba al modelo archivo por archivo: con el lote real
+        // del correo de asignación (designación, notificación, un GCCON-F-031 en
+        // blanco y el manual GCCON-M-002) eran dos llamadas de 2 a 4 minutos
+        // sobre el formato en blanco y el índice del manual, que no aportaban nada.
+        List<Leido> archivosLeidos = validos.stream().map(this::leer).toList();
+        List<ExtraccionContratoResponse.DocumentoLeido> documentos =
+                archivosLeidos.stream().map(Leido::comoDocumento).toList();
+        List<Leido> leidos = new ArrayList<>(archivosLeidos.stream().filter(l -> l.lectura().leida()).toList());
         exigirUnSoloContrato(leidos);
-        // Los que traen número de contrato primero: son los documentos del
-        // contrato, y si alguno necesita el modelo, que sea uno de ellos.
-        leidos.sort(java.util.Comparator.comparing(l -> l.deterministica().idContrato() == null));
+        // El orden de los tipos es el de su autoridad: el acta antes que la
+        // designación. El orden en que la persona eligió los archivos no dice
+        // cuál de los dos tiene la razón.
+        leidos.sort(java.util.Comparator.comparing(l -> l.reconocido().tipo()));
 
-        ExtraccionContratoResponse resultado = new ExtraccionContratoResponse(
-                null, null, null, null, null, null, null, null, null, null, null);
+        ExtraccionContratoResponse resultado = ExtraccionContratoResponse.soloNumero(null);
         for (Leido leido : leidos) {
             resultado = combinar(resultado, leido.deterministica());
         }
-        procesados = sinTexto.size();
-        // SEGUNDA FASE: el modelo solo para el objeto y el tipo, y solo mientras
-        // falten. En cuanto un archivo los completa, los demás no se le mandan.
+        // SEGUNDO, el SECOP: con el número responde en menos de un segundo lo
+        // que al modelo le tomaba hasta un minuto, y es la fuente oficial. Hasta
+        // el 31-12-2026 iba al final y el tipo que quedaba era el que había
+        // adivinado el modelo.
+        resultado = completarDesdeSecop(resultado);
+        // TERCERO, el modelo: solo para el objeto y el tipo, solo mientras
+        // falten, y solo sobre los documentos del contrato.
+        long finDelTopeDelModelo = System.nanoTime() + Duration.ofSeconds(topeDelModeloSegundos).toNanos();
+        int procesados = 0;
         for (Leido leido : leidos) {
             boolean faltaAlgo = resultado.objeto() == null
                     || (resultado.tipoContrato() == null && ExtraccionDeterminista.tipoPorObjeto(resultado.objeto()) == null);
+            if (!faltaAlgo || !leido.reconocido().tipo().proponeDatos()) {
+                break; // van por autoridad: los que no proponen datos están al final
+            }
             // Se comprueba ANTES de cada archivo, no después: si ya se agotó el
-            // presupuesto, no se empieza otra llamada que podría durar otros 15
-            // minutos. Se devuelve lo extraído hasta aquí en vez de fallar — es
-            // información real y útil — y se avisa en el log de cuántos archivos
-            // quedaron sin analizar, para no dar a entender que se leyeron todos.
-            if (faltaAlgo && procesados > 0 && System.nanoTime() > limite) {
-                log.warn("Presupuesto de {} s agotado tras {} de {} archivos; los restantes no se analizaron.",
-                        presupuestoSegundos, procesados, validos.size());
+            // presupuesto, no se empieza otra llamada. Se devuelve lo extraído
+            // hasta aquí en vez de fallar — es información real y útil.
+            if (procesados > 0 && System.nanoTime() > limite) {
+                log.warn("Presupuesto de {} s agotado tras {} de {} archivos; los restantes no pasaron por el modelo.",
+                        presupuestoSegundos, procesados, leidos.size());
                 break;
             }
-            if (faltaAlgo) {
-                resultado = combinar(resultado, conElModelo(leido, finDelTopeDelModelo));
-            }
+            resultado = combinar(resultado, conElModelo(leido, finDelTopeDelModelo));
             procesados++;
         }
-        // Si no se pudo leer ningún archivo, un formulario vacío sin
-        // explicación era lo que veía Gestión (prueba del 24-09-2026 con un PDF
-        // escaneado: 200 con todos los campos en null). Se dice por qué.
         if (resultado.tipoContrato() == null && resultado.objeto() != null) {
-            resultado = conTipo(resultado, ExtraccionDeterminista.tipoPorObjeto(resultado.objeto()));
+            resultado = resultado.conTipo(ExtraccionDeterminista.tipoPorObjeto(resultado.objeto()));
         }
-        // Comparado contra TODOS los archivos recibidos, no contra «procesados»:
-        // ese contador es del presupuesto de tiempo (puede quedarse corto si el
-        // presupuesto ya estaba agotado al llegar aquí) y no de cuántos
-        // archivos dieron texto. Compararlo con él descartaba datos ya
-        // extraídos y fusionados en la fase determinista cuando el presupuesto
-        // se agotaba temprano con algún archivo ilegible en el lote.
-        if (!sinTexto.isEmpty() && sinTexto.size() == validos.size()) {
-            throw new BusinessException("No se pudo leer texto en " + String.join(", ", sinTexto)
-                    + ". SICOT lee PDF con texto y documentos de Word (.docx); un PDF escaneado es una imagen"
-                    + " y todavía no se reconoce su texto. Diligencie los datos a mano o cargue el documento"
-                    + " original.");
+        // Que ningún archivo se haya podido leer no es un error: la respuesta
+        // dice por qué, uno por uno, y la persona decide si elige otro o escribe
+        // los datos a mano. Hasta el 31-12-2026 solo se avisaba cuando fallaban
+        // todos; un acta escaneada junto a la designación se omitía en silencio.
+        return resultado.conDocumentos(documentos);
+    }
+
+    /**
+     * Los datos que publica el SECOP II de un contrato, para quien solo tiene
+     * su número: el acta es una foto o todavía no ha llegado.
+     */
+    public ExtraccionContratoResponse datosDelSecop(String numero) {
+        String limpio = numero == null ? "" : numero.strip().toUpperCase(java.util.Locale.ROOT);
+        if (!DatosAbiertosSecop.esNumeroDeContratoValido(limpio)) {
+            throw new BusinessException("Escriba el número completo, como aparece en el SECOP II: "
+                    + "CO1.PCCNTR. seguido de los dígitos.");
         }
-        return completarDesdeSecop(resultado);
+        return completarDesdeSecop(ExtraccionContratoResponse.soloNumero(limpio));
     }
 
     /**
@@ -205,24 +211,24 @@ public class ExtraccionContratoService {
      * pedirle el resto a los datos abiertos, sin modelo y en menos de un
      * segundo. Lo leído del documento siempre gana; de aquí solo se llenan
      * huecos, y se anota cuáles para que el formulario diga de dónde salió cada
-     * dato.
+     * dato. Si el documento dice una cosa y el SECOP otra, se devuelven las dos.
      *
      * <p>No se toma la fecha de inicio: el SECOP publica la de firma, que es
      * otra (en el Lote 4, el 13 de octubre frente al 14 del acta).
      */
     ExtraccionContratoResponse completarDesdeSecop(ExtraccionContratoResponse r) {
         if (!DatosAbiertosSecop.esNumeroDeContratoValido(r.idContrato())) {
-            return r;
+            return r.conConsultaSecop(ConsultaSecop.SIN_NUMERO);
         }
         Optional<VerificacionSecopResponse.Ficha> encontrada;
         try {
             encontrada = datosAbiertos.contrato(r.idContrato());
         } catch (DatosAbiertosSecop.NoDisponible e) {
             log.info("No se completó '{}' desde el SECOP: {}", r.idContrato(), e.getMessage());
-            return r;
+            return r.conConsultaSecop(ConsultaSecop.SIN_CONEXION);
         }
         if (encontrada.isEmpty()) {
-            return r;
+            return r.conConsultaSecop(ConsultaSecop.NO_PUBLICADO);
         }
         VerificacionSecopResponse.Ficha f = encontrada.get();
         List<String> completados = new ArrayList<>(r.completadoDesdeSecop());
@@ -240,6 +246,7 @@ public class ExtraccionContratoService {
         // 18-10-2026 se esperaba al modelo de 2 a 4 minutos para un dato que el
         // SECOP ya daba.
         String tipoSecop = tipoDelSecop(f.tipoContrato());
+        List<ExtraccionContratoResponse.Diferencia> diferencias = diferencias(r, f, tipoSecop);
         if (tipoSecop == null) {
             tipoSecop = ExtraccionDeterminista.tipoPorObjeto(f.objeto());
         }
@@ -266,11 +273,46 @@ public class ExtraccionContratoService {
                         "telefonoContratista", completados),
                 r.plazo(),
                 r.fechaAprobacionGarantias(),
-                completados);
+                r.fechaRegistroPresupuestal(),
+                completados,
+                r.documentos(),
+                diferencias,
+                ConsultaSecop.CONSULTADO);
         if (!completados.isEmpty()) {
             log.info("'{}': completados desde los datos abiertos del SECOP: {}", r.idContrato(), completados);
         }
         return completo;
+    }
+
+    /**
+     * Lo que el documento y el SECOP dicen distinto, en los datos que se pueden
+     * comparar sin interpretar: el valor, el NIT, la fecha de terminación y el
+     * tipo. El objeto y los nombres se escriben de tantas formas que casi todo
+     * sería una diferencia falsa.
+     */
+    private static List<ExtraccionContratoResponse.Diferencia> diferencias(ExtraccionContratoResponse r,
+                                                                           VerificacionSecopResponse.Ficha f,
+                                                                           String tipoSecop) {
+        List<ExtraccionContratoResponse.Diferencia> lista = new ArrayList<>();
+        // Menos de un peso son los centavos, que del documento no se toman.
+        if (r.valor() != null && f.valor() != null
+                && f.valor().subtract(new BigDecimal(r.valor())).abs().compareTo(BigDecimal.ONE) >= 0) {
+            lista.add(new ExtraccionContratoResponse.Diferencia("valor", r.valor(), f.valor().toPlainString()));
+        }
+        String nitLeido = DatosAbiertosSecop.nitSinVerificacion(r.nit());
+        String nitSecop = DatosAbiertosSecop.nitSinVerificacion(f.documentoProveedor());
+        // «startsWith»: el dígito de verificación a veces va pegado, sin guion.
+        if (nitLeido != null && nitSecop != null && !nitLeido.startsWith(nitSecop) && !nitSecop.startsWith(nitLeido)) {
+            lista.add(new ExtraccionContratoResponse.Diferencia("nit", r.nit(), f.documentoProveedor()));
+        }
+        if (r.vigenciaFin() != null && f.fechaFin() != null && !r.vigenciaFin().equals(f.fechaFin().toString())) {
+            lista.add(new ExtraccionContratoResponse.Diferencia("vigenciaFin", r.vigenciaFin(),
+                    f.fechaFin().toString()));
+        }
+        if (r.tipoContrato() != null && tipoSecop != null && !r.tipoContrato().equals(tipoSecop)) {
+            lista.add(new ExtraccionContratoResponse.Diferencia("tipoContrato", r.tipoContrato(), tipoSecop));
+        }
+        return lista;
     }
 
     /** El {@code tipo_de_contrato} del SECOP II con los nombres del formulario de Gestión ({@link #TIPOS}). */
@@ -308,8 +350,28 @@ public class ExtraccionContratoService {
         return delSecop;
     }
 
-    /** Un archivo ya leído: su texto y lo que el código sacó de él sin modelo. */
-    private record Leido(String nombre, String texto, ExtraccionContratoResponse deterministica) {
+    /**
+     * Un archivo recibido: su texto, qué documento es y lo que el código sacó de
+     * él sin modelo ({@code null} si no se pudo leer).
+     */
+    private record Leido(String nombre, ExtraccionDeTexto.Lectura lectura, ReconocedorDeDocumento.Reconocido reconocido,
+                         ExtraccionContratoResponse deterministica) {
+
+        ExtraccionContratoResponse.DocumentoLeido comoDocumento() {
+            boolean aporta = reconocido.tipo().proponeDatos() && deterministica != null && traeAlgo(deterministica);
+            String motivo = lectura.motivo();
+            if (lectura.leida() && reconocido.tipo().proponeDatos() && !aporta) {
+                motivo = "está en blanco";
+            }
+            return new ExtraccionContratoResponse.DocumentoLeido(nombre, reconocido.tipo(), reconocido.codigo(),
+                    reconocido.version(), lectura.leida(), motivo, aporta);
+        }
+
+        private static boolean traeAlgo(ExtraccionContratoResponse r) {
+            return java.util.stream.Stream.of(r.idContrato(), r.objeto(), r.proveedor(), r.nit(),
+                    r.representanteLegal(), r.valor(), r.vigenciaInicio(), r.vigenciaFin(),
+                    r.registroPresupuestal(), r.supervisorDesignado()).anyMatch(java.util.Objects::nonNull);
+        }
     }
 
     /**
@@ -318,48 +380,28 @@ public class ExtraccionContratoService {
      * con el contratista, el NIT y el supervisor del segundo, sin aviso.
      */
     private static void exigirUnSoloContrato(List<Leido> leidos) {
-        List<String> numeros = leidos.stream()
-                .map(l -> l.deterministica().idContrato())
-                .filter(n -> n != null && !n.isBlank())
-                .distinct()
-                .toList();
-        if (numeros.size() > 1) {
-            throw new BusinessException("Los documentos son de contratos distintos: " + String.join(" y ", numeros)
+        java.util.Map<String, String> archivoPorNumero = new java.util.LinkedHashMap<>();
+        for (Leido l : leidos) {
+            if (l.deterministica().idContrato() != null) {
+                archivoPorNumero.putIfAbsent(l.deterministica().idContrato(), l.nombre());
+            }
+        }
+        if (archivoPorNumero.size() > 1) {
+            throw new BusinessException("Los documentos son de contratos distintos: "
+                    + archivoPorNumero.entrySet().stream()
+                            .map(e -> "«" + e.getValue() + "» es del " + e.getKey())
+                            .collect(java.util.stream.Collectors.joining(" y "))
                     + ". Cargue solo los documentos de un contrato.");
         }
     }
 
-    /** El texto del archivo y su extracción sin modelo, o {@code null} si no tiene texto legible. */
     private Leido leer(MultipartFile archivo) {
-        String nombreOriginal = archivo.getOriginalFilename();
-        String nombreArchivo = nombreOriginal == null ? "" : nombreOriginal.toLowerCase();
-        boolean esPdf = nombreArchivo.endsWith(".pdf");
-        boolean esDocx = nombreArchivo.endsWith(".docx");
-        if (!esPdf && !esDocx) {
-            log.info("Se omite '{}' del análisis: la lectura automática admite PDF y DOCX.", nombreOriginal);
-            return null;
+        ExtraccionDeTexto.Lectura lectura = extraccionDeTexto.leer(archivo);
+        if (!lectura.leida()) {
+            return new Leido(archivo.getOriginalFilename(), lectura, new ReconocedorDeDocumento.Reconocido(
+                    ReconocedorDeDocumento.Tipo.NO_RECONOCIDO, null, null), null);
         }
-
-        byte[] contenido;
-        try {
-            contenido = archivo.getBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo leer el archivo cargado: " + archivo.getOriginalFilename(), e);
-        }
-
-        String texto;
-        try {
-            texto = esPdf ? pdfTextExtractor.extraerTexto(contenido) : docxTextExtractor.extraerTexto(contenido);
-        } catch (BusinessException e) {
-            // Un PDF dañado o con contraseña de apertura: como uno escaneado, se
-            // omite y se dice, en vez de tumbar lo que sí se leyó de los demás.
-            log.info("'{}' no se pudo abrir ({}); se omite del análisis.", nombreOriginal, e.getMessage());
-            return null;
-        }
-        if (texto == null || texto.isBlank()) {
-            log.info("'{}' no tiene texto legible (¿imagen escaneada sin OCR?); se omite del análisis.", archivo.getOriginalFilename());
-            return null;
-        }
+        ReconocedorDeDocumento.Reconocido reconocido = reconocedor.reconocer(lectura.texto());
         // PRIMERO lo que no necesita modelo. Número de contrato, NIT, valor,
         // fechas y registro presupuestal tienen forma fija en un contrato
         // estatal colombiano: sacarlos con expresiones regulares cuesta menos de
@@ -368,7 +410,14 @@ public class ExtraccionContratoService {
         // encontró el valor del contrato, el de 7B pegó la cédula al nombre del
         // representante— y que cada intento costaba más de dos minutos de CPU.
         // Ver ExtraccionDeterminista para las cifras completas.
-        return new Leido(nombreOriginal, texto, extraccionDeterminista.extraer(texto));
+        ExtraccionContratoResponse extraido = extraccionDeterminista.extraer(lectura.texto());
+        if (!reconocido.tipo().proponeDatos()) {
+            // De una factura o una nota de entrada el resto son datos de otra
+            // cosa: el precio de un renglón, la fecha de la factura.
+            extraido = ExtraccionContratoResponse.soloNumero(
+                    reconocido.tipo().suNumeroEsElDelContrato() ? extraido.idContrato() : null);
+        }
+        return new Leido(archivo.getOriginalFilename(), lectura, reconocido, extraido);
     }
 
     /**
@@ -377,7 +426,7 @@ public class ExtraccionContratoService {
      */
     private ExtraccionContratoResponse conElModelo(Leido leido, long finDelTopeDelModelo) {
         String nombreOriginal = leido.nombre();
-        String texto = leido.texto();
+        String texto = leido.lectura().texto();
         ExtraccionContratoResponse deterministica = leido.deterministica();
         // Los documentos reales con datos de contrato (Acta de Inicio, notificación) rara
         // vez superan 3000 caracteres. Los manuales/formatos en blanco son mucho más largos
@@ -501,14 +550,6 @@ public class ExtraccionContratoService {
         return sinTildes.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 
-    private static ExtraccionContratoResponse conTipo(ExtraccionContratoResponse r, String tipo) {
-        return new ExtraccionContratoResponse(r.idContrato(), r.objeto(), r.proveedor(), r.nit(),
-                r.representanteLegal(), r.valor(), r.vigenciaInicio(), r.vigenciaFin(), r.lugarEjecucion(),
-                r.registroPresupuestal(), tipo, r.enlaceSecop(), r.supervisorDesignado(), r.apoyoSupervision(),
-                r.fechaDesignacion(), r.correoContratista(), r.telefonoContratista(), r.plazo(),
-                r.fechaAprobacionGarantias(), r.completadoDesdeSecop());
-    }
-
     private ExtraccionContratoResponse combinar(ExtraccionContratoResponse base, ExtraccionContratoResponse nuevo) {
         return new ExtraccionContratoResponse(
                 primero(base.idContrato(), nuevo.idContrato()),
@@ -530,7 +571,11 @@ public class ExtraccionContratoService {
                 primero(base.telefonoContratista(), nuevo.telefonoContratista()),
                 primero(base.plazo(), nuevo.plazo()),
                 primero(base.fechaAprobacionGarantias(), nuevo.fechaAprobacionGarantias()),
-                base.completadoDesdeSecop());
+                primero(base.fechaRegistroPresupuestal(), nuevo.fechaRegistroPresupuestal()),
+                base.completadoDesdeSecop(),
+                base.documentos(),
+                base.diferenciasConSecop(),
+                base.consultaSecop());
     }
 
     private String primero(String existente, String candidato) {

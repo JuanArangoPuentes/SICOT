@@ -93,15 +93,15 @@ test.describe('Gestión carga una ficha nueva', () => {
       mimeType: 'application/pdf',
       buffer: pdfDeUnaPagina('Acta de inicio de prueba E2E'),
     })
-    await dialogo.getByRole('button', { name: /Continuar a confirmación/ }).click()
+    await dialogo.getByRole('button', { name: 'Revisar los datos' }).click()
 
     // La revisión trae lo leído, y Gestión lo puede corregir antes de crear.
-    await expect(dialogo.getByLabel('ID Contrato')).toHaveValue(numero)
-    await expect(dialogo.getByLabel('Proveedor / Contratista')).toHaveValue('Servicios Técnicos del Valle S.A.S.')
+    await expect(dialogo.getByLabel('Número de contrato')).toHaveValue(numero)
+    await expect(dialogo.getByLabel('Contratista', { exact: true })).toHaveValue('Servicios Técnicos del Valle S.A.S.')
     await expect(dialogo.getByLabel('Tipo de contrato')).toHaveValue('Servicios')
     await dialogo.getByLabel('Lugar de ejecución').fill('Taller de ebanistería — Sede Itagüí')
     await dialogo.getByLabel('Supervisor asignado').selectOption({ label: supervisor })
-    await dialogo.getByRole('button', { name: /Confirmar y cargar/ }).click()
+    await dialogo.getByRole('button', { name: 'Crear el contrato' }).click()
 
     await expect(dialogo.getByText('Contrato creado.')).toBeVisible({ timeout: 15_000 })
     // Se cuentan los adjuntos que el servidor guardó, no los elegidos.
@@ -143,16 +143,16 @@ test.describe('Gestión carga una ficha nueva', () => {
       mimeType: 'application/pdf',
       buffer: pdfDeUnaPagina('Ficha repetida'),
     })
-    await dialogo.getByRole('button', { name: /Continuar a confirmación/ }).click()
-    await dialogo.getByRole('button', { name: /Confirmar y cargar/ }).click()
+    await dialogo.getByRole('button', { name: 'Revisar los datos' }).click()
+    await dialogo.getByRole('button', { name: 'Crear el contrato' }).click()
 
     // El motivo es el del servidor, que dice cuál es el número repetido.
     await expect(dialogo.getByText(`Ya existe un contrato con el número ${repetido}.`)).toBeVisible({
       timeout: 15_000,
     })
     // La ventana sigue abierta con lo escrito: se corrige el número y se reintenta.
-    await expect(dialogo.getByLabel('ID Contrato')).toHaveValue(repetido)
-    await expect(dialogo.getByLabel('Proveedor / Contratista')).toHaveValue('Servicios Técnicos del Valle S.A.S.')
+    await expect(dialogo.getByLabel('Número de contrato')).toHaveValue(repetido)
+    await expect(dialogo.getByLabel('Contratista', { exact: true })).toHaveValue('Servicios Técnicos del Valle S.A.S.')
 
     // Y el contrato sembrado sigue siendo el suyo: el intento no lo tocó ni le
     // adjuntó el PDF de la ficha rechazada.

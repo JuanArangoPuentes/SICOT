@@ -366,6 +366,28 @@ class AislamientoEntreSupervisoresIntegrationTest extends PruebaDeIntegracion {
         assertThat(documentoRepository.count()).isEqualTo(documentosAntes);
     }
 
+    /**
+     * Asociar un documento a un sub-paso es lo que deja cerrar el paso del acta:
+     * nadie puede hacerlo en el contrato de otro, ni con un sub-paso ajeno.
+     */
+    @Test
+    void supervisorNoPuedeAsociarDocumentosDeOtroContratoNiASubetapasAjenas() throws Exception {
+        asociar(tokenB, contratoAId, docAPendienteId, subAId).andExpect(status().isNotFound());
+        // Por la ruta de su propio contrato, el documento ajeno tampoco existe.
+        asociar(tokenB, contratoBId, docAPendienteId, subBId).andExpect(status().isNotFound());
+        asociar(tokenA, contratoAId, docAPendienteId, subBId).andExpect(status().isBadRequest());
+
+        assertThat(documentoRepository.findById(docAPendienteId).orElseThrow().getSubetapa()).isNull();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions asociar(String token, long contrato, long documento,
+                                                                       long subetapa) throws Exception {
+        return mockMvc.perform(patch("/api/contratos/{c}/documentos/{d}/subetapa", contrato, documento)
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subetapaId\":" + subetapa + "}"));
+    }
+
     // ----------------------------------------------------------------------
     // 3. Firmas electrónicas — nadie ve la firma de otro.
     // ----------------------------------------------------------------------
@@ -414,6 +436,35 @@ class AislamientoEntreSupervisoresIntegrationTest extends PruebaDeIntegracion {
      * terminaba en «No tiene permisos para realizar esta operación», y ninguna
      * prueba lo había visto porque todas cargaban como GESTION.
      */
+    @Test
+    void supervisorSiPuedeAsociarASuSubPasoUnDocumentoQueYaEstabaCargado() throws Exception {
+        asociar(tokenA, contratoAId, docAPendienteId, subAId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subetapaId").value(subAId));
+        // Repetirla (un doble toque, un reintento) no falla ni deja otro registro.
+        asociar(tokenA, contratoAId, docAPendienteId, subAId).andExpect(status().isOk());
+        mockMvc.perform(get("/api/contratos/{c}/registros", contratoAId)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$[?(@.accion == 'DOCUMENTO_ASOCIADO')]").value(org.hamcrest.Matchers.hasSize(1)));
+    }
+
+    @Test
+    void unDocumentoQueYaEsSoporteDeOtroSubPasoOQueGeneroSicotNoSeAsocia() throws Exception {
+        asociar(tokenA, contratoAId, docAPendienteId, subAId).andExpect(status().isOk());
+        long otraSubetapa = subetapaRepository.findByEtapaIdOrderByCodigoAsc(etapaAId).stream()
+                .map(s -> s.getId()).filter(s -> s != subAId).findFirst().orElseThrow();
+        asociar(tokenA, contratoAId, docAPendienteId, otraSubetapa)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("ya es el soporte")));
+
+        Documento borrador = documentoRepository.findById(docAFirmadoId).orElseThrow();
+        borrador.setGeneradoPorIa(true);
+        documentoRepository.save(borrador);
+        asociar(tokenA, contratoAId, docAFirmadoId, subAId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("lo generó SICOT")));
+    }
+
     @Test
     void supervisorSiPuedeCargarLaEvidenciaEnSuPropioContrato() throws Exception {
         mockMvc.perform(multipart("/api/contratos/{c}/documentos", contratoAId)

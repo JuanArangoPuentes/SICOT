@@ -384,8 +384,50 @@ export interface ExtraccionContratoResponse {
   plazo?: string | null
   /** AAAA-MM-DD: cuándo aprobó la entidad las garantías (fila del acta de inicio). */
   fechaAprobacionGarantias?: string | null
+  /** AAAA-MM-DD: la que el acta escribe junto al número del registro presupuestal. */
+  fechaRegistroPresupuestal?: string | null
   /** Campos que el documento no traía y se tomaron de los datos abiertos del SECOP II. */
   completadoDesdeSecop?: string[]
+  // Opcionales: la app de escritorio y el APK pueden hablar con un servidor
+  // anterior al 31-12-2026, que no los envía.
+  /** Qué es cada archivo, en el orden en que se enviaron. */
+  documentos?: DocumentoLeido[]
+  /** Lo que el documento y el SECOP II dicen distinto. */
+  diferenciasConSecop?: { campo: string; documento: string; secop: string }[]
+  consultaSecop?: 'CONSULTADO' | 'NO_PUBLICADO' | 'SIN_CONEXION' | 'SIN_NUMERO'
+}
+
+export type TipoDeDocumentoLeido =
+  | 'ACTA_INICIO'
+  | 'CONTRATO'
+  | 'DESIGNACION'
+  | 'NOTIFICACION'
+  | 'ESTUDIO_PREVIO'
+  | 'FACTURA'
+  | 'NOTA_ENTRADA'
+  | 'INFORME_SUPERVISION'
+  | 'INFORME_FINAL'
+  | 'ACTA_RECIBO'
+  | 'PLANILLA_SEGURIDAD_SOCIAL'
+  | 'POLIZA'
+  | 'NO_RECONOCIDO'
+
+export interface DocumentoLeido {
+  nombre: string
+  tipo: TipoDeDocumentoLeido
+  /** El código impreso del formato («GCCON-F-018»), si lo trae. */
+  codigo: string | null
+  version: string | null
+  leido: boolean
+  /** Por qué no se leyó o no aportó nada, para seguir a «porque». */
+  motivo: string | null
+  aportaDatos: boolean
+}
+
+/** Una entrada del catálogo de formatos institucionales (solo lo que se usa). */
+export interface FormatoDocumentalResponse {
+  id: number
+  codigo: string
 }
 
 // ─── Verificación contra el SECOP II (datos abiertos) ────────────────────────

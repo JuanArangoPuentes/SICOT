@@ -1,5 +1,5 @@
 // Lo que Gestión escribe o la extracción lee de la ficha del contrato, pasado
-// a lo que guarda SICOT: el valor, la vigencia y si el supervisor designado es
+// a lo que guarda SICOT: el valor, y si el supervisor designado es
 // una de las cuentas. Vivían dentro de GestionPanel.tsx, sin poder probarse
 // por separado (MDL-152).
 
@@ -25,49 +25,6 @@ export const parseValor = (texto: string): number | null => {
   if (!/\d/.test(soloCifra)) return null
   const n = leerNumero(soloCifra)
   return n !== null && Number.isFinite(n) && n > 0 ? n : null
-}
-
-export const displayAIso = (f: string) => {
-  const [d, m, y] = f.split('/')
-  return `${y}-${m}-${d}`
-}
-
-/**
- * ¿«dd/mm/aaaa» es una fecha que existe? «31/02/2026» pasa el formato, y el
- * servidor la rechazaba con un error de lectura que no decía cuál campo.
- */
-export const fechaDisplayValida = (f: string): boolean => {
-  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(f)) return false
-  const [d, m, y] = f.split('/').map(Number)
-  const fecha = new Date(Date.UTC(y, m - 1, d))
-  return fecha.getUTCFullYear() === y && fecha.getUTCMonth() === m - 1 && fecha.getUTCDate() === d
-}
-
-/**
- * El motivo para no guardar una fecha escrita a mano en el formulario, o null
- * si está bien o vacía. `campo` va en minúscula: «la fecha de la designación».
- */
-export const motivoDeFechaMalEscrita = (texto: string, campo: string): string | null => {
-  const f = texto.trim()
-  if (f === '') return null
-  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(f)) return `Escriba ${campo} como dd/mm/aaaa.`
-  if (!fechaDisplayValida(f)) return `El ${f} no existe en el calendario: revise ${campo}.`
-  return null
-}
-
-export const parseVigencia = (texto: string): { inicio: string | null; fin: string | null } => {
-  // Con un separador, cada lado se lee por su cuenta: el acto de designación
-  // trae (vía SECOP) la fecha de terminación pero no la de inicio, que llega
-  // después con el acta. Exigir las dos tiraba la que sí se conocía.
-  const partes = texto.split(/\s[–-]\s|–/)
-  const fecha = (p: string | undefined) => {
-    const m = p?.match(/\d{2}\/\d{2}\/\d{4}/)
-    return m ? displayAIso(m[0]) : null
-  }
-  if (partes.length >= 2) return { inicio: fecha(partes[0]), fin: fecha(partes[1]) }
-  const fechas = texto.match(/\d{2}\/\d{2}\/\d{4}/g)
-  if (!fechas || fechas.length < 2) return { inicio: null, fin: null }
-  return { inicio: displayAIso(fechas[0]), fin: displayAIso(fechas[1]) }
 }
 
 // ¿El nombre que trae la designación es el de este usuario? «Alex Zapata» y

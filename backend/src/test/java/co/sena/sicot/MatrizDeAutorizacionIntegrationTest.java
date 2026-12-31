@@ -156,6 +156,8 @@ class MatrizDeAutorizacionIntegrationTest extends PruebaDeIntegracion {
                     SUPERVISOR_Y_ADMIN),
             r("POST", "/api/contratos/{contratoId}/documentos/{id}/firmar",
                     "/api/contratos/{C}/documentos/{D}/firmar", SOLO_SUPERVISOR),
+            r("PATCH", "/api/contratos/{contratoId}/documentos/{id}/subetapa",
+                    "/api/contratos/{C}/documentos/{D}/subetapa", SOLO_SUPERVISOR),
             // Copiloto
             r("POST", "/api/contratos/{contratoId}/copiloto/chat", "/api/contratos/{C}/copiloto/chat",
                     SUPERVISOR_Y_ADMIN),
@@ -192,6 +194,8 @@ class MatrizDeAutorizacionIntegrationTest extends PruebaDeIntegracion {
             r("GET", "/api/listas-chequeo/{codigo}", "/api/listas-chequeo/{LC}", TODOS),
             r("GET", "/api/ia/plantillas", "/api/ia/plantillas", TODOS),
             r("POST", "/api/ia/extraer-contrato", "/api/ia/extraer-contrato", Cuerpo.MULTIPART, GESTION_Y_ADMIN),
+            // Sin «numero»: responde 400 antes de salir a datos.gov.co.
+            r("GET", "/api/ia/datos-secop", "/api/ia/datos-secop", GESTION_Y_ADMIN),
             r("GET", "/api/salud", "/api/salud", TODOS),
             r("GET", "/api/formatos", "/api/formatos", TODOS),
             r("GET", "/api/formatos/{id}/archivo", "/api/formatos/{FMT}/archivo", TODOS),
