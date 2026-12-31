@@ -495,7 +495,7 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                             new CampoDelDocumento("valorTotalPagado", "Valor total pagado", "$19.989.620,00"),
                             new CampoDelDocumento("valorTotalEjecutado", "Valor total ejecutado", "$19.989.620,00"),
                             new CampoDelDocumento("apoyoSupervision", "Apoyo a la supervisión",
-                                    "Yeison Dariel Zapata Monsalve"),
+                                    "Camila Torres"),
                             new CampoDelDocumento("fechaDesignacion", "Fecha de designación de la supervisión",
                                     "16/10/2025"),
                             new CampoDelDocumento("aseguradora", "Aseguradora de la garantía", "SEGUROS MUNDIAL"),
