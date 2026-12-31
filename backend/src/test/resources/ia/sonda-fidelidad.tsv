@@ -172,3 +172,24 @@ F	revisión del 11vo piso	Se revisó el 11vo piso.
 F	se recibió la 1ra entrega, falta la 2da	Se recibió la primera entrega; falta la segunda.
 I	se recibió la 2da entrega	Se recibió la entrega.
 I	se recibió la 2da entrega	Se recibió la 3ra entrega.
+# 31-12-2026: el partitivo vuelto («de las 20 mesas faltan 5») es fiel; con la parte y el total cambiados no.
+F	faltan 5 de las 20 mesas	De las 20 mesas faltan 5.
+F	faltan 5 de las 20 mesas	De las veinte mesas contratadas, faltan cinco por entregar.
+F	llegaron 15 de las 20 sillas	De las 20 sillas llegaron 15.
+F	entregaron 20 sillas, faltan 5 de las 12 mesas	Se entregaron 20 sillas; de las 12 mesas faltan 5.
+I	faltan 5 de las 20 mesas	De las 5 mesas faltan 20.
+I	entregaron 20 sillas, faltan 5 de las 12 mesas	Se entregaron 12 sillas; de las 20 mesas faltan 5.
+I	faltan 5 de las 20 mesas	De las 20 mesas ya llegaron 5.
+# 31-12-2026: lo que las notas dan por hecho no puede quedar pendiente en la redacción.
+I	llegaron 15 sillas	Faltan 15 sillas.
+I	llegaron 15 de las 20 sillas	Faltan 15 de las 20 sillas.
+I	llegaron 15 de las 20 sillas	De las 20 sillas faltan 15.
+I	se entregaron 15 de las 20 sillas	De las 20 sillas faltan 15 por entregar.
+I	se instalaron 3 equipos	Quedan por instalar 3 equipos.
+F	llegaron 15 sillas, faltan 5	Se recibieron 15 sillas y quedan pendientes 5.
+F	llegaron 5 sillas, quedan en la bodega	Se recibieron 5 sillas, que quedan en la bodega.
+F	se instalaron 3 equipos, falta instalar 2	Se instalaron 3 equipos y queda pendiente la instalación de 2.
+# 31-12-2026: «se registró la entrega» no dice que no hubo novedades; agregarlo es una afirmación nueva.
+I	se registró la entrega	No se registraron novedades en la entrega.
+F	llegaron 20 sillas, falta la factura	Llegaron las 20 sillas; falta la factura de las 20 sillas.
+F	se entregaron 20 sillas, pendiente el acta	Se entregaron 20 sillas y queda pendiente el acta de los 20 bienes.
