@@ -488,12 +488,24 @@ export type ResultadoDelReenvio = {
   detenido: 'sin-red' | 'sin-sesion' | 'servidor' | 'sin-confirmar' | null
 }
 
+/**
+ * Lo quita de la lista antes que del almacén: un envío que esté esperando la
+ * respuesta de ese mismo cambio mira la lista para saber si todavía existe
+ * (ver {@link guardarEstado}).
+ */
 async function quitar(cambio: Cambio) {
-  await elAlmacen().borrar(cambio.id)
   cambios = cambios.filter((c) => c.id !== cambio.id)
+  await elAlmacen().borrar(cambio.id)
 }
 
+/**
+ * Guarda el nuevo estado de un cambio que sigue en la cola. Si el supervisor
+ * lo descartó mientras el servidor respondía, ya no está y no se guarda: la
+ * escritura lo devolvía al almacén, y al volver a entrar reaparecía como
+ * pendiente o rechazado un cambio que él había quitado (31-12-2026).
+ */
 async function guardarEstado(cambio: Cambio) {
+  if (!cambios.some((c) => c.id === cambio.id)) return
   await elAlmacen().actualizar(cambio)
   cambios = cambios.map((c) => (c.id === cambio.id ? cambio : c))
 }
