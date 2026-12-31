@@ -944,4 +944,171 @@ class RedactorDeDocumentosTest {
                 .map(s -> s.numero() + " " + s.titulo())
                 .toList();
     }
+
+    // ── Lo que la prueba de mutación dejaba sin vigilar (MDL-149, 31-12-2026) ──
+
+    /** El texto de los bloques, sin pasar por el PDF: más rápido, y con cada campo junto a su etiqueta. */
+    private static String texto(String tipo, Map<String, String> datos, Map<String, List<List<String>>> tablas,
+                                Contrato c) {
+        StringBuilder t = new StringBuilder();
+        for (BloqueDocumento b : RedactorDeDocumentos.componer(PlantillaDocumentoIA.CATALOGO.get(tipo), c, HOY, null,
+                datos, tablas)) {
+            switch (b) {
+                case BloqueDocumento.Parrafo p -> p.tramos().forEach(tr -> t.append(tr.texto()));
+                case BloqueDocumento.Titulo ti -> ti.lineas().forEach(tr -> t.append(tr.texto()));
+                case BloqueDocumento.Ficha f -> f.campos().forEach(ca -> t.append(" | ").append(ca.etiqueta())
+                        .append(": ").append(ca.valor()));
+                case BloqueDocumento.Tabla ta -> ta.filas().forEach(fi -> fi.celdas().forEach(ce -> {
+                    t.append(" | ");
+                    ce.tramos().forEach(tr -> t.append(tr.texto()));
+                }));
+                default -> { }
+            }
+            t.append('\n');
+        }
+        return t.toString();
+    }
+
+    private static String texto(String tipo, Map<String, String> datos) {
+        return texto(tipo, datos, Map.of(), contrato());
+    }
+
+    private static BloqueDocumento.DatosActaDeRecibo hojaDeRecibo(Contrato c, Map<String, String> datos) {
+        return ((BloqueDocumento.HojaDeRecibo) RedactorDeDocumentos.componer(
+                PlantillaDocumentoIA.CATALOGO.get("ACTA_RECIBO"), c, HOY, null, datos, Map.of()).getFirst()).datos();
+    }
+
+    @Test
+    void unEjecutadoIgualAlValorDejaElSaldoEnCeroYNoEsUnaInconsistencia() {
+        String t = texto("INFORME_SUPERVISION", Map.of("valorEjecutado", "$10.000.000,00"));
+        assertThat(t).contains("$0,00").contains("100,00 %").doesNotContain("supera el valor del contrato");
+    }
+
+    @Test
+    void conUnValorActualEnCeroElPorcentajeQuedaPendienteEnVezDeDividirPorCero() {
+        String t = texto("INFORME_SUPERVISION", Map.of("valorActual", "$0", "valorEjecutado", "$0"));
+        assertThat(t).contains("$0,00").doesNotContain(",00 %");
+    }
+
+    @Test
+    void elPeriodoDelInformeConSoloElFinONingunaFecha() {
+        assertThat(texto("INFORME_SUPERVISION", Map.of("periodoHasta", "30/09/2026")))
+                .contains("Desde el [dato pendiente").contains(" al 30/09/2026");
+        assertThat(texto("INFORME_SUPERVISION", Map.of()))
+                .contains("PERIODO DEL INFORME: [dato pendiente: periodo que cubre el informe]");
+    }
+
+    /** La certificación de que no hubo multas es del supervisor: solo con su NO. */
+    @Test
+    void lasMultasDelInformeDeSupervisionSiguenLoQueDeclaraElSupervisor() {
+        String certifica = "se certifica como supervisor del contrato que no se han presentado multas";
+        assertThat(texto("INFORME_SUPERVISION", Map.of("multas", "No"))).contains(certifica);
+        assertThat(texto("INFORME_SUPERVISION", Map.of("multas", "Multa del 5 % por entrega tardía")))
+                .doesNotContain(certifica)
+                .contains("se han presentado las siguientes multas, indemnizaciones, reintegros o sanciones: Multa"
+                        + " del 5 % por entrega tardía");
+        assertThat(texto("INFORME_SUPERVISION", Map.of()))
+                .doesNotContain(certifica)
+                .contains("[dato pendiente: multas, indemnizaciones, reintegros o sanciones en el periodo");
+    }
+
+    @Test
+    void enLaGarantiaLasFechasSeEscribenComoFechaYLoDemasTalCual() {
+        String t = texto("INFORME_SUPERVISION", Map.of("aseguradora", "Seguros del Estado S.A.",
+                "fechaExpedicionPoliza", "2025-06-20"));
+        assertThat(t).contains("Seguros del Estado S.A.").contains("20/06/2025").doesNotContain("2025-06-20");
+    }
+
+    @Test
+    void laHojaDeReciboNoEscribeUnCentroDeCostoEnBlancoYUsaLaSuscripcionYLaCedulaQueLeDan() {
+        Contrato c = contrato();
+        c.setCentroCosto("   ");
+        BloqueDocumento.DatosActaDeRecibo sinDatos = hojaDeRecibo(c, Map.of());
+        assertThat(sinDatos.centroCosto()).isEqualTo("[dato pendiente]");
+        assertThat(sinDatos.fechaActoAdministrativo()).isEqualTo("[dato pendiente]");
+        assertThat(sinDatos.identificacionSupervisor()).isEqualTo("[dato pendiente]");
+
+        BloqueDocumento.DatosActaDeRecibo conDatos = hojaDeRecibo(contrato(),
+                Map.of("fechaSuscripcion", "14/10/2025", "cedulaSupervisor", "43.512.887"));
+        assertThat(conDatos.centroCosto()).isEqualTo("920510");
+        assertThat(conDatos.fechaActoAdministrativo()).isEqualTo("14/10/2025");
+        assertThat(conDatos.identificacionSupervisor()).isEqualTo("43512887");
+    }
+
+    @Test
+    void elCdpDelInformeFinalConSoloElNumeroOSinNada() {
+        assertThat(texto("INFORME_FINAL", Map.of("numeroCdp", "12425")))
+                .contains("CERTIFICADO DE DISPONIBILIDAD PRESUPUESTAL: 12425 DE FECHA [dato pendiente");
+        assertThat(texto("INFORME_FINAL", Map.of()))
+                .contains("CERTIFICADO DE DISPONIBILIDAD PRESUPUESTAL: [dato pendiente] | CERTIFICADO DE REGISTRO")
+                .doesNotContain("PRESUPUESTAL: [dato pendiente] DE FECHA");
+    }
+
+    @Test
+    void laTerminacionAnticipadaSeEscribeSoloSiSeDa() {
+        assertThat(texto("INFORME_FINAL", Map.of("terminacionAnticipada", "30/11/2025")))
+                .contains("FECHA DE TERMINACIÓN ANTICIPADA (Sí aplica): 30/11/2025");
+        assertThat(texto("INFORME_FINAL", Map.of()))
+                .contains("FECHA DE TERMINACIÓN ANTICIPADA (Sí aplica): [dato pendiente: fecha, o No aplica]");
+    }
+
+    @Test
+    void elEstadoFinancieroSacaAdicionesYReduccionesDelValorFinal() {
+        assertThat(texto("INFORME_FINAL", Map.of("valorFinal", "$12.000.000,00")))
+                .contains("$2.000.000,00").doesNotContain("Adiciones | [dato pendiente]");
+        assertThat(texto("INFORME_FINAL", Map.of("valorFinal", "$9.000.000,00"))).contains("$1.000.000,00");
+    }
+
+    /** Filas cortas, como las deja a veces la tabla del asistente: se leen sin caerse. */
+    @Test
+    void lasFilasCortasNoTumbanLaRevisionNiElDocumento() {
+        PlantillaDocumentoIA fin = PlantillaDocumentoIA.CATALOGO.get("INFORME_FINAL");
+        assertThat(RedactorDeDocumentos.incoherencia(fin, Map.of("cumplimientoObjeto", "SI"),
+                Map.of("obligacionesGenerales", List.of(List.of("Cumplir la oferta."))))).isNull();
+        assertThat(RedactorDeDocumentos.incoherencia(fin, Map.of("valorTotalPagado", "$1.000.000,00"),
+                Map.of("ordenesDePago", List.of(List.of("70614726", "11/03/2026"))))).isNull();
+        assertThat(texto("INFORME_FINAL", Map.of(),
+                Map.of("ordenesDePago", List.of(List.of("70614726", "11/03/2026"))), contrato()))
+                .contains("70614726").contains("[dato pendiente]");
+    }
+
+    @Test
+    void unPendienteEnUnTituloTambienCuenta() {
+        List<BloqueDocumento> bloques = List.of(new BloqueDocumento.Titulo(List.of(
+                new BloqueDocumento.Tramo("INFORME [dato pendiente]", BloqueDocumento.Estilo.NEGRITA))));
+        assertThat(RedactorDeDocumentos.contarPendientes(bloques)).isEqualTo(1);
+    }
+
+    @Test
+    void sinRespuestaNoHayVeredicto() {
+        assertThat(RedactorDeDocumentos.respuesta(null)).isNull();
+    }
+
+    @Test
+    void sinRegistroPresupuestalQuedaPendiente() {
+        Contrato c = contrato();
+        c.setNumeroRegistroPresupuestal(" ");
+        assertThat(texto("INFORME_FINAL", Map.of(), Map.of(), c))
+                .contains("CERTIFICADO DE REGISTRO PRESUPUESTAL: [dato pendiente]");
+    }
+
+    @Test
+    void sinSupervisorAsignadoLaHojaDeReciboLoDejaPendiente() {
+        Contrato c = contrato();
+        c.setSupervisor(null);
+        BloqueDocumento.DatosActaDeRecibo hoja = hojaDeRecibo(c, Map.of());
+        assertThat(hoja.nombreSupervisor()).isEqualTo("[dato pendiente]");
+        assertThat(hoja.correoSupervisor()).isEqualTo("[dato pendiente]");
+        assertThat(hoja.contactoSupervisor()).isEqualTo("[dato pendiente]");
+    }
+
+    /** Un contrato de un solo día no tiene «cero meses» de plazo: van las fechas. */
+    @Test
+    void unPlazoDeUnSoloDiaSeEscribeConLasFechas() {
+        Contrato c = contrato();
+        c.setFechaInicio(LocalDate.of(2025, 6, 17));
+        c.setFechaFin(LocalDate.of(2025, 6, 17));
+        assertThat(RedactorDeDocumentos.plazo(c, true)).isEqualTo("Del 17/06/2025 al 17/06/2025");
+        assertThat(RedactorDeDocumentos.plazo(c, false)).isEqualTo("Del 17/06/2025 al 17/06/2025");
+    }
 }
