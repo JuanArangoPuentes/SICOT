@@ -2,7 +2,7 @@ package co.sena.sicot.dto.seguimiento;
 
 import java.time.Instant;
 
-/** El registro de auditoría más reciente de un contrato. */
+/** Lo último que hizo una persona en un contrato, según su auditoría. */
 public record UltimaActividad(
         Long contratoId,
         Instant fecha,
