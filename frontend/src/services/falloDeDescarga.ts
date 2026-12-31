@@ -10,7 +10,7 @@ import { ErrorAlGuardar } from './guardarArchivo'
 
 /** @param que lo que se quería bajar, ya redactado: «Acta de Inicio» entre comillas, «el borrador». */
 export function motivoDelFalloDeDescarga(err: unknown, que: string): string {
-  if (err instanceof ErrorAlGuardar) return `No se pudo guardar ${que} en el teléfono: ${err.message}`
+  if (err instanceof ErrorAlGuardar) return `No se pudo guardar ${que} en este equipo: ${err.message}`
   // El motivo real cuando lo hay: «no tiene archivo guardado» no se arregla
   // intentando de nuevo.
   if (err instanceof ApiError || (err instanceof Error && err.message.includes('vacío'))) return err.message

@@ -1781,3 +1781,38 @@ button.cifra-avance[aria-pressed='true'],
     color: var(--text-muted);
   }
 }
+
+/* ── «El archivo está listo», en el iPhone (services/entregaEnIphone.ts) ──── */
+.entrega-de-archivo {
+  width: min(340px, calc(100vw - 32px));
+  margin: auto;
+  padding: 20px;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+}
+.entrega-de-archivo::backdrop {
+  background: rgba(4, 9, 16, 0.72);
+}
+.entrega-de-archivo h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.entrega-de-archivo p {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.entrega-de-archivo .btn-green,
+.entrega-de-archivo .btn-ghost {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 12px;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+  text-decoration: none;
+}

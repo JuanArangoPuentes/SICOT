@@ -446,7 +446,7 @@ describe('descargar el informe (adm01)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preparando el informe…' }))
     terminar('guardado')
 
-    expect(await screen.findByText(/quedó guardado en el teléfono/)).toBeInTheDocument()
+    expect(await screen.findByText(/quedó guardado donde usted eligió/)).toBeInTheDocument()
     expect(descargarInformeDeSeguimiento).toHaveBeenCalledTimes(1)
   })
 

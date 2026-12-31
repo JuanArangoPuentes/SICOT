@@ -25,7 +25,7 @@ export function useGuardadoDeArchivo() {
     setAviso(null)
     setError(null)
     try {
-      if ((await accion()) === 'guardado') setAviso(`«${nombre}» quedó guardado en el teléfono.`)
+      if ((await accion()) === 'guardado') setAviso(`«${nombre}» quedó guardado donde usted eligió.`)
     } catch (err) {
       // El motivo del servidor cuando lo hay; si no, el fallo fue al escribir
       // en el teléfono, y elegir otra carpeta es lo único que la persona puede

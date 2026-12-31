@@ -200,3 +200,111 @@ describe('abrirArchivo', () => {
     expect(abrir).not.toHaveBeenCalled()
   })
 })
+
+// El WebView de Mac cancela las descargas si la aplicación no pone un gestor
+// propio (wry, navigation.rs): el enlace `download` no hacía nada.
+describe('la aplicación instalada en Mac y en Linux', () => {
+  it.each([
+    ['Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'],
+    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)'],
+  ])('en %s abre el «Guardar como» del sistema', async (_sistema, agente) => {
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agente)
+    save.mockResolvedValue('/Users/persona/Documents/acta.pdf')
+
+    await expect(guardarArchivo(new Blob(['%PDF']), 'acta.pdf')).resolves.toBe('guardado')
+    expect(writeFile.mock.calls[0][0]).toBe('/Users/persona/Documents/acta.pdf')
+  })
+})
+
+describe('en un iPhone', () => {
+  const UA_IPHONE =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'
+  const navegador = navigator as unknown as Record<string, unknown>
+  const compartir = vi.fn()
+
+  function simularIphone({ instalada }: { instalada: boolean }) {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(UA_IPHONE)
+    Object.defineProperty(navigator, 'standalone', { value: instalada, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: compartir, configurable: true })
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:acta')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    // jsdom no implementa los diálogos modales.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.setAttribute('open', '')
+    }
+  }
+
+  const pdf = () => new Blob(['%PDF'], { type: 'application/pdf' })
+  const boton = (rotulo: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('dialog a, dialog button')).find((b) => b.textContent === rotulo)
+
+  afterEach(() => {
+    for (const clave of ['standalone', 'share', 'canShare']) delete navegador[clave]
+    compartir.mockReset()
+    document.querySelectorAll('dialog').forEach((d) => d.remove())
+  })
+
+  it('instalada, entrega el archivo a la hoja de compartir', async () => {
+    simularIphone({ instalada: true })
+    compartir.mockResolvedValue(undefined)
+
+    await expect(guardarArchivo(pdf(), 'Acta de Inicio.pdf')).resolves.toBe('compartido')
+    const archivo = compartir.mock.calls[0][0].files[0] as File
+    expect(archivo.name).toBe('Acta de Inicio.pdf')
+    expect(archivo.type).toBe('application/pdf')
+  })
+
+  it('si cierra la hoja de compartir no es un error', async () => {
+    simularIphone({ instalada: true })
+    compartir.mockRejectedValue(new DOMException('Cerrada', 'AbortError'))
+
+    await expect(guardarArchivo(pdf(), 'acta.pdf')).resolves.toBe('cancelado')
+  })
+
+  it('si el toque ya venció, muestra un botón y con ese toque lo entrega', async () => {
+    simularIphone({ instalada: true })
+    compartir.mockRejectedValueOnce(new DOMException('Sin toque', 'NotAllowedError')).mockResolvedValue(undefined)
+
+    const entrega = abrirArchivo(pdf(), 'BORRADOR Acta.pdf')
+    await vi.waitFor(() => expect(boton('Guardar o compartir')).toBeDefined())
+    expect(document.querySelector('dialog')).toHaveTextContent('BORRADOR Acta.pdf')
+    boton('Guardar o compartir')!.click()
+
+    await expect(entrega).resolves.toBe('compartido')
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  it('en una pestaña, si Safari bloquea la nueva, ofrece un enlace que la persona toca', async () => {
+    simularIphone({ instalada: false })
+    vi.spyOn(window, 'open').mockReturnValue(null)
+
+    const entrega = abrirArchivo(pdf(), 'BORRADOR Acta.pdf')
+    await vi.waitFor(() => expect(boton('Abrir el documento')).toBeDefined())
+    expect(boton('Abrir el documento')).toHaveAttribute('href', 'blob:acta')
+    boton('Abrir el documento')!.click()
+
+    await expect(entrega).resolves.toBe('abierto')
+  })
+
+  it('cerrar el aviso no descarga nada por su cuenta', async () => {
+    simularIphone({ instalada: false })
+    vi.spyOn(window, 'open').mockReturnValue(null)
+
+    const entrega = abrirArchivo(pdf(), 'BORRADOR Acta.pdf')
+    await vi.waitFor(() => expect(boton('Cerrar')).toBeDefined())
+    boton('Cerrar')!.click()
+
+    await expect(entrega).resolves.toBe('cancelado')
+  })
+
+  it('en una pestaña, «Descargar» sigue usando el gestor de Safari', async () => {
+    simularIphone({ instalada: false })
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    await expect(guardarArchivo(pdf(), 'acta.pdf')).resolves.toBe('navegador')
+    expect(clic).toHaveBeenCalled()
+    expect(compartir).not.toHaveBeenCalled()
+  })
+})

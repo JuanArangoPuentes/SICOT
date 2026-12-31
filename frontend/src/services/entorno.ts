@@ -22,6 +22,38 @@ export function enAndroid(): boolean {
   return typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)
 }
 
+/** ¿El sistema operativo es Windows? */
+function enWindows(): boolean {
+  return typeof navigator !== 'undefined' && /windows/i.test(navigator.userAgent)
+}
+
+/**
+ * ¿La aplicación instalada tiene que preguntar dónde guardar?
+ *
+ * El WebView de Android no tiene gestor de descargas, y el de Mac cancela toda
+ * descarga si la aplicación no pone uno propio: en los dos, «Descargar» no
+ * hacía nada y no lo decía. En Linux se usa el mismo camino, que no depende de
+ * dónde deje los archivos cada distribución. WebView2, en Windows, sí descarga.
+ */
+export function guardaConDialogoDelSistema(): boolean {
+  return enAplicacionEmpaquetada() && !enWindows()
+}
+
+/** ¿Es un iPhone o un iPad? El iPad se presenta como un Mac, pero con pantalla táctil. */
+export function enIphoneOIpad(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const agente = navigator.userAgent
+  return /iphone|ipad|ipod/i.test(agente) || (/macintosh/i.test(agente) && navigator.maxTouchPoints > 1)
+}
+
+/** ¿SICOT se abrió desde su icono (instalado desde el navegador) y no en una pestaña? */
+export function enWebInstalada(): boolean {
+  if (typeof window === 'undefined' || enAplicacionEmpaquetada()) return false
+  // `standalone` es el modo propio de Safari en iPhone, anterior al estándar.
+  if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return true
+  return typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches
+}
+
 /**
  * Qué es este cliente, para decírselo al servidor al abrir sesión.
  *

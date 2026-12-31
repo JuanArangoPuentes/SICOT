@@ -147,7 +147,7 @@ describe('VistaDocumentos', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Descargar' })))
 
     const aviso = screen.getByRole('alert')
-    expect(aviso).toHaveTextContent(/no se pudo guardar «Acta de Inicio» en el teléfono/i)
+    expect(aviso).toHaveTextContent(/no se pudo guardar «Acta de Inicio» en este equipo/i)
     expect(aviso).toHaveTextContent('No queda espacio en el dispositivo')
     expect(aviso).not.toHaveTextContent(/intente de nuevo/i)
   })

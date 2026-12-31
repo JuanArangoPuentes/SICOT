@@ -34,7 +34,7 @@ describe('Registros · descargar en CSV', () => {
     exportar()
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      /sicot-registros-.*\.csv» quedó guardado en el teléfono/,
+      /sicot-registros-.*\.csv» quedó guardado donde usted eligió/,
     )
   })
 

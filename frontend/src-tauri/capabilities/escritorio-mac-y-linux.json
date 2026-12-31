@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "escritorio-mac-y-linux",
+  "description": "Guardar archivos en Mac y Linux con el diálogo del sistema. El WebView de Mac cancela las descargas si la aplicación no pone un gestor propio, así que «Descargar» no hacía nada; en Windows WebView2 descarga por sí mismo y no necesita estos permisos. Se concede lo mismo que en Android: abrir el «Guardar como» y escribir en la ruta que la persona elige, y en ninguna otra.",
+  "windows": ["main"],
+  "platforms": ["linux", "macOS"],
+  "permissions": ["dialog:allow-save", "fs:allow-write-file"]
+}
