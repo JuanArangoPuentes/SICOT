@@ -60,7 +60,8 @@ on:
         description: 'Versión a publicar (p. ej. v0.10.0). Si la etiqueta no existe, se crea sobre master'
         required: true
 
-# `actions: write` es para despachar «Publicar APK» al terminar (último paso).
+# `actions: write` es para despachar «Publicar APK» y «Escritorio Mac y Linux» al
+# terminar (los dos últimos pasos).
 # Sin él, `gh workflow run` respondía 403 y el APK había que pedirlo a mano: no
 # era la protección de GitHub contra bucles —que no aplica a workflow_dispatch—
 # sino un permiso que faltaba.
@@ -352,3 +353,13 @@ jobs:
         run: |
           gh workflow run publicar-apk.yml -f etiqueta="$ETIQUETA" \
             || echo "::notice::Pida «Publicar APK» a mano para $ETIQUETA."
+
+      - name: Pedir los instaladores de Mac y Linux
+        # Aparte y al final, para que un fallo allí no toque lo ya publicado.
+        shell: bash
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run escritorio-mac-y-linux.yml -f etiqueta="$ETIQUETA" \
+            || echo "::notice::Pida «Escritorio Mac y Linux» a mano para $ETIQUETA."
