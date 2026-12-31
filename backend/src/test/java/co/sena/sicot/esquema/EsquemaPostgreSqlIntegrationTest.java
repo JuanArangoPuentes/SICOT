@@ -214,7 +214,7 @@ class EsquemaPostgreSqlIntegrationTest {
                 "usuarios", "contratos", "etapas", "subetapas", "documentos",
                 "alertas", "registros", "formatos_documentales", "firmas_electronicas",
                 "tareas_automatizadas",
-                "items_solicitud_pedido", "entregas_acordadas", "contactos_del_contrato",
+                "items_solicitud_pedido", "entregas_acordadas", "contactos_del_contrato", "datos_de_documentos",
                 "sesiones_cerradas",
                 "ingresos", "eventos_de_seguridad", "muestras_de_rendimiento",
                 "flyway_schema_history");

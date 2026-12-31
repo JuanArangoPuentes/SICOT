@@ -11,6 +11,7 @@ import co.sena.sicot.ia.BloqueDocumento.Ficha;
 import co.sena.sicot.ia.BloqueDocumento.Fila;
 import co.sena.sicot.ia.BloqueDocumento.Firmante;
 import co.sena.sicot.ia.BloqueDocumento.Firmas;
+import co.sena.sicot.ia.BloqueDocumento.Foto;
 import co.sena.sicot.ia.BloqueDocumento.HojaDeRecibo;
 import co.sena.sicot.ia.BloqueDocumento.Letra;
 import co.sena.sicot.ia.BloqueDocumento.LineasEnBlanco;
@@ -34,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -117,19 +119,30 @@ public final class RedactorDeDocumentos {
      */
     private static Map<String, String> conLoQueSabeElContrato(Contrato c, Map<String, String> datos) {
         Map<String, String> completo = new LinkedHashMap<>(datos);
-        siFalta(completo, "plazo", c.getPlazo());
-        siFalta(completo, "fechaAprobacionGarantias",
-                c.getFechaAprobacionGarantias() == null ? null : c.getFechaAprobacionGarantias().toString());
+        loQueSabeElContrato(c).forEach((clave, valor) -> {
+            String dado = completo.get(clave);
+            if (dado == null || dado.isBlank()) {
+                completo.put(clave, valor);
+            }
+        });
         return completo;
     }
 
-    private static void siFalta(Map<String, String> datos, String clave, String delContrato) {
-        if (delContrato == null || delContrato.isBlank()) {
-            return;
-        }
-        String dado = datos.get(clave);
-        if (dado == null || dado.isBlank()) {
-            datos.put(clave, delContrato);
+    /** Los datos de los formatos que el contrato ya tiene registrados, por la clave de su campo. */
+    public static Map<String, String> loQueSabeElContrato(Contrato c) {
+        Map<String, String> sabe = new LinkedHashMap<>();
+        ponerSiHay(sabe, "plazo", c.getPlazo());
+        ponerSiHay(sabe, "fechaAprobacionGarantias", c.getFechaAprobacionGarantias());
+        // El Informe Final los volvía a pedir aunque Gestión ya los hubiera
+        // registrado al crear el contrato.
+        ponerSiHay(sabe, "apoyoSupervision", c.getApoyoSupervision());
+        ponerSiHay(sabe, "fechaDesignacion", c.getFechaDesignacion());
+        return sabe;
+    }
+
+    private static void ponerSiHay(Map<String, String> datos, String clave, Object delContrato) {
+        if (delContrato != null && !delContrato.toString().isBlank()) {
+            datos.put(clave, delContrato.toString());
         }
     }
 
@@ -152,9 +165,19 @@ public final class RedactorDeDocumentos {
     public static List<BloqueDocumento> componer(PlantillaDocumentoIA plantilla, Contrato c, LocalDate hoy,
                                                  String observaciones, Map<String, String> datos,
                                                  Map<String, List<List<String>>> tablas) {
+        return componer(plantilla, c, hoy, observaciones, datos, tablas, Map.of());
+    }
+
+    /**
+     * @param fotos las fotos que citan las celdas de evidencia con la marca
+     *              {@code [[foto:id]]}, ya comprobadas y reducidas, por su id.
+     */
+    public static List<BloqueDocumento> componer(PlantillaDocumentoIA plantilla, Contrato c, LocalDate hoy,
+                                                 String observaciones, Map<String, String> datos,
+                                                 Map<String, List<List<String>>> tablas, Map<Long, Foto> fotos) {
         Datos d = new Datos(plantilla, conLoQueSabeElContrato(c, datos == null ? Map.of() : datos),
-                tablas == null ? Map.of() : tablas);
-        String obs = observaciones == null || observaciones.isBlank() ? null : observaciones.strip();
+                tablas == null ? Map.of() : tablas, fotos == null ? Map.of() : fotos);
+        String obs = observaciones == null || observaciones.isBlank() ? null : sinMarcasDeFoto(observaciones);
         return switch (plantilla.clave()) {
             case "ACTA_INICIO" -> actaDeInicio(c, hoy, d);
             case "INFORME_SUPERVISION" -> informeDeSupervision(c, hoy, obs, d);
@@ -181,7 +204,7 @@ public final class RedactorDeDocumentos {
                 new Campo("PLAZO DEL CONTRATO", d.o("plazo", plazo(c, false))),
                 new Campo("LUGAR DE EJECUCIÓN", mayusculas(c.getLugarEjecucion())),
                 new Campo("CONTRATISTA", mayusculas(c.getContratista())),
-                new Campo("CC o NIT", o(c.getContratistaNit())),
+                new Campo("CC o NIT", nit(c)),
                 new Campo("REPRESENTANTE LEGAL", mayusculas(c.getRepresentanteLegal())),
                 new Campo("SUPERVISOR DESIGNADO", mayusculas(supervisor(c)))), 0.2896f, 3.5f, true));
         b.add(new BloqueDocumento.Espacio(15.44f));
@@ -192,7 +215,7 @@ public final class RedactorDeDocumentos {
                 + mayusculas(c.getRepresentanteLegal()) + ", identificado con cedula de ciudadanía nro. "
                 + d.pendienteSiFalta("cedulaRepresentante") + " de " + d.pendienteSiFalta("expedicionCedulaRepresentante")
                 + ", en calidad de representante legal de " + contratista
-                + ", identificada con NIT. " + o(c.getContratistaNit())
+                + ", identificada con NIT. " + nit(c)
                 + ", hemos convenido suscribir el acta de inicio del contrato de la referencia, de conformidad con"
                 + " los términos que anteceden y los siguientes:"));
         b.add(new BloqueDocumento.Espacio(18.2f));
@@ -204,7 +227,7 @@ public final class RedactorDeDocumentos {
         b.add(new LineasEnBlanco(1));
         b.add(new Parrafo("Se deja constancia de la verificación de los documentos o requisitos establecidos en el"
                 + " contrato para iniciar la ejecución."));
-        List<String> contratistaFirma = new ArrayList<>(List.of("NIT. " + o(c.getContratistaNit()), contratista,
+        List<String> contratistaFirma = new ArrayList<>(List.of("NIT. " + nit(c), contratista,
                 "Representante Legal"));
         if (d.tiene("correoContratista")) {
             contratistaFirma.add(d.valor("correoContratista"));
@@ -222,6 +245,9 @@ public final class RedactorDeDocumentos {
 
     private static List<BloqueDocumento> informeDeSupervision(Contrato c, LocalDate hoy, String obs, Datos d) {
         List<BloqueDocumento> b = new ArrayList<>();
+        // «… de 2026», como lo escriben los informes de este formato; el
+        // GCCON-F-030 del que salió el modelo escribe «del 2025».
+        String numero = numeroConAno(c, d, " de ");
         // Con una adición o una prórroga declaradas, el valor y la fecha del
         // contrato registrados en SICOT ya no son los actuales: se usan los que
         // dé el supervisor o quedan pendientes, en vez de escribir los viejos.
@@ -234,17 +260,17 @@ public final class RedactorDeDocumentos {
                 : conProrroga ? "[dato pendiente: fecha de terminación con las prórrogas]" : fecha(c.getFechaFin(), CORTA);
         b.add(new LineasEnBlanco(1));
         b.add(Titulo.de("INFORME DE SUPERVISIÓN – CONTRATOS DE BIENES Y SERVICIOS",
-                "CONTRATO NRO. " + numeroConAno(c, d)));
+                "CONTRATO NRO. " + numero));
         b.add(new LineasEnBlanco(1));
         seccion(b, "1.", "ASPECTOS GENERALES");
         b.add(new Letra(10f));
         b.add(new Ficha(List.of(
                 new Campo("CONTRATANTE", CONTRATANTE),
-                new Campo("CONTRATO NRO.", numeroConAno(c, d)),
+                new Campo("CONTRATO NRO.", numero),
                 new Campo("FECHA DE SUSCRIPCIÓN", d.fecha("fechaSuscripcion", CORTA)),
                 new Campo("OBJETO", o(c.getObjeto())),
                 new Campo("CONTRATISTA", o(c.getContratista())),
-                new Campo("CC o NIT", o(c.getContratistaNit())),
+                new Campo("CC o NIT", nit(c)),
                 new Campo("LUGAR DE EJECUCIÓN", o(c.getLugarEjecucion())),
                 new Campo("FECHA DE INICIO", fecha(c.getFechaInicio(), CORTA)),
                 new Campo("PLAZO INICIAL DEL CONTRATO", d.o("plazo", plazo(c, true))),
@@ -256,7 +282,7 @@ public final class RedactorDeDocumentos {
                 new Campo("FORMA DE PAGO", d.pendienteSiFalta("formaDePago")),
                 new Campo("INFORME DE SUPERVISIÓN NRO.", d.pendienteSiFalta("informeNumero")),
                 new Campo("PERIODO DEL INFORME", d.tiene("periodoDesde") || d.tiene("periodoHasta")
-                        ? "Desde el " + d.fecha("periodoDesde", CORTA) + " al " + d.fecha("periodoHasta", CORTA)
+                        ? "Desde " + d.fecha("periodoDesde", CORTA) + " hasta " + d.fecha("periodoHasta", CORTA)
                         : "[dato pendiente: periodo que cubre el informe]")),
                 0.353f, 5.4f, false));
         b.add(new Letra(11f));
@@ -272,24 +298,39 @@ public final class RedactorDeDocumentos {
         List<Fila> ejecucion = new ArrayList<>();
         ejecucion.add(Fila.de(Celda.encabezado("OBLIGACIONES GENERALES DEL CONTRATISTA"),
                 Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
-        ejecucion.addAll(filasDeObligaciones(d.filas("obligacionesGenerales"),
+        ejecucion.addAll(filasDeObligaciones(d, "obligacionesGenerales",
                 "[dato pendiente: obligaciones generales del contrato]"));
-        ejecucion.add(Fila.de(Celda.encabezado("OBLIGACIONES ESPECIFICAS DEL CONTRATISTA"),
-                Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
-        ejecucion.addAll(filasDeObligaciones(d.filas("obligacionesEspecificas"),
-                "[dato pendiente: obligaciones específicas del contrato]"));
         b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), ejecucion, 1, false, 5.4f));
+        // Las específicas siguen pegadas a las generales, como en el formato,
+        // pero en su propia tabla: al pasar de página el encabezado se repite,
+        // y salían bajo el título «OBLIGACIONES GENERALES».
+        List<Fila> especificas = new ArrayList<>();
+        especificas.add(Fila.de(Celda.encabezado("OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA"),
+                Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
+        especificas.addAll(filasDeObligaciones(d, "obligacionesEspecificas",
+                "[dato pendiente: obligaciones específicas del contrato]"));
+        b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), especificas, 1, false, 5.4f));
         b.add(new Letra(11f));
         b.add(new LineasEnBlanco(1));
+        // Sitio para el título, el encabezado y una primera obligación larga:
+        // el título se quedaba solo al pie de la página.
+        b.add(new BloqueDocumento.MantenerJunto(200f));
         seccion(b, "2.1.", "Cumplimiento de obligaciones referentes al Sistema Integrado de Gestión y Autocontrol – SIGA");
         List<Fila> siga = new ArrayList<>();
-        siga.add(Fila.de(Celda.de("Obligaciones Seguridad y Salud en el Trabajo del Contratista.").enNegrita()
-                .abarcando(3, 1)));
-        siga.addAll(filasSiga(d.filas("sigaSst")));
-        siga.add(Fila.de(Celda.de("Obligaciones ambientales del contratista.").enNegrita().abarcando(3, 1)));
-        siga.addAll(filasSiga(d.filas("sigaAmbiental")));
-        b.add(new Tabla(List.of(162.9f, 85.0f, 221.9f), siga, 0, false, 5.4f));
+        siga.add(encabezadoSiga("OBLIGACIONES SEGURIDAD Y SALUD EN EL TRABAJO"));
+        siga.addAll(filasSiga(d, "sigaSst"));
+        b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), siga, 1, false, 5.4f));
+        // El apartado ambiental sale solo si el contrato trae esas obligaciones:
+        // los informes reales de suministro no lo llevan, y dejarlo con «[dato
+        // pendiente]» obligaba a explicar algo que el contrato no pide.
+        if (!d.filas("sigaAmbiental").isEmpty()) {
+            List<Fila> ambientales = new ArrayList<>();
+            ambientales.add(encabezadoSiga("OBLIGACIONES AMBIENTALES"));
+            ambientales.addAll(filasSiga(d, "sigaAmbiental"));
+            b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), ambientales, 1, false, 5.4f));
+        }
         b.add(new LineasEnBlanco(2));
+        b.add(new BloqueDocumento.MantenerJunto(120f));
         seccion(b, "3.", "AVANCE FINANCIERO DEL CONTRATO");
         b.add(new Letra(10f));
         BigDecimal ejecutado = d.pesos("valorEjecutado");
@@ -342,31 +383,88 @@ public final class RedactorDeDocumentos {
                     + " no las hubo]"));
         }
         b.add(new LineasEnBlanco(2));
+        // La lista de antecedentes no se separa de la frase que la presenta.
+        b.add(new BloqueDocumento.MantenerJunto(140f));
         seccion(b, "6.", "CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA");
-        b.add(new Parrafo("A la fecha de presentación del presente informe, realicé la validación de los siguientes"
-                + " antecedentes del contratista:\n– Certificación de antecedentes fiscales.\n– Certificación de"
-                + " antecedentes penales.\n– Certificación de antecedentes disciplinarios.\n– Certificación de"
-                + " registro nacional de medidas correctivas."));
+        // La consulta la hace el supervisor en las páginas de cada entidad:
+        // solo se afirma si él declara que la hizo.
+        if ("SI".equals(respuesta(d.valor("antecedentes")))) {
+            b.add(new Parrafo("A la fecha de presentación del presente informe, realicé la validación de los"
+                    + " siguientes antecedentes del contratista:"));
+            b.add(new Parrafo(Alineacion.IZQUIERDA, Tramo.negrita("• Certificación de antecedentes fiscales.\n"
+                    + "• Certificación de antecedentes penales.\n• Certificación de antecedentes disciplinarios.\n"
+                    + "• Certificación de registro nacional de medidas correctivas.")));
+        } else {
+            b.add(new Parrafo("[dato pendiente: validación de antecedentes]"));
+        }
         b.add(new LineasEnBlanco(2));
         seccion(b, "7.", "CERTIFICACIÓN");
-        b.add(new Parrafo("Con la firma del presente informe, en mi calidad de supervisor, previa revisión de los"
+        b.add(new Parrafo("Con la firma del presente informe, en mi calidad de supervisor(a), previa revisión de los"
                 + " documentos en la plataforma SECOP II, certifico el cumplimiento a cabalidad de las obligaciones"
-                + " establecidas en el contrato por parte del contratista y la plena autonomía en desarrollo de sus"
-                + " actividades durante el respectivo periodo. Con base en lo anterior, autorizo el pago conforme lo"
-                + " pactado contractualmente."));
+                + " establecidas en el contrato por parte del contratista y la plena autonomía en el desarrollo de sus"
+                + " actividades durante el respectivo periodo. Con base en lo anterior, autorizo el pago conforme a"
+                + " lo pactado contractualmente."));
         b.add(new LineasEnBlanco(2));
         seccion(b, "8.", "OBSERVACIONES");
         b.add(new Parrafo(obs != null ? obs
                 : "[dato pendiente: novedades de la ejecución en el periodo, entregas verificadas y soportes]"));
+        String entrada = notaDeEntrada(d.valor("notaDeEntrada"), obs);
+        if (entrada != null) {
+            b.add(new Parrafo(entrada));
+        }
         b.add(new LineasEnBlanco(1));
-        b.add(new BloqueDocumento.MantenerJunto(150f));
-        b.add(new Parrafo(Alineacion.IZQUIERDA, Tramo.normal("Para constancia se firma " + hoy.format(CORTA) + ".")));
+        b.add(new BloqueDocumento.MantenerJunto(170f));
+        b.add(new Parrafo(Alineacion.IZQUIERDA,
+                Tramo.normal("Para constancia se firma el " + hoy.format(LARGA) + ".")));
+        b.add(new LineasEnBlanco(1));
         b.add(new Letra(10f));
-        b.add(new Firmas(List.of(new Firmante(supervisor(c), true, List.of("Supervisor del contrato")),
-                new Firmante("", false, List.of())), DisposicionFirmas.TABLA, 61.6f));
+        // El recuadro del apoyo solo si el contrato tiene uno: vacío, parecía
+        // una firma que faltaba.
+        String apoyo = d.tiene("apoyoSupervision") && !esNo(d.valor("apoyoSupervision"))
+                ? d.valor("apoyoSupervision") : null;
+        List<Firmante> firmantes = new ArrayList<>(List.of(new Firmante(mayusculas(supervisor(c)), true,
+                List.of("Supervisor(a) del contrato"))));
+        String elaboro = "Elaboró: " + supervisor(c) + " – Supervisor del contrato";
+        if (apoyo != null) {
+            firmantes.add(new Firmante(mayusculas(apoyo), true, List.of("Apoyo a la supervisión")));
+            elaboro += "\n" + apoyo + " – Apoyo a la supervisión";
+        }
+        b.add(new Firmas(firmantes, DisposicionFirmas.TABLA, 61.6f));
         b.add(new LineasEnBlanco(1));
-        b.add(new Parrafo(Alineacion.IZQUIERDA, Tramo.normal("Elaboró: " + supervisor(c) + " – Supervisor del contrato")));
+        b.add(new Parrafo(Alineacion.IZQUIERDA, Tramo.normal(elaboro)));
         return b;
+    }
+
+    /** Encabezado gris de una parte del SIGA, el mismo de la tabla de obligaciones. */
+    private static Fila encabezadoSiga(String obligaciones) {
+        return Fila.de(Celda.encabezado(obligaciones), Celda.encabezado("ACTIVIDADES REALIZADAS"),
+                Celda.encabezado("PRODUCTO O EVIDENCIA"));
+    }
+
+    /** «196130 del 20/11/2026», «Nota de entrada No. 196130 con fecha 20-11-2026»… */
+    private static final Pattern NOTA_DE_ENTRADA = Pattern.compile(
+            "(?iu)^(?:nota\\s+de\\s+entrada\\s*)?(?:(?:no|nro|n)\\s*[.°º]?\\s*)?(\\d[\\w-]*)"
+                    + "(?:[\\s,.–-]+(?:del?|con|de)?\\s*(?:fecha\\s*)?(\\d.*))?$");
+
+    /**
+     * El ingreso al almacén, escrito como lo escriben las observaciones del
+     * informe real, o {@code null} si no se dio o si las observaciones del
+     * supervisor ya citan esa nota.
+     */
+    private static String notaDeEntrada(String dada, String obs) {
+        if (dada == null) {
+            return null;
+        }
+        Matcher m = NOTA_DE_ENTRADA.matcher(dada);
+        String numero = m.matches() ? m.group(1) : dada;
+        if (obs != null && obs.contains(numero)) {
+            return null;
+        }
+        LocalDate fecha = m.matches() && m.group(2) != null ? leerFecha(m.group(2)) : null;
+        String cita = !m.matches() || (m.group(2) != null && fecha == null) ? dada.replaceFirst(
+                "(?iu)^nota\\s+de\\s+entrada\\s*(?:(?:no|nro|n)\\s*[.°º]?\\s*)?", "") : numero;
+        return "Los bienes recibidos en el periodo ingresaron al almacén mediante la Nota de Entrada No. " + cita
+                + (fecha != null ? " con fecha " + fecha.format(CORTA) : "") + ".";
     }
 
     /** Tabla «GARANTÍA ÚNICA DE CUMPLIMIENTO» de los GCCON-F-030 y GCCON-F-031. */
@@ -477,7 +575,7 @@ public final class RedactorDeDocumentos {
         b.add(new LineasEnBlanco(2));
         // El numeral 1 no lleva número ni «Que» en los certificados reales.
         b.add(new Parrafo(Alineacion.JUSTIFICADO,
-                Tramo.negrita(contratista), Tramo.normal(" con Nit. "), Tramo.negrita(o(c.getContratistaNit())),
+                Tramo.negrita(contratista), Tramo.normal(" con Nit. "), Tramo.negrita(nit(c)),
                 Tramo.normal(" es proveedor del Centro Tecnológico del Mobiliario, según consta En el contrato "),
                 Tramo.negrita("NO. " + c.getNumeroContrato() + " DEL " + fechaCorta),
                 Tramo.normal(", cuyo objeto lo constituye "), Tramo.negrita(mayusculas(c.getObjeto()))));
@@ -643,7 +741,7 @@ public final class RedactorDeDocumentos {
                 new Campo("PLAZO INICIAL", d.o("plazo", plazo(c, true))),
                 new Campo("FECHA DE TERMINACIÓN INICIAL", fecha(c.getFechaFin(), CORTA)),
                 new Campo("RAZÓN SOCIAL", o(c.getContratista())),
-                new Campo("CC o NIT", o(c.getContratistaNit())),
+                new Campo("CC o NIT", nit(c)),
                 new Campo("NOMBRE DEL REPRESENTANTE LEGAL", mayusculas(c.getRepresentanteLegal())),
                 new Campo("NÚMERO DE IDENTIFICACIÓN DEL REPRESENTANTE LEGAL", d.pendienteSiFalta("cedulaRepresentante")),
                 new Campo("LUGAR DE EJECUCIÓN", mayusculas(c.getLugarEjecucion())),
@@ -687,7 +785,7 @@ public final class RedactorDeDocumentos {
             generales.add(Fila.de(new Celda(List.of(Tramo.normal((i + 1) + ". " + obligacion(fila))), 1, 1,
                             Alineacion.IZQUIERDA, false, true),
                     new Celda(veredicto(celda(fila, 1)), 1, 1, Alineacion.JUSTIFICADO, false, true),
-                    Celda.de(celda(fila, 2)).alineada(Alineacion.JUSTIFICADO)));
+                    evidencia(d, fila).alineada(Alineacion.JUSTIFICADO)));
         }
         b.add(new Tabla(List.of(148.7f, 127.6f, 193.5f), generales, 1, false, 5.4f));
         // Las específicas van a continuación, con su propio encabezado, como en
@@ -705,7 +803,7 @@ public final class RedactorDeDocumentos {
             List<String> fila = dadas.get(i);
             especificas.add(Fila.de(Celda.de((i + 1) + ". " + obligacion(fila)),
                     Celda.de(celda(fila, 1)).alineada(Alineacion.JUSTIFICADO),
-                    Celda.de(celda(fila, 2)).alineada(Alineacion.JUSTIFICADO)));
+                    evidencia(d, fila).alineada(Alineacion.JUSTIFICADO)));
         }
         b.add(new Tabla(List.of(148.7f, 127.6f, 193.5f), especificas, 1, false, 5.4f));
         b.add(new LineasEnBlanco(1));
@@ -748,9 +846,9 @@ public final class RedactorDeDocumentos {
         List<Fila> siga = new ArrayList<>();
         siga.add(Fila.de(Celda.de("Obligaciones Seguridad y Salud en el Trabajo del Contratista.").enNegrita()
                 .abarcando(3, 1)));
-        siga.addAll(filasSiga(d.filas("sigaSst")));
+        siga.addAll(filasSiga(d, "sigaSst"));
         siga.add(Fila.de(Celda.de("Obligaciones ambientales del contratista.").enNegrita().abarcando(3, 1)));
-        siga.addAll(filasSiga(d.filas("sigaAmbiental")));
+        siga.addAll(filasSiga(d, "sigaAmbiental"));
         b.add(new Tabla(List.of(162.9f, 85.0f, 221.9f), siga, 0, false, 5.4f));
         b.add(new LineasEnBlanco(1));
         seccion(b, "2.4", "Multas y sanciones");
@@ -1001,7 +1099,68 @@ public final class RedactorDeDocumentos {
     /** La celda de una fila dada, o «[dato pendiente]» si quedó vacía. */
     private static String celda(List<String> fila, int columna) {
         String v = columna < fila.size() ? fila.get(columna) : null;
-        return v == null || v.isBlank() ? "[dato pendiente]" : v;
+        String texto = v == null ? "" : sinMarcasDeFoto(v);
+        return texto.isEmpty() ? "[dato pendiente]" : texto;
+    }
+
+    /**
+     * Si la actividad (o el cumplimiento) dice que en el periodo no hubo nada
+     * que evidenciar: «No se requirió la obligación durante el periodo», «No
+     * aplica para el periodo», «No se presentaron devoluciones…».
+     */
+    static boolean sinActividad(String actividad) {
+        if (actividad == null || actividad.isBlank()) {
+            return false;
+        }
+        String v = comparable(actividad);
+        return List.of("NO SE REQUIRIO", "NO REQUERIDO", "NO REQUERIDA", "NO APLICA", "N/A", "NO SE PRESENTARON",
+                "NO SE PRESENTO").stream().anyMatch(r -> empiezaPorPalabra(v, r));
+    }
+
+    /**
+     * La celda «PRODUCTO O EVIDENCIA»: el texto y, debajo, las fotos que cita.
+     *
+     * <p>Si la actividad declara que no hubo actividad, una evidencia vacía se
+     * queda en blanco, como en los informes reales: pedir la prueba de algo que
+     * no pasó dejaba en rojo la mitad de la tabla.
+     */
+    private static Celda evidencia(Datos d, List<String> fila) {
+        String dada = fila.size() > 2 && fila.get(2) != null ? fila.get(2) : "";
+        List<Foto> fotos = new ArrayList<>();
+        boolean faltaUna = false;
+        for (Long id : fotosCitadas(dada)) {
+            Foto foto = d.foto(id);
+            if (foto != null) {
+                fotos.add(foto);
+            } else {
+                faltaUna = true;
+            }
+        }
+        String texto = sinMarcasDeFoto(dada);
+        if (faltaUna) {
+            texto = (texto + " [dato pendiente: fotografía de la entrega]").strip();
+        }
+        if (texto.isBlank() && fotos.isEmpty()) {
+            return Celda.de(fila.size() > 1 && sinActividad(fila.get(1)) ? "" : "[dato pendiente]");
+        }
+        return Celda.de(texto).conFotos(fotos);
+    }
+
+    /** La marca con que una celda de evidencia cita una foto cargada en el contrato: «[[foto:123]]». */
+    private static final Pattern MARCA_DE_FOTO = Pattern.compile("\\[\\[\\s*foto\\s*:\\s*(\\d{1,18})\\s*]]",
+            Pattern.CASE_INSENSITIVE);
+
+    /** Los ids de las fotos que cita un texto, sin repetir y en su orden. */
+    public static List<Long> fotosCitadas(String texto) {
+        if (texto == null) {
+            return List.of();
+        }
+        return MARCA_DE_FOTO.matcher(texto).results().map(r -> Long.valueOf(r.group(1))).distinct().toList();
+    }
+
+    /** El texto sin las marcas de foto: una marca nunca se imprime. */
+    static String sinMarcasDeFoto(String texto) {
+        return MARCA_DE_FOTO.matcher(texto).replaceAll(" ").replaceAll("[ \\t]{2,}", " ").strip();
     }
 
     /** Una fecha escrita en una celda, como la escriben las tablas del formato; si no se entiende, tal cual. */
@@ -1016,8 +1175,9 @@ public final class RedactorDeDocumentos {
         return v != null ? pesos(v, conEspacio) : texto;
     }
 
-    /** Filas «1. obligación | cumplimiento | evidencia» de una parte del SIGA del Informe Final. */
-    private static List<Fila> filasSiga(List<List<String>> dadas) {
+    /** Filas «1. obligación | cumplimiento | evidencia» de una parte del SIGA. */
+    private static List<Fila> filasSiga(Datos d, String clave) {
+        List<List<String>> dadas = d.filas(clave);
         if (dadas.isEmpty()) {
             return List.of(Fila.de(Celda.de("[dato pendiente: obligación]"), Celda.de("[dato pendiente]"),
                     Celda.de("[dato pendiente: evidencia]")));
@@ -1026,7 +1186,7 @@ public final class RedactorDeDocumentos {
         for (int i = 0; i < dadas.size(); i++) {
             List<String> fila = dadas.get(i);
             filas.add(Fila.de(Celda.de((i + 1) + ". " + obligacion(fila)), Celda.de(celda(fila, 1)),
-                    Celda.de(celda(fila, 2))));
+                    evidencia(d, fila)));
         }
         return filas;
     }
@@ -1036,7 +1196,8 @@ public final class RedactorDeDocumentos {
      * de Supervisión: a diferencia del Informe Final, aquí se relata lo hecho
      * en el periodo, no si se cumplió o no.
      */
-    private static List<Fila> filasDeObligaciones(List<List<String>> dadas, String pendiente) {
+    private static List<Fila> filasDeObligaciones(Datos d, String clave, String pendiente) {
+        List<List<String>> dadas = d.filas(clave);
         List<Fila> filas = new ArrayList<>();
         if (dadas.isEmpty()) {
             filas.add(Fila.de(new Celda(List.of(Tramo.negrita("1. "), Tramo.normal(pendiente)),
@@ -1049,7 +1210,7 @@ public final class RedactorDeDocumentos {
             List<String> fila = dadas.get(i);
             filas.add(Fila.de(new Celda(List.of(Tramo.negrita((i + 1) + ". "), Tramo.normal(obligacion(fila))),
                             1, 1, Alineacion.JUSTIFICADO, false, false),
-                    Celda.de(celda(fila, 1)), Celda.de(celda(fila, 2))));
+                    Celda.de(celda(fila, 1)), evidencia(d, fila)));
         }
         return filas;
     }
@@ -1078,11 +1239,18 @@ public final class RedactorDeDocumentos {
         private final PlantillaDocumentoIA plantilla;
         private final Map<String, String> valores;
         private final Map<String, List<List<String>>> tablas;
+        private final Map<Long, Foto> fotos;
 
-        Datos(PlantillaDocumentoIA plantilla, Map<String, String> valores, Map<String, List<List<String>>> tablas) {
+        Datos(PlantillaDocumentoIA plantilla, Map<String, String> valores, Map<String, List<List<String>>> tablas,
+              Map<Long, Foto> fotos) {
             this.plantilla = plantilla;
             this.valores = valores;
             this.tablas = tablas;
+            this.fotos = fotos;
+        }
+
+        Foto foto(Long id) {
+            return fotos.get(id);
         }
 
         /**
@@ -1096,11 +1264,11 @@ public final class RedactorDeDocumentos {
 
         boolean tiene(String clave) {
             String v = valores.get(clave);
-            return v != null && !v.isBlank();
+            return v != null && !sinMarcasDeFoto(v).isEmpty();
         }
 
         String valor(String clave) {
-            return tiene(clave) ? valores.get(clave).strip() : null;
+            return tiene(clave) ? sinMarcasDeFoto(valores.get(clave)) : null;
         }
 
         /** El dato, o lo que se diga si falta. */
@@ -1229,9 +1397,14 @@ public final class RedactorDeDocumentos {
         return new DecimalFormat(patron, simbolos);
     }
 
+    /**
+     * «99,99%», pegado y hacia abajo. Redondeado al más cercano, un informe con
+     * $856,44 sin ejecutar decía «100,00 %» en la misma fila que el saldo: el
+     * cien por ciento solo se escribe cuando no queda nada.
+     */
     private static String porcentaje(BigDecimal parte, BigDecimal total) {
-        BigDecimal p = parte.multiply(BigDecimal.valueOf(100)).divide(total, 2, RoundingMode.HALF_UP);
-        return formato("#,##0.00").format(p) + " %";
+        BigDecimal p = parte.multiply(BigDecimal.valueOf(100)).divide(total, 2, RoundingMode.DOWN);
+        return formato("#,##0.00").format(p) + "%";
     }
 
     /**
@@ -1278,16 +1451,24 @@ public final class RedactorDeDocumentos {
      * del inicio.
      */
     static String numeroConAno(Contrato c, LocalDate suscripcion) {
+        return numeroConAno(c, suscripcion, " del ");
+    }
+
+    private static String numeroConAno(Contrato c, LocalDate suscripcion, String union) {
         String numero = c.getNumeroContrato();
         LocalDate referencia = suscripcion != null ? suscripcion : c.getFechaInicio();
         if (numero == null || ANO.matcher(numero).find() || referencia == null) {
             return numero;
         }
-        return numero + " del " + referencia.getYear();
+        return numero + union + referencia.getYear();
     }
 
     private static String numeroConAno(Contrato c, Datos d) {
-        return numeroConAno(c, d.tiene("fechaSuscripcion") ? d.fechaComoFecha("fechaSuscripcion") : null);
+        return numeroConAno(c, d, " del ");
+    }
+
+    private static String numeroConAno(Contrato c, Datos d, String union) {
+        return numeroConAno(c, d.tiene("fechaSuscripcion") ? d.fechaComoFecha("fechaSuscripcion") : null, union);
     }
 
     private static String registroPresupuestal(Contrato c, DateTimeFormatter formato, String union) {
@@ -1305,6 +1486,33 @@ public final class RedactorDeDocumentos {
         String sinVerificacion = nit.strip().replaceFirst("-\\s*\\d\\s*$", "");
         String digitos = sinVerificacion.replaceAll("[^0-9]", "");
         return digitos.isEmpty() ? nit : digitos;
+    }
+
+    private static String nit(Contrato c) {
+        return o(conDigitoDeVerificacion(c.getContratistaNit()));
+    }
+
+    /** Un NIT de nueve cifras sin dígito de verificación, con puntos o sin ellos. */
+    private static final Pattern NIT_SIN_DIGITO = Pattern.compile("\\d{9}|\\d{3}\\.\\d{3}\\.\\d{3}");
+    /** Pesos de la DIAN para el dígito de verificación, de la primera a la novena cifra del NIT. */
+    private static final int[] PESOS_DIAN = {41, 37, 29, 23, 19, 17, 13, 7, 3};
+
+    /**
+     * «800154801» → «800154801-6», con el algoritmo de la DIAN. El SECOP II
+     * publica el NIT sin el dígito y los documentos del Centro lo llevan. Un
+     * NIT que ya lo trae, o una cédula, se escriben como están registrados.
+     */
+    static String conDigitoDeVerificacion(String nit) {
+        if (nit == null || !NIT_SIN_DIGITO.matcher(nit.strip()).matches()) {
+            return nit;
+        }
+        String cifras = nit.replaceAll("\\D", "");
+        int suma = 0;
+        for (int i = 0; i < PESOS_DIAN.length; i++) {
+            suma += (cifras.charAt(i) - '0') * PESOS_DIAN[i];
+        }
+        int resto = suma % 11;
+        return nit.strip() + "-" + (resto > 1 ? 11 - resto : resto);
     }
 
     private static String supervisor(Contrato c) {

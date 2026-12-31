@@ -88,12 +88,26 @@ import DatosDelDocumento, {
   tablasDelContrato,
 } from '@/components/supervisor/DatosDelDocumento'
 import RevisarAntesDeFirmar from '@/components/supervisor/RevisarAntesDeFirmar'
+import {
+  borrarBorradorDelDocumento,
+  guardarBorradorDelDocumento,
+  leerBorradorDelDocumento,
+  type BorradorDelDocumento,
+} from '@/components/supervisor/borradorDelDocumento'
+import {
+  informeSiguiente,
+  numeroDeInforme,
+  propuestaDeInforme,
+  TIPO_INFORME,
+  yaEstaFirmado,
+} from '@/components/supervisor/informesDeSupervision'
 import type { Step, SubStep, Tab, ChatMsg } from '@/types/domain'
 import type {
   AccionCopiloto,
   AuthResponse,
   AlertaResponse,
   ContratoResponse,
+  DatosDeDocumentosResponse,
   DocumentoResponse,
   CronogramaResponse,
   PlantillaDocumento,
@@ -112,6 +126,7 @@ import {
   getDocumentosContrato,
   generarDocumento,
   firmarDocumento,
+  getDatosRecordados,
   getPlantillasDocumento,
   precalentarCopiloto,
   preguntarCopilotoEnVivo,
@@ -162,6 +177,9 @@ type PreguntaAlCopiloto = { contratoId: number; texto: string; idSolicitud: stri
  */
 const COPILOTO_EN_CAPA = '(max-width: 980px)'
 const copilotoTapaElContrato = () => window.matchMedia?.(COPILOTO_EN_CAPA).matches ?? false
+
+/** El 3.4: el sub-paso donde se hacen los Informes de Supervisión. */
+const SUB_PASO_DEL_INFORME = FORMAL_DOCS.find((d) => d.tipo === TIPO_INFORME)?.subStepId
 
 export default function SupervisorPanel({
   vista,
@@ -268,6 +286,9 @@ export default function SupervisorPanel({
     notas?: string
     plantilla: PlantillaDocumento
     revision?: RevisionPaso
+    /** Lo que quedó escrito en este equipo sin firmar, si lo hay. */
+    borrador: BorradorDelDocumento | null
+    informeSiguiente?: boolean
   } | null>(null)
   // El borrador que el supervisor está revisando antes de firmar: ya está
   // generado (sin firmar) y se firma solo si pulsa «Firmar». Vale para los
@@ -286,6 +307,12 @@ export default function SupervisorPanel({
     observaciones: string | null
     redactadasConIa: boolean
     motivoNotasTalCual: string | null
+    /** Si el formato se puede descargar en Word. */
+    enWord: boolean
+    /** El tipo del formato y el sub-paso en el servidor, para pedir ese Word. */
+    tipo: string
+    subetapaId: number | null
+    informeSiguiente?: boolean
   } | null>(null)
   // Lo ya escrito para otro documento de este contrato (su cédula, la fecha de
   // suscripción…), para no pedirlo dos veces. Solo en memoria, a propósito: una
@@ -303,8 +330,8 @@ export default function SupervisorPanel({
       for (const campo of plantilla.campos) {
         if (campo.porDocumento) continue
         const valor = valores[campo.clave]?.trim()
-        if (valor) siguiente[campo.clave] = valor
-        else delete siguiente[campo.clave]
+        // Vacío y no borrado: así tampoco vuelve lo que recuerda el servidor.
+        siguiente[campo.clave] = valor ?? ''
       }
       return siguiente
     })
@@ -339,6 +366,10 @@ export default function SupervisorPanel({
     })
   const guardarBorradorTablas = (subStepId: string, tablas: TablasDelDocumento) =>
     setBorradoresTablas((prev) => ({ ...prev, [subStepId]: tablas }))
+  // Lo del contrato escrito en documentos ya generados, desde cualquier equipo
+  // (31-12-2026). Se pide al abrir el primer formulario, no al abrir el
+  // contrato, y una vez: lo que se escriba después ya está en lo recordado.
+  const [delServidor, setDelServidor] = useState<DatosDeDocumentosResponse | null>(null)
   // Lo recordado es de UN contrato: al cambiar de contrato se olvida, salvo
   // las tablas del contrato guardadas en el equipo, que se cargan de ese.
   useEffect(() => {
@@ -346,9 +377,41 @@ export default function SupervisorPanel({
     setBorradores({})
     setTablasRecordadas(contrato ? leerTablasDelContrato(contrato.id) : {})
     setBorradoresTablas({})
+    setDelServidor(null)
     setRevisionBorrador(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se recarga al cambiar de contrato, no con cada copia del objeto
   }, [contrato?.id])
+  // Con qué abre el formulario de un documento, de lo más general a lo más
+  // propio: gana lo último. El contrato primero, porque puede ir retrasado; lo
+  // de otros documentos; el borrador de este equipo; y lo escrito en esta misma
+  // sesión, que es lo más nuevo. Del borrador, lo que es del contrato va por
+  // debajo de lo de la sesión: si se corrigió después en otro documento, la
+  // corrección gana (misma regla que `borradores`).
+  const conQueAbrirElFormulario = (d: NonNullable<typeof datosDocumento>) => {
+    const datos = {
+      ...datosQueYaSabeElContrato(contrato),
+      ...(d.plantilla.tipo === TIPO_INFORME ? propuestaDeInforme(docsContrato, contrato) : {}),
+      ...delServidor?.datos,
+    }
+    const tablas = { ...tablasRecordadas, ...delServidor?.tablas }
+    const sinEl = { datos: { ...datos, ...datosRecordados }, tablas }
+    if (!d.borrador)
+      return {
+        iniciales: { ...sinEl.datos, ...borradores[d.subStepId] },
+        tablasIniciales: { ...tablas, ...borradoresTablas[d.subStepId] },
+      }
+    return {
+      iniciales: {
+        ...datos,
+        ...d.borrador.datos,
+        ...datosRecordados,
+        ...soloLoDelDocumento(d.plantilla, d.borrador.datos),
+        ...borradores[d.subStepId],
+      },
+      tablasIniciales: { ...tablas, ...d.borrador.tablas, ...borradoresTablas[d.subStepId] },
+      recuperado: { borrador: d.borrador, sinEl },
+    }
+  }
   // Firma electrónica real de la cuenta — si el Administrador no la asignó
   // aún, se muestra honestamente en vez de dejar que el intento de firmar falle.
   const [tieneFirma, setTieneFirma] = useState<boolean | null>(null)
@@ -591,7 +654,15 @@ export default function SupervisorPanel({
      * la reautenticación que escribió en «Revisar antes de firmar». redactarConIa
      * false: «Usar mis notas tal cual», se regenera sin pasar por el Copiloto.
      */
-    opciones?: { firmar?: { documentoId: number; huella: string; contrasena: string }; redactarConIa?: boolean },
+    opciones?: {
+      firmar?: { documentoId: number; huella: string; contrasena: string }
+      redactarConIa?: boolean
+      /**
+       * El Informe de Supervisión de otro periodo, con uno ya firmado: se hace
+       * y se firma igual, pero no toca el sub-paso, que cerró el primero.
+       */
+      informeSiguiente?: boolean
+    },
   ) => {
     // Lo que pasa con un documento formal (falta la firma, «estoy armando…»,
     // el fallo al generar o firmar) se dice en el chat del Copiloto: si estaba
@@ -613,26 +684,28 @@ export default function SupervisorPanel({
       // falló algo al refrescar, o la conexión se cortó justo después de
       // firmar—, no se intenta generar otro: el servidor lo rechaza siempre y
       // el sub-paso quedaba bloqueado para siempre. Se cierra el sub-paso.
-      const yaFirmado = docsContrato.some(
-        (d) =>
-          d.generadoPorIa &&
-          d.firmaId &&
-          sub?.apiId != null &&
-          d.subetapaId === sub.apiId &&
-          d.nombre.startsWith(doc.name),
-      )
+      const yaFirmado =
+        !opciones?.informeSiguiente &&
+        docsContrato.some(
+          (d) =>
+            d.generadoPorIa &&
+            d.firmaId &&
+            sub?.apiId != null &&
+            d.subetapaId === sub.apiId &&
+            d.nombre.startsWith(doc.name),
+        )
       if (!yaFirmado) {
         // Ocupado desde ya: antes se marcaba después de consultar el catálogo,
         // y en ese rato un doble clic generaba y firmaba dos veces.
         setProcesandoFirma(subStepId)
         const firmar = opciones?.firmar
+        let plantilla: PlantillaDocumento | undefined
         setFaseDocumento(firmar ? 'firmando' : 'generando')
         // Antes de generar y firmar se preguntan los datos que el formato pide y
         // el contrato no tiene: firmado, el documento ya no se puede corregir.
         // Si el catálogo no responde NO se genera: seguir sin preguntar era
         // firmar con todo pendiente, justo lo que el formulario evita.
         if (!firmar) {
-          let plantilla: PlantillaDocumento | undefined
           try {
             plantilla = (await getPlantillasDocumento()).find((p) => p.tipo === doc.tipo)
           } catch {
@@ -649,8 +722,30 @@ export default function SupervisorPanel({
             plantilla &&
             (plantilla.campos.length > 0 || (plantilla.tablas?.length ?? 0) > 0)
           ) {
+            // Sin lo que recuerda el servidor el formulario sirve igual: solo
+            // habrá que escribir más.
+            if (!delServidor) await getDatosRecordados(contrato.id).then(setDelServidor, () => {})
+            // Un borrador con el número de un informe que ya se firmó (en otro
+            // equipo) es de un documento terminado: no se ofrece.
+            let borrador = leerBorradorDelDocumento(contrato.id, subStepId)
+            if (
+              borrador &&
+              doc.tipo === TIPO_INFORME &&
+              yaEstaFirmado(docsContrato, numeroDeInforme(borrador.datos.informeNumero))
+            ) {
+              borrarBorradorDelDocumento(contrato.id, subStepId)
+              borrador = null
+            }
             // El sub-paso sigue ocupado mientras el formulario esté abierto.
-            setDatosDocumento({ stepId, subStepId, notas, plantilla, revision })
+            setDatosDocumento({
+              stepId,
+              subStepId,
+              notas,
+              plantilla,
+              revision,
+              borrador,
+              informeSiguiente: opciones?.informeSiguiente,
+            })
             return
           }
         }
@@ -712,15 +807,20 @@ export default function SupervisorPanel({
               revision,
               documentoId: generado.id,
               huella: generado.huellaDelBorrador,
-              documento: doc.name,
+              documento: generado.numeroInforme ? `${doc.name} Nro. ${generado.numeroInforme}` : doc.name,
               nombreArchivo: generado.nombre,
               observaciones: generado.observaciones,
               redactadasConIa: generado.observacionesRedactadasConIa,
               motivoNotasTalCual: generado.motivoNotasTalCual,
+              enWord: plantilla?.enWord ?? false,
+              tipo: doc.tipo,
+              subetapaId: sub?.apiId ?? null,
+              informeSiguiente: opciones?.informeSiguiente,
             })
             return
           }
           await firmarDocumento(contrato.id, firmar.documentoId, firmar.contrasena, firmar.huella)
+          borrarBorradorDelDocumento(contrato.id, subStepId)
           setBorradores((prev) => {
             const resto = { ...prev }
             delete resto[subStepId]
@@ -791,6 +891,9 @@ export default function SupervisorPanel({
       // sub-paso sin cerrar.
       void onRefreshRegistros().catch(() => {})
       recargarDocumentos()
+      // El sub-paso lo cerró el primer informe: los siguientes no lo reabren
+      // ni lo vuelven a cerrar.
+      if (opciones?.informeSiguiente) return
     }
     const previo = steps
     const updated = steps.map((s) =>
@@ -1205,6 +1308,18 @@ export default function SupervisorPanel({
     abrirSubPaso(stepId, subStepId)
     setTutorialMode(true)
     apartarElCopiloto()
+  }
+
+  // El informe del periodo que sigue, desde Documentos o desde su sub-paso. Va
+  // en la pestaña del proceso porque es en el chat de ahí donde se dice cómo va
+  // y qué falló.
+  const siguienteInforme = contrato?.estado === 'ACTIVO' ? informeSiguiente(docsContrato) : null
+  const hacerInformeSiguiente = () => {
+    const doc = FORMAL_DOCS.find((d) => d.tipo === TIPO_INFORME)
+    if (!doc || procesandoFirma) return
+    setTab('contrato')
+    abrirSubPaso(doc.step, doc.subStepId)
+    void ejecutarAccionSubPaso(doc.step, doc.subStepId, undefined, undefined, undefined, { informeSiguiente: true })
   }
 
   // Llevar la pantalla hasta lo que se acaba de abrir.
@@ -1833,6 +1948,24 @@ export default function SupervisorPanel({
                                 />
                               </>
                             )}
+                            {/* El informe es periódico y el sub-paso lo cierra el
+                                primero: los siguientes se hacen desde aquí mismo,
+                                sin reabrirlo. */}
+                            {siguienteInforme && ss.id === SUB_PASO_DEL_INFORME && (
+                              <div className="substep-accion">
+                                <button
+                                  type="button"
+                                  className="btn-green"
+                                  onClick={hacerInformeSiguiente}
+                                  disabled={procesandoFirma !== null}
+                                >
+                                  {procesando ? etiquetaAccion : siguienteInforme.texto}
+                                </button>
+                                <span className="substep-nota">
+                                  Uno por cada periodo que informe. El que ya firmó no cambia.
+                                </span>
+                              </div>
+                            )}
                           </FilaDeSubPaso>
                         )
                       })}
@@ -1971,6 +2104,7 @@ export default function SupervisorPanel({
           onReintentar={recargarDocumentos}
           tieneFirma={tieneFirma}
           onIrASubPaso={goToSubStep}
+          onInformeSiguiente={hacerInformeSiguiente}
         />
       )}
 
@@ -2026,28 +2160,32 @@ export default function SupervisorPanel({
         </Modal>
       )}
 
-      {datosDocumento && (
+      {datosDocumento && contrato && (
         <DatosDelDocumento
           plantilla={datosDocumento.plantilla}
-          // El contrato primero, lo escrito antes después: una corrección hecha
-          // a mano gana sobre lo que guarda el contrato, que puede ir retrasado.
-          iniciales={{
-            ...datosQueYaSabeElContrato(contrato),
-            ...datosRecordados,
-            ...borradores[datosDocumento.subStepId],
-          }}
-          tablasIniciales={{ ...tablasRecordadas, ...borradoresTablas[datosDocumento.subStepId] }}
-          onCancelar={(valores, tablas) => {
+          {...conQueAbrirElFormulario(datosDocumento)}
+          notas={
+            datosDocumento.plantilla.llevaObservaciones
+              ? (datosDocumento.notas ?? datosDocumento.borrador?.notas ?? '')
+              : undefined
+          }
+          fotos={docsContrato.filter((d) => d.tipo === 'IMAGEN')}
+          contratoId={contrato.id}
+          onGuardarBorrador={(escrito) =>
+            guardarBorradorDelDocumento(contrato.id, datosDocumento.subStepId, datosDocumento.plantilla, escrito)
+          }
+          onCancelar={(valores, tablas, notas) => {
             const d = datosDocumento
             recordarDatos(d.plantilla, valores)
             guardarBorrador(d.subStepId, d.plantilla, valores)
             recordarTablas(d.plantilla, tablas)
             guardarBorradorTablas(d.subStepId, tablas)
+            guardarBorradorDelDocumento(contrato.id, d.subStepId, d.plantilla, { datos: valores, tablas, notas })
             setDatosDocumento(null)
             setProcesandoFirma(null)
             if (d.revision) setRevisionPaso(d.revision)
           }}
-          onConfirmar={(datos, tablas) => {
+          onConfirmar={(datos, tablas, notas) => {
             const d = datosDocumento
             recordarDatos(d.plantilla, datos)
             recordarTablas(d.plantilla, tablas)
@@ -2055,8 +2193,18 @@ export default function SupervisorPanel({
             // intento vuelve a traer la factura y el periodo. Se borra al firmar.
             guardarBorrador(d.subStepId, d.plantilla, datos)
             guardarBorradorTablas(d.subStepId, tablas)
+            guardarBorradorDelDocumento(contrato.id, d.subStepId, d.plantilla, { datos, tablas, notas })
             setDatosDocumento(null)
-            ejecutarAccionSubPaso(d.stepId, d.subStepId, d.notas, { campos: datos, tablas }, d.revision)
+            ejecutarAccionSubPaso(
+              d.stepId,
+              d.subStepId,
+              notas === undefined ? d.notas : notas || undefined,
+              { campos: datos, tablas },
+              d.revision,
+              {
+                informeSiguiente: d.informeSiguiente,
+              },
+            )
           }}
         />
       )}
@@ -2071,17 +2219,34 @@ export default function SupervisorPanel({
           observaciones={revisionBorrador.observaciones}
           redactadasConIa={revisionBorrador.redactadasConIa}
           motivoNotasTalCual={revisionBorrador.motivoNotasTalCual}
+          pedidoParaWord={
+            revisionBorrador.enWord
+              ? {
+                  tipo: revisionBorrador.tipo,
+                  subetapaId: revisionBorrador.subetapaId,
+                  // Las del borrador que está leyendo, no sus notas: el Word
+                  // tiene que decir lo mismo que el PDF que revisó.
+                  notas: revisionBorrador.observaciones,
+                  datos: revisionBorrador.datos.campos,
+                  tablas: revisionBorrador.datos.tablas,
+                }
+              : null
+          }
           onFirmar={(contrasena) => {
             const r = revisionBorrador
             setRevisionBorrador(null)
             ejecutarAccionSubPaso(r.stepId, r.subStepId, r.notas, r.datos, r.revision, {
               firmar: { documentoId: r.documentoId, huella: r.huella, contrasena },
+              informeSiguiente: r.informeSiguiente,
             })
           }}
           onUsarNotas={() => {
             const r = revisionBorrador
             setRevisionBorrador(null)
-            ejecutarAccionSubPaso(r.stepId, r.subStepId, r.notas, r.datos, r.revision, { redactarConIa: false })
+            ejecutarAccionSubPaso(r.stepId, r.subStepId, r.notas, r.datos, r.revision, {
+              redactarConIa: false,
+              informeSiguiente: r.informeSiguiente,
+            })
           }}
           onCancelar={() => {
             const r = revisionBorrador

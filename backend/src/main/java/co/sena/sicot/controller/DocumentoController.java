@@ -2,15 +2,18 @@ package co.sena.sicot.controller;
 
 import co.sena.sicot.exception.BusinessException;
 import co.sena.sicot.dto.documento.AsociarSubetapaRequest;
+import co.sena.sicot.dto.documento.DatosDeDocumentosResponse;
 import co.sena.sicot.dto.documento.DocumentoResponse;
 import co.sena.sicot.dto.documento.FirmarDocumentoRequest;
 import co.sena.sicot.dto.documento.VerificacionIntegridadResponse;
 import co.sena.sicot.dto.ia.GenerarDocumentoRequest;
 import co.sena.sicot.entity.Documento;
+import co.sena.sicot.ia.GeneracionDocumentoService;
 import co.sena.sicot.ia.GeneracionRepetible;
 import co.sena.sicot.security.SecurityUtils;
 import co.sena.sicot.service.ArchivoValidator;
 import co.sena.sicot.service.AuthService;
+import co.sena.sicot.service.DatosDeDocumentosService;
 import co.sena.sicot.service.DocumentoService;
 import co.sena.sicot.service.LimitadorDeArchivos;
 import co.sena.sicot.service.NombreDeDescarga;
@@ -45,6 +48,8 @@ public class DocumentoController {
     /** Clave del Acta de Inicio en el catálogo: se rechaza al generar (ver generar). */
     private static final String ACTA_DE_INICIO = "ACTA_INICIO";
 
+    private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
     /** Estado de integridad del documento que acompaña a cada descarga. */
     static final String CABECERA_INTEGRIDAD = "X-SICOT-Integridad";
 
@@ -73,13 +78,20 @@ public class DocumentoController {
      */
     private final AuthService authService;
 
+    private final GeneracionDocumentoService generacionDocumentoService;
+    private final DatosDeDocumentosService datosDeDocumentosService;
+
     public DocumentoController(DocumentoService documentoService,
                                GeneracionRepetible generacionRepetible,
-                               LimitadorDeArchivos limitadorDeArchivos, AuthService authService) {
+                               LimitadorDeArchivos limitadorDeArchivos, AuthService authService,
+                               GeneracionDocumentoService generacionDocumentoService,
+                               DatosDeDocumentosService datosDeDocumentosService) {
         this.documentoService = documentoService;
         this.generacionRepetible = generacionRepetible;
         this.limitadorDeArchivos = limitadorDeArchivos;
         this.authService = authService;
+        this.generacionDocumentoService = generacionDocumentoService;
+        this.datosDeDocumentosService = datosDeDocumentosService;
     }
 
     @Operation(summary = "Listar documentos de un contrato")
@@ -265,15 +277,76 @@ public class DocumentoController {
     @PreAuthorize("hasAnyRole('SUPERVISOR', 'ADMINISTRADOR')")
     public ResponseEntity<co.sena.sicot.dto.documento.DocumentoGeneradoResponse> generar(
             @PathVariable Long contratoId, @Valid @RequestBody GenerarDocumentoRequest request) {
-        // El formato sigue en el catálogo (lo usan las pruebas de fidelidad del
-        // PDF y los documentos de prueba), pero desde el 15-10-2026 el acta la
-        // elabora Contratación y el supervisor la carga firmada. Generada aquí,
-        // un acta de SICOT en el paso del acta lo dejaba cerrar sin la real.
+        rechazarActaDeInicio(request);
+        return ResponseEntity.ok(generacionRepetible.generar(contratoId, request));
+    }
+
+    /**
+     * El formato sigue en el catálogo (lo usan las pruebas de fidelidad del PDF
+     * y los documentos de prueba), pero desde el 15-10-2026 el acta la elabora
+     * Contratación y el supervisor la carga firmada. Generada aquí, un acta de
+     * SICOT en el paso del acta lo dejaba cerrar sin la real.
+     */
+    private static void rechazarActaDeInicio(GenerarDocumentoRequest request) {
         if (ACTA_DE_INICIO.equals(request.tipo())) {
             throw new BusinessException("SICOT ya no arma el Acta de Inicio: la elabora la Unidad de Contratación. "
                     + "Cárguela firmada, con la evidencia de su envío, en el sub-paso del acta (paso 2).");
         }
-        return ResponseEntity.ok(generacionRepetible.generar(contratoId, request));
+    }
+
+    @Operation(summary = "Descargar en Word, sin firmar, el documento que se está preparando",
+            description = "Recibe el mismo cuerpo que POST /generar y devuelve un .docx con el mismo contenido. No "
+                    + "guarda nada ni llama a la IA: en notas van las observaciones ya revisadas, y salen tal cual. "
+                    + "Es un borrador sin validez, rotulado como tal: el documento oficial es el PDF firmado. La "
+                    + "GIL-F-010 no se entrega en Word porque es una hoja de cálculo (enWord en GET /api/ia/plantillas).")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "El borrador en Word",
+                    content = @Content(schema = @Schema(type = "string", format = "binary"))),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos, una foto que no es de este contrato o un formato que no se entrega en Word",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "No autenticado",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "Sin rol SUPERVISOR/ADMINISTRADOR",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Contrato no encontrado o sin acceso",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "429", description = "Demasiados archivos a la vez; reintente en unos segundos",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class)))
+    })
+    @PostMapping("/borrador-word")
+    @PreAuthorize("hasAnyRole('SUPERVISOR', 'ADMINISTRADOR')")
+    public ResponseEntity<byte[]> borradorEnWord(@PathVariable Long contratoId,
+                                                 @Valid @RequestBody GenerarDocumentoRequest request) {
+        rechazarActaDeInicio(request);
+        GeneracionDocumentoService.BorradorEnWord borrador = limitadorDeArchivos.ejecutar("borrador en Word",
+                () -> generacionDocumentoService.borradorEnWord(contratoId, request.tipo(), request.notas(),
+                        request.datos(), request.tablas()));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, NombreDeDescarga.cabecera(borrador.nombre(), DOCX))
+                .contentType(MediaType.parseMediaType(DOCX))
+                .body(borrador.contenido());
+    }
+
+    @Operation(summary = "Lo que ya se escribió del contrato al hacer documentos anteriores",
+            description = "Para ofrecerlo escrito en el siguiente documento, en cualquier equipo: fecha de "
+                    + "suscripción, forma de pago, póliza, rubro y el texto de las obligaciones, por clave de "
+                    + "GET /api/ia/plantillas. Se guarda al generar un documento. No incluye cédulas, cuentas "
+                    + "bancarias ni correos, que no se guardan.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Los datos recordados; vacíos si no hay",
+                    content = @Content(schema = @Schema(implementation = DatosDeDocumentosResponse.class))),
+            @ApiResponse(responseCode = "401", description = "No autenticado",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Contrato no encontrado o sin acceso",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class))),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor",
+                    content = @Content(schema = @Schema(implementation = co.sena.sicot.exception.ErrorResponse.class)))
+    })
+    @GetMapping("/datos-recordados")
+    public ResponseEntity<DatosDeDocumentosResponse> datosRecordados(@PathVariable Long contratoId) {
+        return ResponseEntity.ok(datosDeDocumentosService.leer(contratoId));
     }
 
     @Operation(summary = "Firmar un documento con la firma electrónica de la cuenta actual",

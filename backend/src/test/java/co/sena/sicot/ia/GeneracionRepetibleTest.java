@@ -6,6 +6,7 @@ import co.sena.sicot.entity.Usuario;
 import co.sena.sicot.exception.BusinessException;
 import co.sena.sicot.exception.ResourceNotFoundException;
 import co.sena.sicot.service.ContratoService;
+import co.sena.sicot.service.DatosDeDocumentosService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,8 +38,9 @@ class GeneracionRepetibleTest {
 
     private final GeneracionDocumentoService generacion = mock(GeneracionDocumentoService.class);
     private final ContratoService contratoService = mock(ContratoService.class);
+    private final DatosDeDocumentosService datosDeDocumentos = mock(DatosDeDocumentosService.class);
     private final GeneracionRepetible servicio =
-            new GeneracionRepetible(generacion, contratoService, Clock.systemUTC(), 5);
+            new GeneracionRepetible(generacion, contratoService, datosDeDocumentos, Clock.systemUTC(), 5);
 
     @BeforeEach
     void entrar() {
@@ -86,6 +88,21 @@ class GeneracionRepetibleTest {
         servicio.generar(7L, peticion(null));
 
         verificarVeces(4);
+    }
+
+    @Test
+    @DisplayName("los datos del contrato se recuerdan al generar, una vez, y no si la generación se rechaza")
+    void recuerdaLosDatosSoloDeLoQueSeGenero() {
+        given(generar()).willThrow(new co.sena.sicot.exception.BusinessException("mal escrito"))
+                .willAnswer(i -> borrador());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> servicio.generar(7L, peticion("a1")))
+                .hasMessage("mal escrito");
+        org.mockito.Mockito.verifyNoInteractions(datosDeDocumentos);
+
+        servicio.generar(7L, peticion("a2"));
+        servicio.generar(7L, peticion("a2"));
+        verify(datosDeDocumentos, times(1)).recordar(org.mockito.ArgumentMatchers.eq(7L), any(), any(), any());
     }
 
     @Test

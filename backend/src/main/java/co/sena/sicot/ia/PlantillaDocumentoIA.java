@@ -53,14 +53,21 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
      * @param largo   si es un párrafo y no un dato de una línea: el formulario
      *                le da un área de texto y admite hasta {@link #MAX_LARGO}
      *                caracteres en vez de 600.
+     * @param casilla si se responde marcándolo o no: marcado viaja como «SI» y
+     *                sin marcar no viaja.
      */
-    public record CampoDelDocumento(String clave, String etiqueta, String ejemplo, boolean opcional, boolean largo) {
+    public record CampoDelDocumento(String clave, String etiqueta, String ejemplo, boolean opcional, boolean largo,
+                                    boolean casilla) {
         public CampoDelDocumento(String clave, String etiqueta, String ejemplo) {
-            this(clave, etiqueta, ejemplo, false, false);
+            this(clave, etiqueta, ejemplo, false);
         }
 
         public CampoDelDocumento(String clave, String etiqueta, String ejemplo, boolean opcional) {
             this(clave, etiqueta, ejemplo, opcional, false);
+        }
+
+        public CampoDelDocumento(String clave, String etiqueta, String ejemplo, boolean opcional, boolean largo) {
+            this(clave, etiqueta, ejemplo, opcional, largo, false);
         }
 
         /**
@@ -71,6 +78,11 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
          */
         static CampoDelDocumento opcional(String clave, String etiqueta, String ejemplo) {
             return new CampoDelDocumento(clave, etiqueta, ejemplo, true);
+        }
+
+        /** Algo que el supervisor hizo o no hizo. */
+        static CampoDelDocumento casilla(String clave, String etiqueta) {
+            return new CampoDelDocumento(clave, etiqueta, "SI", false, false, true);
         }
     }
 
@@ -88,9 +100,21 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
      * (revisión del 30-09-2026). Las obligaciones son del contrato y SICOT no
      * las registra; las escribe el supervisor, tal como están en el contrato.
      *
-     * @param ayuda qué va en la tabla, para quien la diligencia.
+     * @param ayuda            qué va en la tabla, para quien la diligencia.
+     * @param filasSugeridas   filas con que se abre la tabla cuando no hay nada
+     *                         recordado del contrato. Solo llevan las columnas
+     *                         {@code delContrato}: lo hecho en el periodo es del
+     *                         supervisor.
+     * @param avisoDeSugeridas de dónde salen esas filas, para que las compare
+     *                         con su contrato; {@code null} si no hay.
+     * @param opcional         si, sin filas, el apartado no sale en el documento
+     *                         y no deja nada pendiente.
      */
-    public record TablaDelDocumento(String clave, String etiqueta, String ayuda, List<ColumnaDeTabla> columnas) {
+    public record TablaDelDocumento(String clave, String etiqueta, String ayuda, List<ColumnaDeTabla> columnas,
+                                    List<List<String>> filasSugeridas, String avisoDeSugeridas, boolean opcional) {
+        public TablaDelDocumento(String clave, String etiqueta, String ayuda, List<ColumnaDeTabla> columnas) {
+            this(clave, etiqueta, ayuda, columnas, List.of(), null, false);
+        }
     }
 
     /**
@@ -100,8 +124,13 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
      *                    se hizo en el periodo, su evidencia), que no se
      *                    arrastra al siguiente: arrastrarlo es firmar el
      *                    periodo pasado como si fuera este.
+     * @param admiteFotos si en la celda pueden ir fotos cargadas en el
+     *                    contrato, citadas con la marca {@code [[foto:id]]}.
      */
-    public record ColumnaDeTabla(String etiqueta, String ejemplo, boolean delContrato) {
+    public record ColumnaDeTabla(String etiqueta, String ejemplo, boolean delContrato, boolean admiteFotos) {
+        public ColumnaDeTabla(String etiqueta, String ejemplo, boolean delContrato) {
+            this(etiqueta, ejemplo, delContrato, false);
+        }
     }
 
     /**
@@ -117,7 +146,7 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
             "multas", "actaNumero", "cantidadDevolutivos", "cantidadConsumo", "saldoPorEjecutar", "valorAObligar",
             "valorTotalPagado", "valorTotalEjecutado", "cumplimientoObjeto", "mantenimiento",
             "fechaCertificadoPagos", "terminacionAnticipada", "valorFinal", "fechaTerminacionFinal", "valorActual",
-            "fechaTerminacionActual", "prorroga", "adicion", "pagosSeguridadSocial");
+            "fechaTerminacionActual", "prorroga", "adicion", "pagosSeguridadSocial", "antecedentes", "notaDeEntrada");
 
     /**
      * Un dato opcional que pasa a ser necesario según otro: el valor actual
@@ -128,14 +157,46 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
     private static final Map<String, String> DEPENDE_DE = Map.of(
             "valorActual", "adicion", "fechaTerminacionActual", "prorroga");
 
+    /**
+     * Si un contrato lleva varios documentos de este formato, cada uno con su
+     * número: solo el Informe de Supervisión, que es periódico.
+     */
+    public boolean llevaNumero() {
+        return "INFORME_SUPERVISION".equals(clave);
+    }
+
+    /** Si SICOT lo sabe escribir en Word: todos menos la GIL-F-010, que es una hoja de cálculo. */
+    public boolean seEscribeEnWord() {
+        return formato.encabezado() != Encabezado.HOJA_DE_CALCULO;
+    }
+
     public static boolean esPorDocumento(String clave) {
         return POR_DOCUMENTO.contains(clave);
+    }
+
+    /**
+     * Datos personales o bancarios: cédulas, cuentas, correos. Se piden para
+     * escribir el documento y no se guardan en ningún sitio, ni en el servidor
+     * ni en el equipo.
+     */
+    private static final java.util.Set<String> PERSONALES = java.util.Set.of(
+            "cedulaSupervisor", "cedulaRepresentante", "expedicionCedulaRepresentante", "correoContratista",
+            "tipoCuenta", "banco", "numeroCuenta", "titularCuenta");
+
+    public static boolean esPersonal(String clave) {
+        return PERSONALES.contains(clave);
     }
 
     /** La clave del dato que vuelve necesario a este, o {@code null}. */
     public static String dependeDe(String clave) {
         return DEPENDE_DE.get(clave);
     }
+
+    /**
+     * El nombre con que empieza todo Informe de Supervisión en el expediente,
+     * lleve o no su número detrás. No choca con «Informe Final de Supervisión».
+     */
+    public static final String INFORME_DE_SUPERVISION = "Informe de Supervisión";
 
     private static final String GESTION_CONTRACTUAL = "GESTIÓN CONTRACTUAL";
 
@@ -191,7 +252,57 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
     // en el otro. Los ejemplos salen del Informe Final real del Centro.
 
     private static final ColumnaDeTabla EVIDENCIA = new ColumnaDeTabla("Producto o evidencia",
-            "Acta de recibo del 15/09/2026 publicada en SECOP II", false);
+            "Acta de recibo del 15/09/2026 publicada en SECOP II", false, true);
+
+    /**
+     * Las obligaciones generales de un contrato real de bienes del Centro
+     * (CO1.PCCNTR.10057820), que son las mismas de todos los de la vigencia.
+     * Copiarlas del contrato una por una era lo más largo de hacer un informe,
+     * y son texto fijo. Se copian tal cual, salvo dos erratas evidentes
+     * («suscrición», «en los plazos establezca»).
+     */
+    private static final List<String> GENERALES_DE_2026 = List.of(
+            "Ejecutar el objeto del contrato bajo las condiciones de calidad, oportunidad y obligaciones definidas en"
+                    + " el proceso de contratación.",
+            "Cumplir con las especificaciones técnicas del objeto presentadas en la oferta.",
+            "Entregar, dentro de los tres (3) días hábiles siguientes a la suscripción del negocio jurídico, la(s)"
+                    + " garantía(s) exigida en los estudios previos en los términos establecidos.",
+            "Mantener, durante toda la vigencia del contrato, los precios incluidos en su oferta.",
+            "Obrar con lealtad y buena fe en las distintas etapas contractuales, evitando dilaciones.",
+            "Cuando se encuentre obligado, EL CONTRATISTA deberá presentar la facturación electrónica, previamente"
+                    + " validada por la DIAN, como requisito para el pago de los bienes y/o servicios contratados,"
+                    + " conforme con las disposiciones legales vigentes. Las facturas o cuentas de cobro"
+                    + " correspondientes deberán ser presentadas según la periodicidad establecida.",
+            "Responder en los plazos que establezca la entidad, los requerimientos de aclaración o de información que"
+                    + " le sean formulados.",
+            "Cumplir cabalmente con sus obligaciones frente al Sistema de Seguridad Social Integral y parafiscales"
+                    + " (Cajas de Compensación Familiar, SENA e ICBF). En el evento de no estar obligada al pago de"
+                    + " aportes parafiscales o contratación de aprendices, el contratista aportará certificación"
+                    + " suscrita por el Representante legal o la persona natural. El cumplimiento de esta obligación"
+                    + " es requisito indispensable para efectuar cualquier pago.",
+            "Controlar la ejecución del contrato, a fin de evitar la sobre ejecución de este.",
+            "Guardar la confidencialidad de toda la información que le sea entregada y que se encuentre bajo su"
+                    + " custodia o que por cualquier otra circunstancia deba conocer o manipular. El desconocimiento"
+                    + " de esta obligación acarreará consecuencias de índole civil, penal y/o disciplinariamente por"
+                    + " los perjuicios de su divulgación y/o utilización indebida que por sí o por un tercero se cause"
+                    + " a la entidad.",
+            "Informar, por escrito y dentro de los 3 días hábiles siguientes a su materialización, cualquier"
+                    + " eventualidad de fuerza mayor o caso fortuito que afecte la normal y correcta ejecución del"
+                    + " contrato.",
+            "Dar a conocer al SENA cualquier reclamación, petición, orden o similar de terceros que indirecta o"
+                    + " directamente pueda tener algún efecto sobre la ejecución del contrato o sobre sus"
+                    + " obligaciones.",
+            "No acceder a peticiones o amenazas de quienes actuando por fuera de la ley pretendan obligarlo a hacer u"
+                    + " omitir algún acto o hecho. El contratista deberá informar de tal evento al SENA, dentro de los"
+                    + " 3 días hábiles siguientes a su ocurrencia, y a las autoridades competentes para que se adopten"
+                    + " las medidas necesarias.",
+            "Restituir al SENA, al finalizar el contrato, los elementos que haya colocado a su disposición para el"
+                    + " desarrollo del objeto contractual, en caso que se hayan suministrado.",
+            "El contratista deberá garantizar, durante la ejecución del contrato, el respeto por los principios de"
+                    + " igualdad y no discriminación, así como propender, cuando resulte viable y acorde con el objeto"
+                    + " contractual, por la inclusión de personas con discapacidad en el desarrollo de las actividades"
+                    + " contratadas, en cumplimiento de lo dispuesto en el Decreto 287 de 2026.",
+            "Las demás que se estimen de acuerdo con la naturaleza de la contratación.");
 
     /**
      * Obligaciones generales del contratista (las mismas de todo contrato de
@@ -201,15 +312,17 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
      */
     private static final TablaDelDocumento OBLIGACIONES_GENERALES = new TablaDelDocumento("obligacionesGenerales",
             "Obligaciones generales del contratista",
-            "Una fila por obligación general del contrato (las mismas de todos los contratos de bienes y"
-                    + " servicios), copiada del contrato, con lo hecho en el periodo y su evidencia.",
+            "Una fila por obligación general del contrato, con lo hecho en el periodo y su evidencia. Si en el"
+                    + " periodo no hizo falta, use «No se requirió en el periodo».",
             List.of(new ColumnaDeTabla("Obligación",
                             "Ejecutar el objeto del contrato bajo las condiciones de calidad, oportunidad y"
                                     + " obligaciones definidas en el proceso de contratación.", true),
                     new ColumnaDeTabla("Actividades realizadas",
                             "El proveedor cumplió con la entrega del material solicitado, se revisó cada uno de los"
                                     + " ítems y se almacenó debidamente en su lugar respectivo.", false),
-                    EVIDENCIA));
+                    EVIDENCIA),
+            GENERALES_DE_2026.stream().map(List::of).toList(),
+            "Texto usual de los contratos de 2026; compárelo con el suyo.", false);
 
     /** Obligaciones específicas del contrato: las del Informe de Supervisión y las del Informe Final. */
     private static final TablaDelDocumento OBLIGACIONES_ESPECIFICAS = new TablaDelDocumento("obligacionesEspecificas",
@@ -240,7 +353,19 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                 "Una fila por obligación, como está en el contrato (anexo GCCON-AN-001), con cómo se cumplió.",
                 List.of(new ColumnaDeTabla("Obligación", ejemplo, true),
                         new ColumnaDeTabla("Cumplimiento", cumplimiento, false),
-                        new ColumnaDeTabla("Evidencia", "Planillas de seguridad social publicadas en SECOP II", false)));
+                        new ColumnaDeTabla("Evidencia", "Planillas de seguridad social publicadas en SECOP II", false,
+                                true)));
+    }
+
+    /**
+     * Las obligaciones ambientales en el Informe de Supervisión: un contrato
+     * de suministro no suele traerlas y el informe real no lleva el apartado,
+     * así que solo sale si se escriben.
+     */
+    private static TablaDelDocumento soloSiElContratoLasTrae(TablaDelDocumento tabla) {
+        return new TablaDelDocumento(tabla.clave(), tabla.etiqueta(),
+                "Solo si su contrato trae obligaciones ambientales. Sin filas, este apartado no sale en el informe.",
+                tabla.columnas(), tabla.filasSugeridas(), tabla.avisoDeSugeridas(), true);
     }
 
     public static final Map<String, PlantillaDocumentoIA> CATALOGO = Map.of(
@@ -261,14 +386,14 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                                     "contratista@correo.com")),
                     false),
             "INFORME_SUPERVISION", new PlantillaDocumentoIA(
-                    "INFORME_SUPERVISION", "GCCON-F-031", "Informe de Supervisión",
+                    "INFORME_SUPERVISION", "GCCON-F-031", INFORME_DE_SUPERVISION,
                     new FormatoInstitucional("GCCON-F-031", "V05", "GCCON-F-031 V05",
                             Encabezado.CLASIFICACION_EN_CELDAS, GESTION_CONTRACTUAL, "INFORME DE SUPERVISIÓN",
                             Familia.CALIBRI, 11f, LOGO_GCCON, paginaGccon(706.95f),
                             new EstiloPie(Familia.CALIBRI, 11f, 55.5f, Familia.CALIBRI, 11f, 40.1f)),
                     List.of(FECHA_SUSCRIPCION, PLAZO, FORMA_DE_PAGO, PRORROGA, ADICION, VALOR_ACTUAL,
                             FECHA_TERMINACION_ACTUAL,
-                            new CampoDelDocumento("informeNumero", "Número del informe de supervisión", "1"),
+                            new CampoDelDocumento("informeNumero", "Número del informe de supervisión", "01"),
                             new CampoDelDocumento("periodoDesde", "Inicio del periodo del informe", "01/09/2026"),
                             new CampoDelDocumento("periodoHasta", "Fin del periodo del informe", "30/09/2026"),
                             new CampoDelDocumento("aseguradora", "Aseguradora de la garantía", "SEGUROS MUNDIAL"),
@@ -286,16 +411,21 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                             new CampoDelDocumento("numeroPlanilla", "Número de la planilla de seguridad social",
                                     "9471802315"),
                             new CampoDelDocumento("fechaPlanilla", "Fecha de pago de la planilla", "10/09/2026"),
-                            MULTAS),
+                            CampoDelDocumento.opcional("notaDeEntrada",
+                                    "Nota de entrada del almacén (número y fecha)", "196130 del 20/11/2026"),
+                            MULTAS,
+                            CampoDelDocumento.casilla("antecedentes",
+                                    "¿Consultó los antecedentes del contratista?")),
                     true,
                     List.of(OBLIGACIONES_GENERALES, OBLIGACIONES_ESPECIFICAS,
                             obligacionesSiga("sigaSst", "Obligaciones de seguridad y salud en el trabajo (SIGA)",
                                     "Relación del personal que ingresa a las instalaciones con su pago de seguridad"
                                             + " social.", "El contratista suministró el pago de la seguridad social."),
-                            obligacionesSiga("sigaAmbiental", "Obligaciones ambientales (SIGA)",
+                            soloSiElContratoLasTrae(obligacionesSiga("sigaAmbiental",
+                                    "Obligaciones ambientales (SIGA)",
                                     "Acreditar un programa de recolección y gestión de residuos de los productos"
                                             + " suministrados.", "El contratista acreditó el programa en la etapa"
-                                            + " precontractual."),
+                                            + " precontractual.")),
                             AMPAROS)),
             "ACTA_RECIBO", new PlantillaDocumentoIA(
                     "ACTA_RECIBO", "GIL-F-010", "Acta de Recibo a Satisfacción de Bienes",
@@ -365,7 +495,7 @@ public record PlantillaDocumentoIA(String clave, String codigo, String nombre, F
                             new CampoDelDocumento("valorTotalPagado", "Valor total pagado", "$19.989.620,00"),
                             new CampoDelDocumento("valorTotalEjecutado", "Valor total ejecutado", "$19.989.620,00"),
                             new CampoDelDocumento("apoyoSupervision", "Apoyo a la supervisión",
-                                    "Yeison Dariel Zapata Monsalve"),
+                                    "Camila Torres"),
                             new CampoDelDocumento("fechaDesignacion", "Fecha de designación de la supervisión",
                                     "16/10/2025"),
                             new CampoDelDocumento("aseguradora", "Aseguradora de la garantía", "SEGUROS MUNDIAL"),

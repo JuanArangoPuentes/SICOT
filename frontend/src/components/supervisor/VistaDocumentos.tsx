@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { Chip, SectionHeader } from '@/components/ui'
 import { FORMAL_DOCS } from '@/data/contractFlow'
 import CargaEnSecop from './CargaEnSecop'
+import { informeSiguiente, TIPO_INFORME, ultimoInformeFirmado } from './informesDeSupervision'
 import { descargarDocumento, verificarIntegridad } from '@/services/documentoService'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
 import { describirCaptura, fechaDelCentro, formatFechaYHoraDelCentro } from '@/services/format'
@@ -173,6 +174,7 @@ export default function VistaDocumentos({
   onReintentar,
   tieneFirma,
   onIrASubPaso,
+  onInformeSiguiente,
 }: {
   contrato: ContratoResponse
   docsContrato: DocumentoResponse[]
@@ -183,6 +185,8 @@ export default function VistaDocumentos({
   onReintentar: () => void
   tieneFirma: boolean | null
   onIrASubPaso: (subStepId: string, step: number) => void
+  /** Hacer el Informe de Supervisión del periodo que sigue. Sin él no se ofrece. */
+  onInformeSiguiente?: () => void
 }) {
   const [integridad, setIntegridad] = useState<Record<number, Integridad>>({})
   const [firmaDeSicot, setFirmaDeSicot] = useState<Record<number, FirmaDeSicot>>({})
@@ -418,7 +422,14 @@ export default function VistaDocumentos({
             <span>ESTADO</span>
           </div>
           {FORMAL_DOCS.map((doc) => {
-            const generado = docsContrato.find((d) => d.generadoPorIa && d.nombre.startsWith(doc.name))
+            // Del Informe de Supervisión hay varios: con uno firmado, la fila
+            // habla del último firmado y ofrece el siguiente al lado. Mostrar
+            // el borrador del 02 escondía que el 01 ya estaba.
+            const esInforme = doc.tipo === TIPO_INFORME
+            const siguiente = esInforme ? informeSiguiente(docsContrato) : null
+            const generado =
+              (esInforme ? ultimoInformeFirmado(docsContrato) : undefined) ??
+              docsContrato.find((d) => d.generadoPorIa && d.nombre.startsWith(doc.name))
             return (
               <div
                 key={doc.subStepId}
@@ -499,12 +510,20 @@ export default function VistaDocumentos({
                         flexWrap: 'wrap',
                       }}
                     >
-                      <Chip text="Firmado" type="signed" />
+                      <Chip
+                        text={generado.numeroInforme ? `Nro. ${generado.numeroInforme} firmado` : 'Firmado'}
+                        type="signed"
+                      />
                       <SelloIntegridad
                         estado={integridad[generado.id] ?? 'CONSULTANDO'}
                         onReintentar={() => reintentarVerificacion(generado)}
                       />
                       <SelloDeSicot detalle={firmaDeSicot[generado.id]} />
+                      {siguiente && onInformeSiguiente && contrato.estado === 'ACTIVO' && (
+                        <button onClick={onInformeSiguiente} style={{ ...BOTON, whiteSpace: 'normal' }}>
+                          {siguiente.texto}
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <button onClick={() => onIrASubPaso(doc.subStepId, doc.step)} style={BOTON}>
@@ -538,16 +557,17 @@ export default function VistaDocumentos({
             DOCUMENTOS DEL CONTRATO
           </div>
           {docsContrato.map((doc) => {
-            // Solo dos estados posibles: nada en el backend asigna
-            // EstadoDocumento.RECHAZADO —no hay endpoint de aprobación ni de
-            // rechazo— así que la rama «Rechazado» que había aquí no se
-            // ejecutaba nunca. Si algún día existe ese trámite, vuelve con él y
-            // no antes: una etiqueta que ningún camino produce hace creer que la
-            // revisión de documentos ya está implementada.
-            const estado =
-              doc.estado === 'APROBADO'
-                ? { text: 'Disponible', type: 'done' as const }
-                : { text: 'Pendiente', type: 'pending' as const }
+            // Lo que se sabe de cada documento, sin más: si está firmado, si
+            // SICOT lo generó y falta firmarlo, o si se cargó. Decía
+            // «Pendiente» en una factura o una foto ya cargada, y parecía que
+            // faltaba hacer algo con ella (31-12-2026). No hay «Rechazado»:
+            // nada en el servidor asigna ese estado, y mostrarlo haría creer
+            // que la revisión de documentos ya existe.
+            const estado = doc.firmaId
+              ? { text: 'Firmado', type: 'signed' as const }
+              : doc.generadoPorIa
+                ? { text: 'Sin firmar', type: 'sugerido' as const }
+                : { text: 'Cargado', type: 'done' as const }
             return (
               <div
                 key={doc.id}

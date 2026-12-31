@@ -4,6 +4,7 @@ import co.sena.sicot.dto.documento.DocumentoResponse;
 import co.sena.sicot.dto.seguimiento.DocumentoResumen;
 import co.sena.sicot.entity.Documento;
 import co.sena.sicot.entity.enums.TipoDocumento;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -60,7 +61,9 @@ public interface DocumentoRepository extends JpaRepository<Documento, Long> {
                 d.fechaSubida,
                 d.capturaFecha,
                 d.capturaLatitud,
-                d.capturaLongitud)
+                d.capturaLongitud,
+                d.numeroInforme,
+                d.periodoHasta)
             FROM Documento d
             JOIN d.contrato c
             LEFT JOIN d.subetapa s
@@ -83,20 +86,46 @@ public interface DocumentoRepository extends JpaRepository<Documento, Long> {
      * firmada por el contratista») bloqueaba la generación, el panel no lo
      * reconocía como el acta del paso, y el sub-paso no se cerraba nunca
      * (revisión del 29-09-2026).
+     *
+     * @param numero el del Informe de Supervisión, que admite varios por
+     *               contrato (V33). Los demás documentos no llevan número, y un
+     *               documento sin número cuenta como el {@code '01'}: así un
+     *               informe firmado antes de esa versión sigue siendo el primero.
      */
-    boolean existsByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNotNull(
-            Long contratoId, Long subetapaId, String prefijoNombre);
+    @Query("""
+            SELECT CASE WHEN COUNT(d) > 0 THEN true ELSE false END
+            FROM Documento d
+            WHERE d.contrato.id = :contratoId AND d.subetapa.id = :subetapaId
+              AND d.nombre LIKE CONCAT(:prefijoNombre, '%')
+              AND d.generadoPorIa = true AND d.firmaId IS NOT NULL
+              AND COALESCE(d.numeroInforme, '01') = :numero
+            """)
+    boolean existeFirmado(@Param("contratoId") Long contratoId, @Param("subetapaId") Long subetapaId,
+                          @Param("prefijoNombre") String prefijoNombre, @Param("numero") String numero);
 
     /**
-     * El borrador sin firmar más reciente de un formato en una subetapa, entre
-     * los que generó SICOT. Sin la condición de «generado», un PDF cargado a
-     * mano cuyo nombre empezara igual («Acta de Inicio firmada por el
-     * contratista») se tomaba por borrador y la regeneración lo sobrescribía
-     * (revisión adversarial del 28-09-2026).
+     * Los borradores sin firmar de un formato en una subetapa, entre los que
+     * generó SICOT, del más reciente al más antiguo. Sin la condición de
+     * «generado», un PDF cargado a mano cuyo nombre empezara igual («Acta de
+     * Inicio firmada por el contratista») se tomaba por borrador y la
+     * regeneración lo sobrescribía (revisión adversarial del 28-09-2026).
+     *
+     * <p>Van el del mismo número y los que no tienen: un informe generado sin
+     * decir su número es el mismo que se vuelve a generar ya con él. El del
+     * número pedido va primero.
      */
-    java.util.Optional<Documento>
-            findFirstByContratoIdAndSubetapaIdAndNombreStartingWithAndGeneradoPorIaTrueAndFirmaIdIsNullOrderByFechaSubidaDesc(
-            Long contratoId, Long subetapaId, String prefijoNombre);
+    @Query("""
+            SELECT d
+            FROM Documento d
+            WHERE d.contrato.id = :contratoId AND d.subetapa.id = :subetapaId
+              AND d.nombre LIKE CONCAT(:prefijoNombre, '%')
+              AND d.generadoPorIa = true AND d.firmaId IS NULL
+              AND (d.numeroInforme = :numero OR d.numeroInforme IS NULL)
+            ORDER BY CASE WHEN d.numeroInforme IS NULL THEN 1 ELSE 0 END, d.fechaSubida DESC
+            """)
+    List<Documento> borradoresSinFirmar(@Param("contratoId") Long contratoId, @Param("subetapaId") Long subetapaId,
+                                        @Param("prefijoNombre") String prefijoNombre, @Param("numero") String numero,
+                                        Limit limite);
 
     /**
      * ¿Hay otro documento firmado con el mismo nombre en la subetapa? Lo usa

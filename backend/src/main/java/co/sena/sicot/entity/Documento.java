@@ -9,6 +9,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "documentos")
@@ -199,6 +200,18 @@ public class Documento {
     @Column(name = "captura_longitud")
     private Double capturaLongitud;
 
+    /**
+     * Número del Informe de Supervisión con dos cifras («01»), que es el único
+     * documento del que un contrato lleva varios (V33). {@code null} en los
+     * demás y en los informes anteriores a esa versión, que cuentan como el 01.
+     */
+    @Column(name = "numero_informe", length = 3)
+    private String numeroInforme;
+
+    /** Último día del periodo que cubre el informe, para proponer dónde empieza el siguiente (V33). */
+    @Column(name = "periodo_hasta")
+    private LocalDate periodoHasta;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -273,6 +286,12 @@ public class Documento {
 
     public Instant getFechaSubida() { return fechaSubida; }
     public Instant getFechaActualizacion() { return fechaActualizacion; }
+
+    public String getNumeroInforme() { return numeroInforme; }
+    public void setNumeroInforme(String numeroInforme) { this.numeroInforme = numeroInforme; }
+
+    public LocalDate getPeriodoHasta() { return periodoHasta; }
+    public void setPeriodoHasta(LocalDate periodoHasta) { this.periodoHasta = periodoHasta; }
 
     public Instant getCapturaFecha() { return capturaFecha; }
     public void setCapturaFecha(Instant capturaFecha) { this.capturaFecha = capturaFecha; }

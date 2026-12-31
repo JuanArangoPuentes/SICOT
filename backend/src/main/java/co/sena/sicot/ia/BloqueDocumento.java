@@ -167,10 +167,21 @@ public sealed interface BloqueDocumento {
     /**
      * Una celda.
      *
-     * @param gris fondo #D9D9D9, el de los encabezados de tabla de los formatos.
+     * @param gris  fondo #D9D9D9, el de los encabezados de tabla de los formatos.
+     * @param fotos fotografías que van debajo del texto, dentro de la celda: así
+     *              pega las suyas el Centro en «PRODUCTO O EVIDENCIA».
      */
     record Celda(List<Tramo> tramos, int columnas, int filas, Alineacion alineacion, boolean gris,
-                 boolean centrarVertical) {
+                 boolean centrarVertical, List<Foto> fotos) {
+        public Celda(List<Tramo> tramos, int columnas, int filas, Alineacion alineacion, boolean gris,
+                     boolean centrarVertical) {
+            this(tramos, columnas, filas, alineacion, gris, centrarVertical, List.of());
+        }
+
+        public Celda conFotos(List<Foto> otras) {
+            return new Celda(tramos, columnas, filas, alineacion, gris, centrarVertical, otras);
+        }
+
         public static Celda de(String texto) {
             return new Celda(List.of(Tramo.normal(texto == null ? "" : texto)), 1, 1, Alineacion.IZQUIERDA, false, true);
         }
@@ -180,16 +191,16 @@ public sealed interface BloqueDocumento {
         }
 
         public Celda abarcando(int columnas, int filas) {
-            return new Celda(tramos, columnas, filas, alineacion, gris, centrarVertical);
+            return new Celda(tramos, columnas, filas, alineacion, gris, centrarVertical, fotos);
         }
 
         public Celda alineada(Alineacion otra) {
-            return new Celda(tramos, columnas, filas, otra, gris, centrarVertical);
+            return new Celda(tramos, columnas, filas, otra, gris, centrarVertical, fotos);
         }
 
         public Celda enNegrita() {
             return new Celda(tramos.stream().map(t -> new Tramo(t.texto(), Estilo.NEGRITA)).toList(), columnas, filas,
-                    alineacion, gris, centrarVertical);
+                    alineacion, gris, centrarVertical, fotos);
         }
 
         /**
@@ -201,14 +212,35 @@ public sealed interface BloqueDocumento {
          * formatos del SENA llevan de verdad.
          */
         public Celda conFondoGris() {
-            return new Celda(tramos, columnas, filas, alineacion, true, centrarVertical);
+            return new Celda(tramos, columnas, filas, alineacion, true, centrarVertical, fotos);
+        }
+    }
+
+    /**
+     * Una fotografía ya reducida para el documento.
+     *
+     * @param jpeg  los bytes de la imagen, en JPEG.
+     * @param ancho y {@code alto}: su tamaño en píxeles, para conservar la proporción.
+     */
+    record Foto(byte[] jpeg, int ancho, int alto) {
+        /** Alto máximo de una foto en la celda: dos fotos verticales y su texto caben en una página. */
+        private static final float ALTO_MAXIMO = 170f;
+
+        /** Ancho y alto en puntos con que cabe en una celda de ese ancho útil, sin deformarse. */
+        public float[] enPuntos(float anchoUtil) {
+            float escala = Math.min(anchoUtil / ancho, ALTO_MAXIMO / alto);
+            return new float[]{ancho * escala, alto * escala};
         }
     }
 
     enum DisposicionFirmas {
         /** Columnas lado a lado sin bordes (GCCON-F-018: supervisor y contratista). */
         COLUMNAS,
-        /** Tabla con bordes de dos columnas (GCCON-F-031: supervisor y apoyo). */
+        /**
+         * Recuadros con bordes, uno por firmante y de media página de ancho
+         * (GCCON-F-031: supervisor y, si lo hay, apoyo). La firma va dentro del
+         * recuadro, encima del nombre.
+         */
         TABLA,
         /** Un firmante centrado en la hoja, en negrita (certificado ESUCON). */
         CENTRADA,

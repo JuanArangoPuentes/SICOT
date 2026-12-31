@@ -74,7 +74,7 @@ class OrdenDelSupervisorTest {
         return new DocumentoResponse(id, 1L, subetapaId, null, null, null, nombre, TipoDocumento.PDF,
                 fechaFirma == null ? EstadoDocumento.PENDIENTE : EstadoDocumento.APROBADO, 1000L, true,
                 fechaFirma == null ? null : "FIRMA-1", fechaFirma, null, null, "Alex Zapata", Instant.now(), null,
-                null, null);
+                null, null, null, null);
     }
 
     private Optional<ChatResponse> interpretar(String pregunta) {

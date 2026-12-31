@@ -170,11 +170,7 @@ final class FuentesDelDocumento {
 
     static BufferedImage imagen(Imagen imagen) {
         return IMAGENES.computeIfAbsent(imagen, i -> {
-            String ruta = switch (i) {
-                case VERDE -> "documentos/logo-sena-verde.png";
-                case VERDE_ACTA_DE_INICIO -> "documentos/logo-sena-acta-de-inicio.png";
-                case NEGRO -> "documentos/logo-sena-negro.png";
-            };
+            String ruta = rutaDelLogo(i);
             try {
                 BufferedImage img = ImageIO.read(new ByteArrayInputStream(leer(ruta)));
                 if (img == null) {
@@ -185,6 +181,19 @@ final class FuentesDelDocumento {
                 throw new UncheckedIOException(e);
             }
         });
+    }
+
+    /** El PNG del logo tal cual, para {@link WordInstitucional}. */
+    static byte[] bytesDelLogo(Imagen imagen) {
+        return leer(rutaDelLogo(imagen));
+    }
+
+    private static String rutaDelLogo(Imagen imagen) {
+        return switch (imagen) {
+            case VERDE -> "documentos/logo-sena-verde.png";
+            case VERDE_ACTA_DE_INICIO -> "documentos/logo-sena-acta-de-inicio.png";
+            case NEGRO -> "documentos/logo-sena-negro.png";
+        };
     }
 
     private static byte[] leer(String ruta) {

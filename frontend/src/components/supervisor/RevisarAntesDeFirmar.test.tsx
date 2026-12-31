@@ -4,6 +4,7 @@ import RevisarAntesDeFirmar from './RevisarAntesDeFirmar'
 
 vi.mock('@/services/documentoService', () => ({
   verBorrador: vi.fn(),
+  descargarBorradorEnWord: vi.fn(),
 }))
 
 /**
@@ -115,6 +116,25 @@ describe('RevisarAntesDeFirmar', () => {
     expect(screen.getByTestId('redaccion-revisada').querySelectorAll('mark').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Usar mis notas tal cual' }))
     expect(onUsarNotas).toHaveBeenCalledTimes(1)
+  })
+
+  // El Centro corrige sus informes en Word antes de firmar (31-12-2026).
+  it('descarga el borrador en Word con lo mismo que se está revisando, y dice que no es el oficial', async () => {
+    const { descargarBorradorEnWord } = await servicio()
+    descargarBorradorEnWord.mockResolvedValue('navegador')
+    const pedido = { tipo: 'INFORME_SUPERVISION', subetapaId: 27, notas: 'Se recibió todo.' }
+    const m = montar({ pedidoParaWord: pedido })
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Descargar en Word (sin firmar)' })))
+
+    expect(descargarBorradorEnWord).toHaveBeenCalledWith(1, pedido, 'Acta de Inicio — CTMA-2026-0184')
+    expect(screen.getByRole('status')).toHaveTextContent(/lo que cambie en él no pasa a SICOT/i)
+    expect(m.onFirmar).not.toHaveBeenCalled()
+  })
+
+  it('si el formato no se entrega en Word, no lo ofrece', () => {
+    montar()
+    expect(screen.queryByRole('button', { name: /word/i })).not.toBeInTheDocument()
   })
 
   it('«Cancelar» cierra sin firmar', () => {

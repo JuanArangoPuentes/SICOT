@@ -26,7 +26,8 @@
 
 import { useState, type CSSProperties } from 'react'
 import { Field, Modal } from '@/components/ui'
-import { verBorrador } from '@/services/documentoService'
+import { descargarBorradorEnWord, verBorrador } from '@/services/documentoService'
+import type { GenerarDocumentoRequest } from '@/services/api/types'
 import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
 import { marcarLoQueNoEstaEn, type Tramo } from './diferenciasDeRedaccion'
 
@@ -74,6 +75,7 @@ export default function RevisarAntesDeFirmar({
   observaciones,
   redactadasConIa,
   motivoNotasTalCual,
+  pedidoParaWord = null,
   onFirmar,
   onUsarNotas,
   onCancelar,
@@ -93,6 +95,11 @@ export default function RevisarAntesDeFirmar({
   redactadasConIa: boolean
   /** Por qué van las notas tal cual cuando se pidió la redacción. */
   motivoNotasTalCual: string | null
+  /**
+   * El pedido con que se armó este borrador, para descargarlo en Word. null si
+   * el formato no se entrega en Word (la GIL-F-010 es una hoja de cálculo).
+   */
+  pedidoParaWord?: GenerarDocumentoRequest | null
   /**
    * Reautenticación al firmar (revisión del 16-12-2026): la sesión abierta
    * demuestra quién entró hace hasta 8 horas, no quién está frente al
@@ -128,6 +135,24 @@ export default function RevisarAntesDeFirmar({
       .finally(() => setAbriendo(false))
   }
 
+  const [enWord, setEnWord] = useState(false)
+  const descargarEnWord = () => {
+    if (enWord || !pedidoParaWord) return
+    setEnWord(true)
+    setAvisoBorrador(null)
+    setErrorBorrador(null)
+    descargarBorradorEnWord(contratoId, pedidoParaWord, nombreArchivo)
+      .then((resultado) => {
+        if (resultado === 'cancelado') return
+        setAvisoBorrador(
+          'El borrador en Word quedó guardado. Lo que cambie en él no pasa a SICOT: para corregir el documento, ' +
+            'pulse «Cancelar» y corrija los datos aquí.',
+        )
+      })
+      .catch((err) => setErrorBorrador(motivoDelFalloDeDescarga(err, 'el borrador en Word')))
+      .finally(() => setEnWord(false))
+  }
+
   const bloque = {
     fontSize: 13,
     lineHeight: 1.55,
@@ -153,6 +178,16 @@ export default function RevisarAntesDeFirmar({
       >
         {abriendo ? 'Abriendo el borrador…' : 'Ver borrador completo (PDF)'}
       </button>
+      {pedidoParaWord && (
+        <button
+          className="btn-ghost"
+          style={{ width: '100%', padding: '10px 0', fontSize: 13, marginBottom: 12 }}
+          onClick={descargarEnWord}
+          disabled={enWord}
+        >
+          {enWord ? 'Preparando el Word…' : 'Descargar en Word (sin firmar)'}
+        </button>
+      )}
       {avisoBorrador && (
         <p role="status" style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px', lineHeight: 1.5 }}>
           {avisoBorrador}

@@ -74,6 +74,33 @@ es la «CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA» (fiscales, penales,
 disciplinarios y de medidas correctivas), como en la V05 real; la V04 traía
 ahí una «JUSTIFICACIÓN PARA LA MODIFICACIÓN» que la V05 ya no tiene.
 
+El 31-12-2026 se comparó página por página con ese informe real y quedó así:
+
+- **Apoyo a la supervisión.** Si el contrato lo tiene, firma en el segundo
+  recuadro y sale en «Elaboró». En SICOT solo firma el supervisor: el recuadro
+  del apoyo va en blanco para su firma.
+- **Porcentaje de ejecución.** Se corta en dos decimales, no se redondea: con
+  $856,44 de saldo dice 99,99 %, no 100 %.
+- **Obligaciones generales.** El formulario propone las 16 usuales de los
+  contratos del Centro de 2026, solo su texto. El supervisor las compara con
+  las suyas; lo hecho y la evidencia los escribe él.
+- **Obligación sin actividad.** Si la actividad dice «No se requirió…» o «No
+  aplica…», la evidencia vacía queda en blanco, como en el real. Si hubo
+  actividad y falta la evidencia, sigue diciendo «[dato pendiente]».
+- **Fotos.** La columna de evidencia lleva fotos ya cargadas en el contrato:
+  hasta 2 por fila y 8 por informe. Se reducen al tamaño de la celda y se
+  les quita la información oculta, como las coordenadas; el original queda en
+  Documentos.
+- **Obligaciones ambientales.** El apartado sale solo si el contrato las trae.
+- **Varios informes por contrato.** Cada uno se distingue por su número. No se
+  puede firmar dos veces el mismo número; el siguiente propone como inicio el
+  día después del periodo anterior.
+
+Diferencias que quedan a propósito: SICOT numera los apartados del 1 al 8 (el
+real salta del 2 al 3.1 por un descuido), marca «Pública», quita la mención a
+la interventoría, escribe la fecha de suscripción en cifras y no deja filas
+vacías en las tablas.
+
 **GIL-F-010 Acta de Recibo.** Es una hoja de Excel, no un documento de Word:
 se dibuja casilla por casilla (`HojaActaDeRecibo`) con la geometría medida en
 la impresión real (Excel la imprime al 55 %). SICOT la dibuja al 60 % y
@@ -138,11 +165,11 @@ presentar tal como salía. Qué tablas pide cada formato está en
   que la obligación viene en el contrato («3. Entregar…») se quita, porque la
   tabla ya numera sus filas.
 - El texto de cada obligación es del contrato: el panel lo ofrece ya escrito
-  en el siguiente documento de ese contrato, también después de cerrar
-  SICOT (se guarda en el equipo, porque son cláusulas públicas del contrato
-  en SECOP II, no datos personales). Lo hecho en el periodo y su evidencia
-  no: ofrecer la evidencia del mes pasado invita a firmarla como si fuera de
-  este.
+  en el siguiente documento de ese contrato, también en otro equipo (desde el
+  31-12-2026 lo guarda el servidor, en `datos_de_documentos`). Lo hecho en el
+  periodo y su evidencia no: ofrecer la evidencia del mes pasado invita a
+  firmarla como si fuera de este. Las cédulas y los datos de la cuenta
+  bancaria no se guardan.
 
 ## Lo que SICOT añade, y lo dice
 
@@ -153,6 +180,11 @@ presentar tal como salía. Qué tablas pide cada formato está en
   formato). Los que deje vacíos salen como «[dato pendiente: …]» en **rojo**,
   que es la convención de los propios formatos para lo que falta diligenciar
   (GCCON-F-031, Generalidad 9).
+- Un **borrador en Word** de los documentos GCCON y de la Certificación
+  (`WordInstitucional`), con los mismos bloques del PDF, para corregirlo con el
+  apoyo antes de firmar. No se guarda en el contrato y su pie dice «BORRADOR SIN
+  FIRMA Y SIN VALIDEZ»: el oficial es el PDF firmado. La GIL-F-010 no lo tiene,
+  porque es una hoja de cálculo.
 - Al firmar, un recuadro con «Firmado electrónicamente en SICOT», el nombre,
   el código de la firma y la fecha y hora, en el hueco de firma que el PDF
   reservó (propiedad `SICOT-AnclaFirma`). La huella SHA-256 se calcula después

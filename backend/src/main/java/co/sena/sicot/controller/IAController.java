@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.IntStream;
 
 @RestController
 @RequestMapping("/api/ia")
@@ -111,15 +112,26 @@ public class IAController {
                         p.campos().stream()
                                 .map(c -> new PlantillaDocumentoResponse.Campo(c.clave(), c.etiqueta(), c.ejemplo(),
                                         c.opcional(), PlantillaDocumentoIA.dependeDe(c.clave()),
-                                        PlantillaDocumentoIA.esPorDocumento(c.clave()), c.largo()))
+                                        PlantillaDocumentoIA.esPorDocumento(c.clave()), c.largo(), c.casilla(),
+                                        PlantillaDocumentoIA.esPersonal(c.clave())))
                                 .toList(),
                         p.tablas().stream()
                                 .map(t -> new PlantillaDocumentoResponse.Tabla(t.clave(), t.etiqueta(), t.ayuda(),
                                         t.columnas().stream()
                                                 .map(col -> new PlantillaDocumentoResponse.Columna(col.etiqueta(),
-                                                        col.ejemplo(), col.delContrato()))
-                                                .toList()))
-                                .toList()))
+                                                        col.ejemplo(), col.delContrato(), col.admiteFotos()))
+                                                .toList(),
+                                        conTodasSusCeldas(t), t.avisoDeSugeridas(), t.opcional()))
+                                .toList(),
+                        p.seEscribeEnWord()))
+                .toList();
+    }
+
+    /** Las filas sugeridas con una celda por columna, que es como las espera el formulario. */
+    private static List<List<String>> conTodasSusCeldas(PlantillaDocumentoIA.TablaDelDocumento tabla) {
+        return tabla.filasSugeridas().stream()
+                .map(fila -> IntStream.range(0, tabla.columnas().size())
+                        .mapToObj(i -> i < fila.size() ? fila.get(i) : "").toList())
                 .toList();
     }
 }
