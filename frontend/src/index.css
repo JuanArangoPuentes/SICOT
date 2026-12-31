@@ -1253,6 +1253,72 @@ input[type='radio'] {
 .volver-al-contrato {
   display: none;
 }
+
+/* La columna del Copiloto. */
+.copiloto-avatar {
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.copiloto-avatar-grande {
+  width: 32px;
+  height: 32px;
+  margin-top: 0;
+  border-radius: 9px;
+}
+.cerrar-copiloto {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cerrar-copiloto:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+.sugerencias-del-copiloto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+}
+.sugerencia-del-copiloto {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    border-color 0.12s;
+}
+.sugerencia-del-copiloto:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent-dim);
+}
+.sugerencia-del-copiloto:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 @media (max-width: 980px) {
   .volver-al-contrato {
     display: inline-flex;

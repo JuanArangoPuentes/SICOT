@@ -153,6 +153,7 @@ import { diasEnPalabras, diasHasta, formatFecha, vigenciaEnPalabras } from '@/se
 
 /** Lo que el supervisor dio en el formulario de datos: los datos sueltos y las filas de las tablas. */
 type DatosParaGenerar = { campos: Record<string, string>; tablas: TablasDelDocumento }
+type PreguntaAlCopiloto = { contratoId: number; texto: string; idSolicitud: string; espera: AbortController }
 
 /**
  * Por debajo de este ancho el Copiloto no cabe al lado del contrato y es una
@@ -370,8 +371,8 @@ export default function SupervisorPanel({
   const agregarAlChat = (...nuevos: ChatMsg[]) => setChatMsgs((prev) => [...prev, ...nuevos])
   const [chatInput, setChatInput] = useState('')
   // true mientras se espera la respuesta real del Copiloto IA (Ollama) —
-  // puede tardar, así que se deshabilita el envío en vez de dejar que se
-  // acumulen preguntas superpuestas.
+  // puede tardar, así que se deshabilita el envío (no el campo) en vez de dejar
+  // que se acumulen preguntas superpuestas.
   const [pensando, setPensando] = useState(false)
   // Lo que el Copiloto lleva escrito de la respuesta en curso (respuesta en
   // vivo). Vacío mientras el modelo todavía lee el contrato.
@@ -389,6 +390,10 @@ export default function SupervisorPanel({
     setRespuestaEnCurso('')
   }
   const revisionEnCurso = useRef<string | null>(null)
+  // La pregunta que espera respuesta, para poder dejar de esperarla, y la última
+  // que se dejó: si se repite tal cual, recoge la respuesta que ya iba en camino.
+  const preguntaEnCurso = useRef<PreguntaAlCopiloto | null>(null)
+  const preguntaDejada = useRef<PreguntaAlCopiloto | null>(null)
   const [revisando, setRevisando] = useState(false)
   // Mientras SICOT espera a la IA —una pregunta o revisión del Copiloto, o
   // generar o firmar un documento: el sub-paso ocupado sin formulario ni
@@ -1114,19 +1119,61 @@ export default function SupervisorPanel({
     setPensando(true)
     // Uno por pregunta, creado fuera de la petición para que el reintento
     // lleve el mismo: así el servidor reconoce la pregunta y no lanza otra
-    // inferencia mientras la del primer intento sigue en la CPU.
-    const idSolicitud = idDeSolicitud()
+    // inferencia mientras la del primer intento sigue en la CPU. Lo mismo si es
+    // la que acaba de dejar de esperar: recoge la respuesta que ya iba en camino.
+    const dejada = preguntaDejada.current
+    const idSolicitud =
+      dejada?.contratoId === contrato.id && dejada.texto === texto ? dejada.idSolicitud : idDeSolicitud()
+    preguntaDejada.current = null
+    const espera = new AbortController()
+    const senal = espera.signal
+    preguntaEnCurso.current = { contratoId: contrato.id, texto, idSolicitud, espera }
+    // Dejada de esperar, ya no pinta nada: puede haber otra en curso.
+    const siSeEspera = (hacer: () => void) => {
+      if (!senal.aborted) hacer()
+    }
     try {
       const respuesta = await repetirSiSeCorta(
-        () => preguntarCopilotoEnVivo(contrato.id, texto, chatMsgs, { idSolicitud }, setRespuestaEnCurso),
-        { alCortarsePorSegundoPlano: avisarQueSeRepite, alCortarseLaConexion: avisarQueSeReintenta },
+        () =>
+          preguntarCopilotoEnVivo(contrato.id, texto, chatMsgs, { idSolicitud, senal }, (t) =>
+            siSeEspera(() => setRespuestaEnCurso(t)),
+          ),
+        {
+          alCortarsePorSegundoPlano: () => siSeEspera(avisarQueSeRepite),
+          alCortarseLaConexion: () => siSeEspera(avisarQueSeReintenta),
+        },
       )
-      agregarAlChat(mensajeDelCopiloto(respuesta))
+      siSeEspera(() => agregarAlChat(mensajeDelCopiloto(respuesta)))
     } catch (e) {
-      agregarAlChat({ role: 'ai', text: `No pude responder: ${porQueNoRespondio(e)}` })
+      siSeEspera(() => agregarAlChat({ role: 'ai', text: `No pude responder: ${porQueNoRespondio(e)}` }))
     } finally {
-      dejarDePensar()
+      siSeEspera(() => {
+        preguntaEnCurso.current = null
+        dejarDePensar()
+      })
     }
+  }
+
+  // Una pregunta abierta sobre un contrato recién abierto tarda minutos en un
+  // equipo sin tarjeta gráfica, y hasta el 31-12-2026 no había cómo salirse:
+  // el campo, las sugerencias y el botón de iniciar el paso quedaban bloqueados
+  // hasta que respondiera o fallara.
+  const dejarDeEsperar = () => {
+    const pregunta = preguntaEnCurso.current
+    if (!pregunta) return
+    preguntaEnCurso.current = null
+    preguntaDejada.current = pregunta
+    pregunta.espera.abort()
+    dejarDePensar()
+    const alCampo = chatInput.trim() === ''
+    if (alCampo) setChatInput(pregunta.texto)
+    agregarAlChat({
+      role: 'ai',
+      origen: 'sistema',
+      text: alCampo
+        ? 'Listo, no espero más esa respuesta. Su pregunta quedó en el campo de abajo por si quiere volver a enviarla o cambiarla.'
+        : 'Listo, no espero más esa respuesta. Puede enviar la que está escribiendo.',
+    })
   }
 
   const sendChat = () => {
@@ -1889,6 +1936,7 @@ export default function SupervisorPanel({
               onCerrar={() => setCopilotoAbierto(false)}
               onCambiarEntrada={setChatInput}
               onEnviar={sendChat}
+              onDejarDeEsperar={dejarDeEsperar}
               onSugerencia={quickChat}
               onIniciarPaso={handleIniciarPaso}
               revisando={revisando}

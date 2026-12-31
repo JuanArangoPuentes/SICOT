@@ -256,3 +256,23 @@ describe('mantenerPantallaEncendida · el puente nativo del APK', () => {
     expect(mantener).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('dejar de esperar una petición', () => {
+  /**
+   * Quien pulsa «Dejar de esperar» después de haber salido y vuelto a SICOT no
+   * sufrió un corte del teléfono: repetirle la petición sería no hacerle caso.
+   */
+  it('un aborto sale tal cual aunque la página se haya ocultado, sin repetir ni avisar', async () => {
+    const aborto = new DOMException('Dejada de esperar', 'AbortError')
+    const alCortarse = vi.fn()
+    const peticion = vi.fn(async () => {
+      ponerVisibilidad('hidden')
+      ponerVisibilidad('visible')
+      throw aborto
+    })
+
+    await expect(repetirAlVolverSiSeCorta(peticion, alCortarse)).rejects.toBe(aborto)
+    expect(peticion).toHaveBeenCalledTimes(1)
+    expect(alCortarse).not.toHaveBeenCalled()
+  })
+})

@@ -225,7 +225,7 @@ export default function EvidenciaFotografica({ contratoId, subetapaApiId, codigo
       )}
 
       {estado.fase === 'error' && (
-        <span style={{ fontSize: 11.5, color: 'var(--danger, #c0392b)' }}>{estado.mensaje}</span>
+        <span style={{ fontSize: 11.5, color: 'var(--alert-critica)' }}>{estado.mensaje}</span>
       )}
 
       {!subetapaApiId && estado.fase !== 'vacio' && (

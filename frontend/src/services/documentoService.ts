@@ -204,7 +204,7 @@ export function preguntarCopiloto(
   contratoId: number,
   pregunta: string,
   historial?: ChatMsg[],
-  opciones?: { idSolicitud?: string; revisarPaso?: number },
+  opciones?: OpcionesDeLaPregunta,
 ): Promise<ChatResponse> {
   const cuerpo: ChatRequest = {
     pregunta,
@@ -218,6 +218,7 @@ export function preguntarCopiloto(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(cuerpo),
+    signal: opciones?.senal,
   })
 }
 
@@ -245,7 +246,7 @@ export async function preguntarCopilotoEnVivo(
   contratoId: number,
   pregunta: string,
   historial: ChatMsg[] | undefined,
-  opciones: { idSolicitud?: string; revisarPaso?: number } | undefined,
+  opciones: OpcionesDeLaPregunta | undefined,
   alEscribir: (textoHastaAhora: string) => void,
 ): Promise<ChatResponse> {
   const cuerpo: ChatRequest = {
@@ -261,6 +262,7 @@ export async function preguntarCopilotoEnVivo(
     res = await apiFetchRespuesta(`/api/contratos/${contratoId}/copiloto/chat/en-vivo`, {
       method: 'POST',
       body: JSON.stringify(cuerpo),
+      signal: opciones?.senal,
     })
   } catch (e) {
     // Un servidor de antes del 18-10-2026 no tiene la ruta en vivo.
@@ -313,6 +315,17 @@ export async function preguntarCopilotoEnVivo(
   // Se cerró sin el evento final: la conexión se cortó por el camino. Sale
   // como fallo de red para que se repita con el mismo idSolicitud.
   throw new TypeError('La respuesta en vivo del Copiloto se cortó antes de terminar.')
+}
+
+export type OpcionesDeLaPregunta = {
+  idSolicitud?: string
+  revisarPaso?: number
+  /**
+   * Para dejar de esperar la respuesta: al abortarla, la promesa se rechaza con
+   * `AbortError`. El servidor la sigue preparando y la guarda unos minutos por
+   * `idSolicitud`, así que repetir la misma pregunta la recoge.
+   */
+  senal?: AbortSignal
 }
 
 type EventoEnVivo =

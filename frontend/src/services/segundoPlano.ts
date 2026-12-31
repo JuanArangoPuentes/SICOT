@@ -197,6 +197,9 @@ export async function repetirAlVolverSiSeCorta<T>(peticion: () => Promise<T>, al
   return await vigilada(peticion)
 }
 
+/** ¿La petición terminó porque quien la hizo dejó de esperarla (`AbortSignal`)? */
+const esAborto = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
+
 /** La petición, pero si falla sin respuesta del servidor después de ocultarse la página, lanza CortadaPorSegundoPlano. */
 async function vigilada<T>(peticion: () => Promise<T>): Promise<T> {
   const vigia = vigilarSegundoPlano()
@@ -204,7 +207,8 @@ async function vigilada<T>(peticion: () => Promise<T>): Promise<T> {
     return await peticion()
   } catch (e) {
     // Un ApiError es una respuesta del servidor: a esa no la cortó el teléfono.
-    if (!(e instanceof ApiError) && vigia.seOculto()) throw new CortadaPorSegundoPlano()
+    // Y un aborto lo pidió quien esperaba: repetírselo sería no hacerle caso.
+    if (!(e instanceof ApiError) && !esAborto(e) && vigia.seOculto()) throw new CortadaPorSegundoPlano()
     throw e
   } finally {
     vigia.terminar()

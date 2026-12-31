@@ -12,7 +12,7 @@
 // confirmar. Ese estado gobierna también el recorrido de etapas, así que vive
 // en el panel y esta columna solo lo presenta.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AvatarIcon, IconArrowRight, IconChevron } from '@/components/icons'
 import type { ChatMsg, Step } from '@/types/domain'
 import type { AccionCopiloto, ContratoResponse } from '@/services/api/types'
@@ -34,6 +34,37 @@ export type RevisionPaso = {
   cierraElPaso?: boolean
 }
 
+/** Cuánto lleva pensando antes de explicar por qué puede tardar: una respuesta normal llega antes. */
+const EXPLICAR_LA_DEMORA_S = 6
+
+/** Los segundos que lleva la espera en curso; 0 si no hay ninguna. */
+function useSegundosEsperando(esperando: boolean): number {
+  const [segundos, setSegundos] = useState(0)
+  useEffect(() => {
+    if (!esperando) return
+    const inicio = Date.now()
+    const reloj = setInterval(() => setSegundos(Math.floor((Date.now() - inicio) / 1000)), 1000)
+    return () => {
+      clearInterval(reloj)
+      setSegundos(0)
+    }
+  }, [esperando])
+  return segundos
+}
+
+const enMinutos = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`)
+
+function Burbuja({ avatarId, children }: { avatarId: string; children: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+      <div className="copiloto-avatar" aria-hidden="true">
+        <AvatarIcon id={avatarId} size={13} />
+      </div>
+      {children}
+    </div>
+  )
+}
+
 export default function PanelCopiloto({
   prefs,
   contrato,
@@ -53,6 +84,7 @@ export default function PanelCopiloto({
   onIniciarPaso,
   onConfirmarRevision,
   onCancelarRevision,
+  onDejarDeEsperar,
   onAccion,
 }: {
   prefs: { avatarId: string; avatarName: string }
@@ -78,12 +110,15 @@ export default function PanelCopiloto({
   onIniciarPaso: (stepId: number) => void
   onConfirmarRevision: () => void
   onCancelarRevision: () => void
+  /**
+   * Detener la respuesta de una pregunta. Durante la revisión de un paso no se
+   * ofrece: ahí se deja de esperar confirmando o cancelando.
+   */
+  onDejarDeEsperar?: () => void
   /** El supervisor pulsó el botón de la acción que ofrecía una respuesta. */
   onAccion: (accion: AccionCopiloto) => void
 }) {
-  // Las sugerencias son preguntas: con una revisión del paso abierta van al
-  // chat igual que cualquier pregunta escrita, sin tomarse por la descripción.
-  const bloqueado = pensando
+  const segundos = useSegundosEsperando(pensando)
 
   // Si el sub-paso lleva documento, confirmar también lo firma: el botón lo
   // dice, para que nadie firme un acta sin saberlo. Y dice si se confirma sin
@@ -130,64 +165,33 @@ export default function PanelCopiloto({
         background: 'var(--bg-rail)',
       }}
     >
-      <div
-        style={{
-          padding: '12px 16px',
-          borderBottom: '1px solid var(--border)',
-          flexShrink: 0,
-        }}
-      >
+      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+        {/* Donde el Copiloto tapa el contrato, volver a él tiene que decirse con
+            todas las letras: el botón de ocultar es un icono arriba a la
+            derecha, y quien no lo reconozca se queda sin el contrato. */}
+        <button type="button" className="btn-ghost volver-al-contrato" onClick={onCerrar}>
+          <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}>
+            <IconArrowRight size={13} />
+          </span>
+          Volver al contrato
+        </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: '50%',
-              color: 'var(--accent)',
-              background: 'var(--bg-card)',
-              border: '1.5px solid var(--accent)',
-              boxShadow: '0 0 0 3px var(--accent-soft)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
+          <div className="copiloto-avatar copiloto-avatar-grande" aria-hidden="true">
             <AvatarIcon id={prefs.avatarId} size={18} />
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>{prefs.avatarName}</span>
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--on-accent)',
-                  background: 'var(--accent)',
-                  padding: '1px 6px',
-                  borderRadius: 3,
-                }}
-              >
-                Activo
-              </span>
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>{prefs.avatarName}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
               Asistente contractual · {contrato.numeroContrato}
             </div>
           </div>
           <div style={{ flex: 1 }} />
           <button
             type="button"
+            className="cerrar-copiloto"
             onClick={onCerrar}
             title="Ocultar el panel del Copiloto"
             aria-label="Ocultar el panel del Copiloto"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              padding: 4,
-              display: 'flex',
-            }}
           >
             <IconChevron size={15} />
           </button>
@@ -213,135 +217,118 @@ export default function PanelCopiloto({
           gap: 10,
         }}
       >
-        {chatMsgs.map((m, i) => (
-          <div
-            key={i}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: m.role === 'user' ? 'flex-end' : 'flex-start',
-            }}
-          >
-            {m.role === 'ai' ? (
-              <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-                <div
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: '50%',
-                    background: 'var(--accent-soft)',
-                    border: '1px solid var(--accent-line)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    marginTop: 2,
-                    color: 'var(--accent)',
-                  }}
-                >
-                  <AvatarIcon id={prefs.avatarId} size={13} />
-                </div>
-                <div className="copiloto-msg" style={{ maxWidth: '92%' }}>
-                  {m.text}
-                </div>
-              </div>
-            ) : (
-              <div className="user-msg" style={{ maxWidth: '88%' }}>
-                {m.text}
-              </div>
-            )}
-            {/* Lo que el servidor armó sin modelo no se presenta como IA. */}
-            {m.origen === 'sistema' && (
-              <div
-                title="SICOT la armó con los datos del contrato y el procedimiento, sin el modelo de IA"
-                style={{ paddingLeft: 30, marginTop: 3, fontSize: 10, color: 'var(--text-muted)' }}
-              >
-                Respuesta del sistema
-              </div>
-            )}
-            {/* La acción no se ejecuta al llegar la respuesta: solo si el
-                supervisor pulsa el botón. */}
-            {m.accion && (
-              <div style={{ paddingLeft: 30, marginTop: 6 }}>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => m.accion && onAccion(m.accion)}
-                  style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                >
-                  {m.accion.etiqueta} <IconArrowRight size={11} />
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-
-        {pensando && respuestaEnCurso && (
-          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }} aria-live="polite">
+        {/* La conversación terminada es lo que se anuncia a un lector de
+            pantalla. La respuesta que se está escribiendo va aparte y sin
+            anunciar: con ella dentro, cada palabra nueva volvía a leer el
+            texto desde el principio. */}
+        <div
+          role="log"
+          aria-label="Conversación con el Copiloto"
+          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+        >
+          {chatMsgs.map((m, i) => (
             <div
+              key={i}
               style={{
-                width: 24,
-                height: 24,
-                borderRadius: '50%',
-                background: 'var(--accent-soft)',
-                border: '1px solid var(--accent-line)',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                marginTop: 2,
-                color: 'var(--accent)',
+                flexDirection: 'column',
+                alignItems: m.role === 'user' ? 'flex-end' : 'flex-start',
               }}
             >
-              <AvatarIcon id={prefs.avatarId} size={13} />
+              {m.role === 'ai' ? (
+                <Burbuja avatarId={prefs.avatarId}>
+                  <div className="copiloto-msg" style={{ maxWidth: '92%' }}>
+                    {m.text}
+                  </div>
+                </Burbuja>
+              ) : (
+                <div className="user-msg" style={{ maxWidth: '88%' }}>
+                  {m.text}
+                </div>
+              )}
+              {/* Lo que el servidor armó sin modelo no se presenta como IA. */}
+              {m.origen === 'sistema' && (
+                <div
+                  title="SICOT la armó con los datos del contrato y el procedimiento, sin el modelo de IA"
+                  style={{ paddingLeft: 30, marginTop: 3, fontSize: 11, color: 'var(--text-muted)' }}
+                >
+                  Respuesta del sistema
+                </div>
+              )}
+              {/* La acción no se ejecuta al llegar la respuesta: solo si el
+                  supervisor pulsa el botón. */}
+              {m.accion && (
+                <div style={{ paddingLeft: 30, marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => m.accion && onAccion(m.accion)}
+                    style={{
+                      padding: '7px 13px',
+                      fontSize: 12.5,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    {m.accion.etiqueta} <IconArrowRight size={11} />
+                  </button>
+                </div>
+              )}
             </div>
+          ))}
+        </div>
+
+        {pensando && respuestaEnCurso && (
+          <Burbuja avatarId={prefs.avatarId}>
             <div className="copiloto-msg" data-testid="respuesta-en-curso" style={{ maxWidth: '92%' }}>
               {respuestaEnCurso}
               <span style={{ color: 'var(--text-muted)' }}> ▍</span>
             </div>
-          </div>
+          </Burbuja>
         )}
 
         {pensando && !respuestaEnCurso && (
-          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-            <div
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: '50%',
-                background: 'var(--accent-soft)',
-                border: '1px solid var(--accent-line)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 12,
-                flexShrink: 0,
-                marginTop: 2,
-                color: 'var(--accent)',
-              }}
-            >
-              ★
-            </div>
-            <div
-              className="copiloto-msg"
-              style={{
-                maxWidth: '92%',
-                fontStyle: 'italic',
-                color: 'var(--text-muted)',
-              }}
-            >
+          <Burbuja avatarId={prefs.avatarId}>
+            <div className="copiloto-msg" style={{ maxWidth: '92%', color: 'var(--text-secondary)' }}>
+              <span role="status">Pensando…</span>
+              {segundos > 0 && (
+                <span aria-hidden="true" style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                  {' '}
+                  {enMinutos(segundos)}
+                </span>
+              )}
               {/* En un teléfono, apagarse la pantalla o cambiar de aplicación
                   corta la petición: SICOT pide la pantalla encendida, pero no
                   todos los WebView lo permiten. */}
-              Pensando… la primera respuesta sobre un contrato puede tardar uno o varios minutos según el equipo del
-              servidor; las siguientes, segundos. Mantenga SICOT abierto, con la pantalla encendida, hasta que responda.
+              {segundos >= EXPLICAR_LA_DEMORA_S && (
+                <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  La primera respuesta sobre un contrato puede tardar uno o varios minutos, según el equipo del
+                  servidor; las siguientes, segundos. Puede seguir trabajando en el contrato mientras tanto. En el
+                  teléfono, deje SICOT en pantalla.
+                </div>
+              )}
             </div>
+          </Burbuja>
+        )}
+
+        {pensando && !revisando && onDejarDeEsperar && (
+          <div style={{ paddingLeft: 30 }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={onDejarDeEsperar}
+              style={{ padding: '7px 13px', fontSize: 12.5 }}
+            >
+              Dejar de esperar
+            </button>
           </div>
         )}
 
         {!tutorialMode && !pensando && !revisionPaso && activeStep && (
           <div style={{ paddingLeft: 30 }}>
             <button
+              type="button"
               className="btn-green"
               onClick={() => onIniciarPaso(activeStep.id)}
               style={{
@@ -352,7 +339,8 @@ export default function PanelCopiloto({
                 gap: 7,
               }}
             >
-              Iniciar Paso {activeStep.id} <IconArrowRight size={12} />
+              {activeStep.subSteps.some((ss) => ss.completed) ? 'Continuar el Paso' : 'Iniciar Paso'} {activeStep.id}{' '}
+              <IconArrowRight size={12} />
             </button>
           </div>
         )}
@@ -372,47 +360,38 @@ export default function PanelCopiloto({
             }}
           >
             {(!pensando || revisando) && (
-              <button className="btn-green" onClick={onConfirmarRevision} style={{ padding: '8px 16px', fontSize: 13 }}>
+              <button
+                type="button"
+                className="btn-green"
+                onClick={onConfirmarRevision}
+                style={{ padding: '8px 16px', fontSize: 13 }}
+              >
                 {etiquetaConfirmar}
               </button>
             )}
-            <button className="btn-ghost" onClick={onCancelarRevision} style={{ padding: '8px 16px', fontSize: 13 }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={onCancelarRevision}
+              style={{ padding: '8px 16px', fontSize: 13 }}
+            >
               Cancelar, quiero revisar algo antes
             </button>
           </div>
         )}
       </div>
 
-      {/* Sugerencias rápidas */}
-      <div
-        style={{
-          padding: '8px 12px',
-          borderTop: '1px solid var(--border)',
-          display: 'flex',
-          gap: 6,
-          flexWrap: 'wrap',
-          flexShrink: 0,
-        }}
-      >
+      {/* Sugerencias rápidas. Son preguntas: con una revisión del paso abierta
+          van al chat igual que cualquiera escrita, sin tomarse por la
+          descripción. */}
+      <div className="sugerencias-del-copiloto" role="group" aria-label="Preguntas de un toque">
         {sugerencias.map(({ label, question }) => (
           <button
             key={label}
+            type="button"
+            className="sugerencia-del-copiloto"
             onClick={() => onSugerencia(question)}
-            disabled={bloqueado}
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border)',
-              borderRadius: 20,
-              padding: '4px 10px',
-              fontSize: 11,
-              color: 'var(--text-secondary)',
-              cursor: bloqueado ? 'default' : 'pointer',
-              opacity: bloqueado ? 0.5 : 1,
-              fontFamily: 'var(--font-ui)',
-              transition: 'border-color 0.15s',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--accent-dim)')}
-            onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
+            disabled={pensando}
           >
             {label}
           </button>
@@ -434,38 +413,33 @@ export default function PanelCopiloto({
           value={chatInput}
           onChange={(e) => onCambiarEntrada(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') onEnviar()
+            // Mientras piensa se puede ir escribiendo la siguiente, pero no
+            // mandarla: se atiende una a la vez.
+            if (e.key === 'Enter' && !pensando) onEnviar()
           }}
           placeholder={
-            pensando
-              ? 'Esperando respuesta del Copiloto…'
-              : revisionPaso && !revisionPaso.listaParaConfirmar
-                ? 'Describa qué hizo o verificó en este paso...'
+            revisionPaso && !revisionPaso.listaParaConfirmar && !pensando
+              ? 'Describa qué hizo o verificó en este paso…'
+              : pensando
+                ? 'Puede ir escribiendo la siguiente…'
                 : // Solo lo que de verdad se atiende: preguntas, y las órdenes de
                   // ir a una pantalla que el servidor resuelve sin el modelo.
                   'Pregunte, o pida «llévame al paso 3»…'
           }
-          disabled={pensando}
           // Sin etiqueta visible: el lector de pantalla necesita un nombre, y el
           // placeholder cambia según el momento (no sirve de etiqueta).
           aria-label="Mensaje para el Copiloto"
-          style={{ flex: 1, padding: '9px 12px', opacity: pensando ? 0.6 : 1 }}
+          style={{ flex: 1, minWidth: 0, padding: '9px 12px' }}
         />
         <button
+          type="button"
           className="btn-green"
           onClick={onEnviar}
           // Botón de solo icono: sin esto, un lector de pantalla lo anuncia como
           // «botón» a secas (visto en el APK el 24-09-2026).
           aria-label="Enviar al Copiloto"
           disabled={pensando}
-          style={{
-            padding: '8px 14px',
-            fontSize: 13,
-            opacity: pensando ? 0.6 : 1,
-            cursor: pensando ? 'default' : 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-          }}
+          style={{ padding: '8px 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center' }}
         >
           <IconArrowRight size={14} />
         </button>

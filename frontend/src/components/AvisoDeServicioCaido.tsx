@@ -38,7 +38,7 @@ const FRANJA: CSSProperties = {
   flexShrink: 0,
   fontSize: 12.5,
   color: 'var(--text-primary)',
-  background: 'var(--surface-2)',
+  background: 'var(--bg-elevated)',
   borderBottom: '1px solid var(--alert-leve)',
 }
 

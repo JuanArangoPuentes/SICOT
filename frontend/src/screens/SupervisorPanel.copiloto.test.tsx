@@ -152,7 +152,6 @@ async function volverASicot() {
 /** El chat mientras espera al modelo: «Pensando…» a la vista y nada con qué lanzar otra pregunta. */
 function expectEsperandoAlCopiloto() {
   expect(screen.getByText(/pensando…/i)).toBeInTheDocument()
-  expect(screen.getByRole('textbox', { name: /mensaje para el copiloto/i })).toBeDisabled()
   expect(screen.getByRole('button', { name: /enviar al copiloto/i })).toBeDisabled()
 }
 
@@ -284,6 +283,65 @@ describe('SupervisorPanel — Copiloto con la conexión cortada', () => {
     await act(async () => reintento.resolver({ respuesta: 'Parece completo; puede cerrar el paso.' }))
     expect(screen.getByText('Parece completo; puede cerrar el paso.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Confirmar Paso 1 como completado' })).toBeInTheDocument()
+  })
+})
+
+/**
+ * Hasta el 31-12-2026 no había cómo salirse de una pregunta: el campo, las
+ * sugerencias y el botón de iniciar el paso quedaban bloqueados hasta que el
+ * modelo respondiera o fallara, minutos en un equipo sin tarjeta gráfica.
+ */
+describe('SupervisorPanel — dejar de esperar una respuesta', () => {
+  const campo = () => screen.getByRole('textbox', { name: /mensaje para el copiloto/i })
+  const dejarDeEsperar = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dejar de esperar' }))
+    })
+
+  it('devuelve la pregunta al campo, corta la petición y no pinta la respuesta que llegue tarde', async () => {
+    const lenta = respuestaPendiente()
+    vi.mocked(preguntarCopiloto).mockReturnValueOnce(lenta.promesa)
+    await montar()
+
+    await escribirAlCopiloto('¿Qué hago si la madera llega húmeda?')
+    await dejarDeEsperar()
+
+    expect(vi.mocked(preguntarCopiloto).mock.calls[0][3]?.senal?.aborted).toBe(true)
+    expect(screen.queryByText(/pensando…/i)).not.toBeInTheDocument()
+    expect(campo()).toHaveValue('¿Qué hago si la madera llega húmeda?')
+    expect(screen.getByRole('button', { name: /enviar al copiloto/i })).toBeEnabled()
+
+    await act(async () => lenta.resolver({ respuesta: 'Rechácela y pida reposición.' }))
+    expect(screen.queryByText('Rechácela y pida reposición.')).not.toBeInTheDocument()
+  })
+
+  it('si la repite tal cual recoge la que iba en camino; si la cambia, es otra', async () => {
+    vi.mocked(preguntarCopiloto)
+      .mockReturnValueOnce(respuestaPendiente().promesa)
+      .mockResolvedValueOnce({ respuesta: 'Rechácela y pida reposición.' })
+      .mockResolvedValueOnce({ respuesta: 'Déjelo escrito en el acta.' })
+    await montar()
+
+    await escribirAlCopiloto('¿Qué hago si la madera llega húmeda?')
+    await dejarDeEsperar()
+    await escribirAlCopiloto('¿Qué hago si la madera llega húmeda?')
+    expect(screen.getByText('Rechácela y pida reposición.')).toBeInTheDocument()
+    await escribirAlCopiloto('¿Y si llega rota?')
+
+    const [dejada, repetida, otra] = vi.mocked(preguntarCopiloto).mock.calls.map((c) => c[3]?.idSolicitud)
+    expect(repetida).toBe(dejada)
+    expect(otra).not.toBe(dejada)
+  })
+
+  it('no pisa lo que ya estaba escribiendo', async () => {
+    vi.mocked(preguntarCopiloto).mockReturnValueOnce(respuestaPendiente().promesa)
+    await montar()
+
+    await escribirAlCopiloto('¿Qué hago si la madera llega húmeda?')
+    fireEvent.change(campo(), { target: { value: '¿Qué me falta en este paso?' } })
+    await dejarDeEsperar()
+
+    expect(campo()).toHaveValue('¿Qué me falta en este paso?')
   })
 })
 

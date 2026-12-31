@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import PanelCopiloto, { type RevisionPaso } from './PanelCopiloto'
 import type { AccionCopiloto, ContratoResponse } from '@/services/api/types'
 
@@ -167,15 +167,40 @@ describe('PanelCopiloto — la conversación', () => {
   })
 
   /** Mientras piensa no se puede escribir encima ni lanzar otra pregunta. */
-  it('mientras piensa bloquea el campo, el envío y las sugerencias', () => {
-    montar(null, { pensando: true, sugerencias: [{ label: 'Pólizas', question: '¿Qué pólizas tiene?' }] })
+  it('mientras piensa deja escribir la siguiente, pero no mandarla', () => {
+    const onEnviar = vi.fn()
+    const onCambiarEntrada = vi.fn()
+    montar(null, {
+      pensando: true,
+      onEnviar,
+      onCambiarEntrada,
+      sugerencias: [{ label: 'Pólizas', question: '¿Qué pólizas tiene?' }],
+    })
 
     const campo = screen.getByRole('textbox', { name: 'Mensaje para el Copiloto' })
-    expect(campo).toBeDisabled()
-    expect(campo).toHaveAttribute('placeholder', 'Esperando respuesta del Copiloto…')
+    expect(campo).toHaveAttribute('placeholder', 'Puede ir escribiendo la siguiente…')
+    fireEvent.change(campo, { target: { value: '¿Y la factura?' } })
+    expect(onCambiarEntrada).toHaveBeenCalledWith('¿Y la factura?')
+    fireEvent.keyDown(campo, { key: 'Enter' })
+    expect(onEnviar).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Enviar al Copiloto' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Pólizas' })).toBeDisabled()
-    expect(screen.getByText(/Pensando… la primera respuesta sobre un contrato/)).toBeInTheDocument()
+  })
+
+  it('«Dejar de esperar» sale con una pregunta en curso, y no con la revisión del paso', () => {
+    const onDejarDeEsperar = vi.fn()
+    montar(null, { pensando: true, onDejarDeEsperar })
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar de esperar' }))
+    expect(onDejarDeEsperar).toHaveBeenCalledTimes(1)
+  })
+
+  it('durante la revisión del paso se sale confirmando o cancelando, no con «Dejar de esperar»', () => {
+    montar(
+      { stepId: 1, subStepId: '1.6', listaParaConfirmar: false },
+      { pensando: true, revisando: true, onDejarDeEsperar: vi.fn() },
+    )
+    expect(screen.queryByRole('button', { name: 'Dejar de esperar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /sin esperar la revisión/i })).toBeInTheDocument()
   })
 
   it('muestra lo que lleva escrito de la respuesta en curso en vez de «Pensando…»', () => {
@@ -217,6 +242,13 @@ describe('PanelCopiloto — empezar y revisar un paso', () => {
     expect(onIniciarPaso).toHaveBeenCalledWith(3)
   })
 
+  it('en un paso ya empezado dice continuar, no iniciar', () => {
+    const cerrado = { id: '3.1', label: 'Entrega en bodega', responsible: 'Supervisor', document: '', completed: true }
+    montar(null, { activeStep: { ...paso, subSteps: [cerrado] } })
+
+    expect(screen.getByRole('button', { name: 'Continuar el Paso 3' })).toBeInTheDocument()
+  })
+
   it('en el recorrido guiado no ofrece iniciar el paso', () => {
     montar(null, { activeStep: { ...paso, subSteps: [] }, tutorialMode: true })
 
@@ -233,7 +265,7 @@ describe('PanelCopiloto — empezar y revisar un paso', () => {
 
     expect(screen.getByRole('textbox', { name: 'Mensaje para el Copiloto' })).toHaveAttribute(
       'placeholder',
-      'Describa qué hizo o verificó en este paso...',
+      'Describa qué hizo o verificó en este paso…',
     )
     expect(screen.queryByRole('button', { name: /iniciar paso/i })).not.toBeInTheDocument()
 
@@ -241,5 +273,35 @@ describe('PanelCopiloto — empezar y revisar un paso', () => {
     fireEvent.click(screen.getByRole('button', { name: /cancelar, quiero revisar algo antes/i }))
     expect(onConfirmarRevision).toHaveBeenCalledOnce()
     expect(onCancelarRevision).toHaveBeenCalledOnce()
+  })
+})
+
+/**
+ * En un equipo sin tarjeta gráfica la primera respuesta sobre un contrato puede
+ * tardar minutos. «Pensando…» a secas, sin nada que se mueva, no se distingue de
+ * una pantalla trabada (revisión del 31-12-2026).
+ */
+describe('PanelCopiloto — la espera se ve', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('cuenta el tiempo y, si se alarga, dice por qué', () => {
+    vi.useFakeTimers()
+    montar(null, { pensando: true })
+    expect(screen.getByRole('status')).toHaveTextContent('Pensando…')
+    expect(screen.queryByText(/puede tardar uno o varios minutos/i)).not.toBeInTheDocument()
+
+    act(() => vi.advanceTimersByTime(3_000))
+    expect(screen.getByText('3 s')).toBeInTheDocument()
+
+    act(() => vi.advanceTimersByTime(72_000))
+    expect(screen.getByText('1 min 15 s')).toBeInTheDocument()
+    expect(screen.getByText(/puede tardar uno o varios minutos/i)).toBeInTheDocument()
+  })
+
+  it('donde el Copiloto tapa el contrato, volver a él se dice con todas las letras', () => {
+    const onCerrar = vi.fn()
+    montar(null, { onCerrar })
+    fireEvent.click(screen.getByRole('button', { name: 'Volver al contrato' }))
+    expect(onCerrar).toHaveBeenCalledTimes(1)
   })
 })
