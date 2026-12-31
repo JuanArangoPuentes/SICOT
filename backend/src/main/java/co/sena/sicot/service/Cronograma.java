@@ -33,6 +33,14 @@ import java.time.temporal.ChronoUnit;
  * institucional. Los mensajes lo declaran explícitamente: inventar una regla
  * normativa que nadie aprobó sería peor que no estimar nada.
  *
+ * <h2>Un plazo vencido manda sobre la brecha</h2>
+ * La fracción de plazo se topa en 1: pasada la fecha de fin deja de crecer, y
+ * con ella la brecha. Un contrato vencido hace cuarenta días con 18 de sus 21
+ * sub-pasos cerrados daba 14 puntos y salía «A tiempo», mientras la bandeja
+ * tenía una alerta alta por el mismo vencimiento (revisión del 31-12-2026).
+ * Por eso, vencido y con sub-pasos abiertos, el semáforo es rojo sin mirar la
+ * brecha.
+ *
  * @param semaforo         lectura de un vistazo
  * @param fraccionDePlazo  parte del plazo ya transcurrida (0..1), o {@code null}
  *                         si faltan fechas
@@ -90,11 +98,13 @@ public record Cronograma(
             return new Cronograma(Semaforo.SIN_DATOS, plazo, avance, null, etapaActual, null, null,
                     plazo == null
                             ? "El contrato no tiene fechas de inicio y fin completas, así que no se puede estimar su cronograma."
-                            : "El contrato no tiene subetapas registradas, así que no se puede estimar su avance.");
+                            : "El contrato no tiene sub-pasos registrados, así que no se puede estimar su avance.");
         }
 
         double brecha = plazo - avance;
-        Semaforo semaforo = brecha >= BRECHA_ROJA ? Semaforo.ROJO
+        long porCerrar = subetapasTotales - subetapasCompletadas;
+        long diasVencido = porCerrar > 0 ? Math.max(0, ChronoUnit.DAYS.between(fechaFin, hoy)) : 0;
+        Semaforo semaforo = diasVencido > 0 || brecha >= BRECHA_ROJA ? Semaforo.ROJO
                 : brecha >= BRECHA_AMARILLA ? Semaforo.AMARILLO
                 : Semaforo.VERDE;
 
@@ -105,12 +115,28 @@ public record Cronograma(
 
         return new Cronograma(semaforo, plazo, avance, brecha, etapaActual, cierreEsperado, diasDeAtraso,
                 redactar(semaforo, plazo, avance, brecha, subetapasTotales, subetapasCompletadas,
-                        etapaActual, cierreEsperado, diasDeAtraso));
+                        etapaActual, cierreEsperado, diasDeAtraso, diasVencido));
     }
 
-    /** {@code true} cuando el atraso amerita dejar constancia y no solo pintarlo. */
+    /**
+     * El cronograma de un contrato que hoy no se está ejecutando: suspendido,
+     * en borrador, finalizado o cancelado. El supervisor no puede avanzar un
+     * contrato suspendido, y pintarlo de rojo le cobraría un atraso que no es
+     * suyo. No es «va bien»: es que no se evalúa, y el mensaje dice por qué.
+     */
+    public static Cronograma sinEvaluar(Integer etapaActual, String motivo) {
+        return new Cronograma(Semaforo.SIN_DATOS, null, null, null, etapaActual, null, null, motivo);
+    }
+
+    /**
+     * {@code true} cuando el atraso amerita dejar constancia y no solo pintarlo.
+     *
+     * <p>Mira la brecha y no el color: el rojo de un plazo vencido ya deja su
+     * propia constancia con {@code AvisoDeContratoVencido}, y dos alertas del
+     * mismo hecho serían ruido en la bandeja.
+     */
     public boolean mereceAlerta() {
-        return semaforo == Semaforo.ROJO;
+        return brecha != null && brecha >= BRECHA_ROJA;
     }
 
     /**
@@ -153,8 +179,14 @@ public record Cronograma(
 
     private static String redactar(Semaforo semaforo, double plazo, double avance, double brecha,
                                    long totales, long completadas,
-                                   Integer etapaActual, LocalDate cierreEsperado, Integer diasDeAtraso) {
-        String base = "El contrato lleva el %.0f%% del plazo consumido y el %.0f%% del flujo completado (%d de %d subetapas)."
+                                   Integer etapaActual, LocalDate cierreEsperado, Integer diasDeAtraso,
+                                   long diasVencido) {
+        // Lo primero que se lee es lo que manda: con el plazo vencido, el resto
+        // de la frase es contexto.
+        String vencimiento = diasVencido == 0 ? "" : "El plazo venció hace %s y %s. ".formatted(
+                diasVencido == 1 ? "1 día" : diasVencido + " días",
+                totales - completadas == 1 ? "falta 1 sub-paso" : "faltan " + (totales - completadas) + " sub-pasos");
+        String base = "El contrato lleva el %.0f%% del plazo consumido y el %.0f%% del flujo completado (%d de %d sub-pasos)."
                 .formatted(plazo * 100, avance * 100, completadas, totales);
 
         String detalleEtapa = "";
@@ -171,9 +203,17 @@ public record Cronograma(
         }
 
         String juicio = switch (semaforo) {
-            case ROJO -> " Va con un atraso de %.0f puntos: revise el avance de las etapas pendientes.".formatted(brecha * 100);
+            // Vencido, los puntos de brecha ya no dicen nada: el plazo se topó
+            // en el 100 % y lo que falta es cerrar o prorrogar.
+            case ROJO -> diasVencido > 0
+                    ? " Revise con Gestión si corresponde una prórroga o el cierre."
+                    : " Va con un atraso de %.0f puntos: revise el avance de las etapas pendientes.".formatted(brecha * 100);
             case AMARILLO -> " Va algo por detrás del plazo (%.0f puntos).".formatted(brecha * 100);
-            case VERDE -> " El avance acompaña al plazo.";
+            // «Debía cerrarse hace 40 días. El avance acompaña al plazo» eran dos
+            // frases que se contradecían.
+            case VERDE -> diasDeAtraso != null && diasDeAtraso > 0
+                    ? " El avance general acompaña al plazo, aunque esta etapa va más despacio de lo estimado."
+                    : " El avance acompaña al plazo.";
             case SIN_DATOS -> "";
         };
 
@@ -181,7 +221,7 @@ public record Cronograma(
         // atraso: si solo apareciera en los casos malos, la lectura buena se
         // interpretaría como un dato oficial. No existe un plazo por etapa
         // aprobado por el SENA, y el sistema no debe aparentar que sí.
-        return base + detalleEtapa + juicio
+        return vencimiento + base + detalleEtapa + juicio
                 + " (Estimación calculada con las fechas del contrato; no hay un plazo oficial por etapa.)";
     }
 }

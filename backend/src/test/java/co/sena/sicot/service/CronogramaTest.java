@@ -1,5 +1,7 @@
 package co.sena.sicot.service;
 
+import co.sena.sicot.automatizacion.FotoDelContrato;
+import co.sena.sicot.entity.enums.EstadoContrato;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -122,6 +124,73 @@ class CronogramaTest {
 
         assertThat(c.fraccionDePlazo()).isZero();
         assertThat(c.semaforo()).isEqualTo(Cronograma.Semaforo.VERDE);
+    }
+
+    /**
+     * La brecha se topa con el plazo: 18 de 21 sub-pasos daban 14 puntos y un
+     * contrato vencido hace 40 días salía «A tiempo» (revisión del 31-12-2026).
+     */
+    @Test
+    void unPlazoVencidoConSubPasosAbiertosEsRojoAunqueFaltePoco() {
+        Cronograma c = Cronograma.calcular(HOY.minusDays(340), HOY.minusDays(40), 21, 18, 6, SEIS_ETAPAS, HOY);
+
+        assertThat(c.semaforo()).isEqualTo(Cronograma.Semaforo.ROJO);
+        assertThat(c.mensaje())
+                .startsWith("El plazo venció hace 40 días y faltan 3 sub-pasos.")
+                .doesNotContain("acompaña al plazo");
+        // La constancia del vencimiento la deja AvisoDeContratoVencido: una
+        // segunda alerta por el mismo hecho sería ruido.
+        assertThat(c.mereceAlerta()).isFalse();
+    }
+
+    @Test
+    void elDiaDeLaFechaDeFinTodaviaNoEstaVencido() {
+        Cronograma ultimoDia = Cronograma.calcular(HOY.minusDays(100), HOY, 21, 20, 6, SEIS_ETAPAS, HOY);
+        Cronograma alDiaSiguiente = Cronograma.calcular(HOY.minusDays(101), HOY.minusDays(1), 21, 20, 6,
+                SEIS_ETAPAS, HOY);
+
+        assertThat(ultimoDia.semaforo()).isEqualTo(Cronograma.Semaforo.VERDE);
+        assertThat(alDiaSiguiente.semaforo()).isEqualTo(Cronograma.Semaforo.ROJO);
+        assertThat(alDiaSiguiente.mensaje()).startsWith("El plazo venció hace 1 día y falta 1 sub-paso.");
+    }
+
+    @Test
+    void unContratoVencidoConTodoCerradoNoEstaAtrasado() {
+        Cronograma c = Cronograma.calcular(HOY.minusDays(100), HOY.minusDays(10), 21, 21, null, SEIS_ETAPAS, HOY);
+
+        assertThat(c.semaforo()).isEqualTo(Cronograma.Semaforo.VERDE);
+        assertThat(c.mensaje()).doesNotContain("venció");
+    }
+
+    /** «Debía cerrarse hace 10 días. El avance acompaña al plazo» se contradecía. */
+    @Test
+    void enVerdeConLaEtapaPasadaDeFechaNoDiceQueTodoAcompanaAlPlazo() {
+        // 60 % del plazo y 50 % de avance: 10 puntos. La etapa 3 cerraba al 50 %.
+        Cronograma c = Cronograma.calcular(HOY.minusDays(60), HOY.plusDays(40), 20, 10, 3, SEIS_ETAPAS, HOY);
+
+        assertThat(c.semaforo()).isEqualTo(Cronograma.Semaforo.VERDE);
+        assertThat(c.diasDeAtraso()).isPositive();
+        assertThat(c.mensaje()).contains("aunque esta etapa va más despacio de lo estimado");
+    }
+
+    /**
+     * Un contrato que no se está ejecutando no se evalúa: durante una
+     * suspensión el supervisor no puede avanzar y no se le cobra el atraso.
+     */
+    @Test
+    void soloSeEvaluaElCronogramaDeUnContratoActivo() {
+        for (EstadoContrato estado : EstadoContrato.values()) {
+            Cronograma c = new FotoDelContrato(1L, "CO1.PCCNTR.1", "Objeto", HOY.minusDays(90), HOY.minusDays(10),
+                    estado, "Ana", "ana@ejemplo.test", 21, 2, 2, SEIS_ETAPAS).cronograma(HOY);
+
+            if (estado == EstadoContrato.ACTIVO) {
+                assertThat(c.semaforo()).isEqualTo(Cronograma.Semaforo.ROJO);
+            } else {
+                assertThat(c.semaforo()).as(estado.name()).isEqualTo(Cronograma.Semaforo.SIN_DATOS);
+                assertThat(c.mensaje()).startsWith("El contrato está ").contains("cronograma");
+                assertThat(c.mereceAlerta()).isFalse();
+            }
+        }
     }
 
     /**

@@ -130,6 +130,14 @@ class CronogramaIntegrationTest extends PruebaDeIntegracion {
                 .andReturn().getResponse().getContentAsString();
         long contratoId = objectMapper.readTree(creado).get("id").asLong();
 
+        // En borrador no se evalúa, y el mensaje dice eso y no que falten fechas.
+        mockMvc.perform(get("/api/contratos/{id}/cronograma", contratoId)
+                        .header("Authorization", "Bearer " + gestion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.semaforo").value("SIN_DATOS"))
+                .andExpect(jsonPath("$.mensaje").value(org.hamcrest.Matchers.containsString("en borrador")));
+
+        activar(contratoId, gestion);
         mockMvc.perform(get("/api/contratos/{id}/cronograma", contratoId)
                         .header("Authorization", "Bearer " + gestion))
                 .andExpect(status().isOk())
@@ -174,12 +182,16 @@ class CronogramaIntegrationTest extends PruebaDeIntegracion {
                 .andReturn().getResponse().getContentAsString();
         long contratoId = objectMapper.readTree(creado).get("id").asLong();
 
+        activar(contratoId, gestion);
+        return contratoId;
+    }
+
+    private void activar(long contratoId, String gestion) throws Exception {
         mockMvc.perform(patch("/api/contratos/{id}/estado", contratoId)
                         .header("Authorization", "Bearer " + gestion)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"estado\":\"ACTIVO\"}"))
                 .andExpect(status().isOk());
-        return contratoId;
     }
 
     private String login(String email, String password) throws Exception {

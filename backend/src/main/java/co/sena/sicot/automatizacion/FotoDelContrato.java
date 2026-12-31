@@ -81,8 +81,23 @@ public record FotoDelContrato(
      * sistema: el mismo que alimenta el panel del supervisor. Antes esta
      * información se calculaba dos veces con criterios distintos, y SICOT podía
      * contradecirse a sí mismo sobre si un contrato iba atrasado.
+     *
+     * <p>Solo se evalúa un contrato activo. La regla está aquí y no en cada
+     * pantalla para que el supervisor, el Administrador y el Copiloto lean lo
+     * mismo: durante una suspensión la tarjeta del Administrador se ponía roja
+     * y las cifras de arriba no contaban ese contrato.
      */
     public Cronograma cronograma(LocalDate hoy) {
+        String motivo = estado == null ? null : switch (estado) {
+            case ACTIVO -> null;
+            case SUSPENDIDO -> "El contrato está suspendido: el cronograma no se evalúa hasta que se reanude.";
+            case BORRADOR -> "El contrato está en borrador: el cronograma se evalúa cuando Gestión lo active.";
+            case FINALIZADO -> "El contrato está finalizado: el cronograma ya no se evalúa.";
+            case CANCELADO -> "El contrato está cancelado: el cronograma ya no se evalúa.";
+        };
+        if (motivo != null) {
+            return Cronograma.sinEvaluar(etapaActual, motivo);
+        }
         return Cronograma.calcular(fechaInicio, fechaFin, subetapasTotales, subetapasCompletadas,
                 etapaActual, totalEtapas, hoy);
     }
