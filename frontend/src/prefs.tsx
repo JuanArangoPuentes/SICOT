@@ -49,6 +49,26 @@ export interface Prefs {
 export const MODOS_AVATAR = ['ghost', 'follower'] as const
 export type ModoAvatar = (typeof MODOS_AVATAR)[number]
 
+/**
+ * Los tamaños de letra que se ofrecen. El valor es el del texto normal en
+ * píxeles; la interfaz entera se amplía en esa proporción sobre 15.
+ *
+ * Hasta el 31-12-2026 era una barra de 12 a 18 que casi no movía nada: solo
+ * cambiaba el tamaño heredado, y casi todos los textos fijan el suyo.
+ */
+export const TAMANOS_DE_LETRA = [
+  { valor: 15, nombre: 'Normal' },
+  { valor: 17, nombre: 'Grande' },
+  { valor: 19, nombre: 'Muy grande' },
+] as const
+const LETRA_NORMAL = 15
+
+/** El tamaño que se ofrece hoy más cercano a lo que hubiera guardado. */
+function tamanoVigente(guardado: unknown): number {
+  const n = Number(guardado)
+  return n >= 18 ? 19 : n >= 16 ? 17 : LETRA_NORMAL
+}
+
 /** Súbelo al cambiar la paleta base — invalida los colores ya guardados. */
 export const THEME_VERSION = 3
 
@@ -187,7 +207,7 @@ export const PRESETS: Record<PresetId, { label: string; desc: string; patch: The
       colorAlertLeve: '#FFE600',
       colorAlertCritica: '#FF2D2D',
       fontFamily: 'IBM Plex Sans',
-      fontSize: 16,
+      fontSize: 17,
       fontWeight: 600,
       transitionMs: 0,
     },
@@ -226,6 +246,13 @@ const STORAGE_KEY = 'sicot.prefs'
  * mide en los cuatro temas.
  */
 export const ALFA_DEL_FONDO_ROJO = 0.06
+
+/**
+ * Cuánto del texto tenue lleva el borde de campos y botones secundarios. Con el
+ * borde de las tarjetas quedaba en 1,4:1 y un campo vacío no parecía un campo;
+ * 0,8 da el 3:1 de WCAG 1.4.11 en los cuatro temas (prefs.test.tsx).
+ */
+export const ALFA_DEL_BORDE_DE_CONTROL = 0.8
 
 /** Preferencias que NO son de apariencia — sobreviven a un cambio de tema. */
 const CLAVES_NO_VISUALES = ['avatarId', 'avatarName', 'avatarMode'] as const
@@ -309,6 +336,7 @@ function vigentes(guardado: Record<string, unknown>): Partial<Prefs> {
   }
   if (!AVATARS.some((a) => a.id === resultado.avatarId)) delete resultado.avatarId
   if (!MODOS_AVATAR.some((m) => m === resultado.avatarMode)) delete resultado.avatarMode
+  if (resultado.fontSize !== undefined) resultado.fontSize = tamanoVigente(resultado.fontSize)
   return resultado as Partial<Prefs>
 }
 
@@ -385,6 +413,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     r.setProperty('--border', prefs.colorBorder)
     r.setProperty('--border-soft', toRgba(prefs.colorBorder, 0.7))
     r.setProperty('--border-active', hex)
+    r.setProperty('--border-control', toRgba(prefs.colorTextMuted, ALFA_DEL_BORDE_DE_CONTROL))
     r.setProperty('--step-pending', toRgba(prefs.colorTextMuted, 0.45))
 
     // Accent — derived from primary
@@ -418,7 +447,10 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     r.setProperty('--alert-critica', prefs.colorAlertCritica)
 
     // Typography
-    r.setProperty('--font-base', `${prefs.fontSize}px`)
+    // Un navegador sin `zoom` (Firefox anterior a 2024) se queda en el tamaño
+    // normal: dejar la escala puesta encogería el armazón, que divide por ella.
+    const sabeAmpliar = typeof CSS === 'undefined' || !CSS.supports || CSS.supports('zoom', '1.1')
+    r.setProperty('--escala', String(sabeAmpliar ? prefs.fontSize / LETRA_NORMAL : 1))
     r.setProperty('--font-weight-base', String(prefs.fontWeight ?? 400))
     r.setProperty('--font-ui', `'${prefs.fontFamily}', 'IBM Plex Sans', system-ui, sans-serif`)
 
@@ -427,7 +459,14 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   }, [prefs])
 
   const patch = (p: Partial<Prefs>) => setPrefs((prev) => ({ ...prev, ...p }))
-  const reset = () => setPrefs(DEFAULT_PREFS)
+  // Solo la apariencia. Antes borraba también el avatar y el nombre que la
+  // persona le puso a su Copiloto, que están en otra pestaña y nadie esperaba
+  // perder por deshacer un color.
+  const reset = () =>
+    setPrefs((prev) => {
+      const conservadas = Object.fromEntries(CLAVES_NO_VISUALES.map((clave) => [clave, prev[clave]]))
+      return { ...DEFAULT_PREFS, ...conservadas }
+    })
 
   return <Ctx.Provider value={{ prefs, patch, reset }}>{children}</Ctx.Provider>
 }

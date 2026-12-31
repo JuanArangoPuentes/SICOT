@@ -94,7 +94,7 @@ function Etapas({ c }: { c: ContratoSeguimiento }) {
           />
           <div
             style={{
-              fontSize: 10,
+              fontSize: 11,
               color: e.estado === 'EN_CURSO' ? 'var(--text-primary)' : 'var(--text-muted)',
               marginTop: 3,
               textAlign: 'center',
@@ -332,7 +332,7 @@ function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
             <span
               key={f.subStepId}
               title={`${f.code} · sub-paso ${f.subStepId}`}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
+              style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 5, fontSize: 12 }}
             >
               {f.name}: <Chip text={f.estado.label} type={f.estado.type} />
             </span>

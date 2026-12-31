@@ -212,7 +212,7 @@ export function StageJourney({
         </div>
 
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text-muted)' }}>
             AVANCE GLOBAL
           </div>
           <div
@@ -265,7 +265,7 @@ export function StageJourney({
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: 9.5,
+                    fontSize: 11,
                     fontWeight: 700,
                     fontFamily: 'var(--font-mono)',
                     background: completa ? color : esActual ? 'var(--accent-soft)' : 'transparent',
@@ -320,7 +320,7 @@ export function StageJourney({
                 <span
                   style={{
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 10,
+                    fontSize: 11,
                     color: esActual ? color : 'var(--text-muted)',
                   }}
                 >
@@ -329,7 +329,7 @@ export function StageJourney({
                 {esActual && (
                   <span
                     style={{
-                      fontSize: 8.5,
+                      fontSize: 11,
                       fontWeight: 800,
                       letterSpacing: '0.1em',
                       color: 'var(--on-accent)',
@@ -540,7 +540,8 @@ export function Modal({
           // que cierra la puerta por la que entraría el primer formulario largo
           // que alguien añada. Es la misma unidad que el armazón ya tuvo que
           // adoptar por esta razón (index.css, `.app-shell`).
-          maxHeight: '90dvh',
+          // Entre la escala de la letra, que amplía también el diálogo.
+          maxHeight: 'calc(90dvh / var(--escala))',
           display: 'flex',
           flexDirection: 'column',
           borderRadius: 16,

@@ -8,6 +8,14 @@ export interface TourStep {
 }
 
 /**
+ * Estas posiciones salen de la ventana (el cursor, la caja del elemento que se
+ * explica) y la capa vive dentro de `#root`, que se amplía con el tamaño de la
+ * letra. Sin deshacer esa ampliación, el recuadro del recorrido caía al lado de
+ * lo que señala.
+ */
+const SIN_ESCALA = 'calc(1 / var(--escala, 1))'
+
+/**
  * Capa del avatar del Copiloto.
  * - Recorrido guiado (en cualquier modo): el avatar se posiciona junto al
  *   elemento que explica.
@@ -92,6 +100,7 @@ export default function AvatarLayer({
           <div
             style={{
               position: 'fixed',
+              zoom: SIN_ESCALA,
               pointerEvents: 'none',
               zIndex: 300,
               top: rect.top - 6,
@@ -109,6 +118,7 @@ export default function AvatarLayer({
           className="fade-in-up"
           style={{
             position: 'fixed',
+            zoom: SIN_ESCALA,
             zIndex: 310,
             top,
             left,
@@ -136,9 +146,12 @@ export default function AvatarLayer({
           >
             <AvatarIcon id={prefs.avatarId} size={34} />
           </div>
-          <div className="card" style={{ maxWidth: 300, padding: '14px 16px', borderColor: 'var(--accent-line)' }}>
+          <div
+            className="card"
+            style={{ zoom: 'var(--escala, 1)', maxWidth: 300, padding: '14px 16px', borderColor: 'var(--accent-line)' }}
+          >
             <div
-              style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--accent)', marginBottom: 6 }}
+              style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--accent)', marginBottom: 6 }}
             >
               {prefs.avatarName.toUpperCase()} · PASO {step + 1}/{tour.length}
             </div>
@@ -189,6 +202,7 @@ export default function AvatarLayer({
       className="avatar-float fade-in-up"
       style={{
         position: 'fixed',
+        zoom: SIN_ESCALA,
         zIndex: 180,
         top: pos.y,
         left: pos.x,

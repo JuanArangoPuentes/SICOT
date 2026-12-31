@@ -125,6 +125,55 @@ describe('AppShell', () => {
     }
   })
 
+  // A 8,5 px y en dos renglones, los rótulos completos no se leían en un
+  // teléfono. Se ve una palabra y el lector de pantalla oye el nombre entero.
+  it('en un teléfono se ve la palabra corta y se nombra la completa', () => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 767px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      render(
+        <AppShell
+          roleBadge="Administrador"
+          groups={[
+            {
+              items: [
+                {
+                  id: 'seguimiento',
+                  label: 'Avance de los supervisores',
+                  labelCorto: 'Avance',
+                  icon: <IconSettings />,
+                  count: 2,
+                },
+                { id: 'bandeja', label: 'Bandeja de entrada', icon: <IconSettings /> },
+              ],
+            },
+          ]}
+          activeId="seguimiento"
+          onNavigate={vi.fn()}
+          usuario={{ nombre: 'Ana', email: 'ana@sicot.test' }}
+          onLogout={vi.fn()}
+          onOpenSettings={vi.fn()}
+          title="Avance"
+        >
+          <p>contenido</p>
+        </AppShell>,
+      )
+      expect(menu().getByText('Avance')).toBeInTheDocument()
+      expect(menu().getByRole('button', { name: 'Avance de los supervisores, 2' })).toBeInTheDocument()
+      expect(menu().getByText('Bandeja')).toBeInTheDocument()
+      expect(menu().getByRole('button', { name: 'Bandeja de entrada' })).toBeInTheDocument()
+      // «Ajustes» no está dentro de «Configuración»: se dicen las dos.
+      expect(menu().getByRole('button', { name: 'Ajustes: Configuración' })).toBeInTheDocument()
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
   it('muestra el subtítulo solo cuando lo hay', () => {
     const { unmount } = armazon()
     expect(screen.getByRole('heading', { level: 1, name: 'Bandeja de entrada' })).toBeInTheDocument()

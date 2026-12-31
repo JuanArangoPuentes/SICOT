@@ -20,6 +20,12 @@ import { IconChevron, IconSettings } from './icons'
 export interface NavItem {
   id: string
   label: string
+  /**
+   * Una palabra para la fila inferior del teléfono, donde el nombre completo
+   * obligaba a escribir a 8,5 px. El lector de pantalla sigue oyendo el
+   * completo. Sin él se usa ROTULOS_CORTOS o, si no está, `label`.
+   */
+  labelCorto?: string
   icon: ReactNode
   /** Contador opcional a la derecha (p. ej. pendientes en la bandeja). */
   count?: number
@@ -39,6 +45,12 @@ export interface NavGroup {
   items: NavItem[]
 }
 
+/** Los nombres cortos de las entradas que no caben enteras en un teléfono. */
+const ROTULOS_CORTOS: Record<string, string> = {
+  bandeja: 'Bandeja',
+  cargar: 'Cargar ficha',
+}
+
 const RAIL_KEY = 'sicot.rail.collapsed'
 
 /**
@@ -49,6 +61,16 @@ const RAIL_KEY = 'sicot.rail.collapsed'
  */
 function nombreContraido(item: NavItem): string {
   return item.count !== undefined && item.count > 0 ? `${item.label}, ${item.count}` : item.label
+}
+
+/**
+ * En el teléfono se ve la palabra corta y se nombra la completa. Si la corta no
+ * está dentro de la completa se dicen las dos: quien maneja el teléfono por voz
+ * pide lo que lee (WCAG 2.5.3).
+ */
+function nombreEnElTelefono(item: NavItem, corto: string): string {
+  const completo = nombreContraido(item)
+  return completo.toLowerCase().includes(corto.toLowerCase()) ? completo : `${corto}: ${completo}`
 }
 
 function leerColapsada(): boolean {
@@ -159,7 +181,7 @@ export default function AppShell({
               >
                 SICOT
               </div>
-              <div style={{ fontSize: 9.5, color: 'var(--text-muted)', letterSpacing: '0.08em', lineHeight: 1.3 }}>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', letterSpacing: '0.08em', lineHeight: 1.3 }}>
                 CTMA · SENA
               </div>
             </div>
@@ -171,54 +193,65 @@ export default function AppShell({
             <div className="rail-group" key={grupo.label ?? gi}>
               {grupo.label && !compacta && <div className="rail-section rail-label">{grupo.label}</div>}
               {grupo.label && compacta && <div style={{ height: 14 }} />}
-              {grupo.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-tour={`nav-${item.id}`}
-                  className={`nav-item${activeId === item.id ? ' active' : ''}`}
-                  onClick={() => {
-                    if (!item.disabled) onNavigate(item.id)
-                  }}
-                  // `aria-disabled` y no `disabled`: un botón deshabilitado no
-                  // recibe el foco, y quien navega con el teclado nunca oía en
-                  // el `title` por qué la entrada está inactiva.
-                  aria-current={activeId === item.id ? 'page' : undefined}
-                  aria-disabled={item.disabled || undefined}
-                  // Sin esto, contraída, un lector de pantalla leía el `title`
-                  // (que en las inactivas es la explicación, no el nombre) y
-                  // nada del contador.
-                  aria-label={compacta ? nombreContraido(item) : undefined}
-                  title={item.title ?? item.label}
-                  style={{
-                    ...(compacta ? { justifyContent: 'center', padding: '10px 0' } : {}),
-                    ...(item.disabled ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
-                  }}
-                >
-                  <span className="nav-icon">{item.icon}</span>
-                  {!compacta && <span className="rail-label">{item.label}</span>}
-                  {/* El espacio no se ve (es un contenedor flex) pero separa
+              {grupo.items.map((item) => {
+                const corto = item.labelCorto ?? ROTULOS_CORTOS[item.id] ?? item.label
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-tour={`nav-${item.id}`}
+                    className={`nav-item${activeId === item.id ? ' active' : ''}`}
+                    onClick={() => {
+                      if (!item.disabled) onNavigate(item.id)
+                    }}
+                    // `aria-disabled` y no `disabled`: un botón deshabilitado no
+                    // recibe el foco, y quien navega con el teclado nunca oía en
+                    // el `title` por qué la entrada está inactiva.
+                    aria-current={activeId === item.id ? 'page' : undefined}
+                    aria-disabled={item.disabled || undefined}
+                    // Sin esto, contraída, un lector de pantalla leía el `title`
+                    // (que en las inactivas es la explicación, no el nombre) y
+                    // nada del contador.
+                    aria-label={
+                      compacta
+                        ? nombreContraido(item)
+                        : esMovil && corto !== item.label
+                          ? nombreEnElTelefono(item, corto)
+                          : undefined
+                    }
+                    title={item.title ?? item.label}
+                    style={{
+                      ...(compacta ? { justifyContent: 'center', padding: '10px 0' } : {}),
+                      ...(item.disabled ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
+                    }}
+                  >
+                    <span className="nav-icon">{item.icon}</span>
+                    {!compacta && <span className="rail-label">{esMovil ? corto : item.label}</span>}
+                    {/* El espacio no se ve (es un contenedor flex) pero separa
                       rótulo y contador en el nombre: «Alertas 3» y no
                       «Alertas3». */}
-                  {!compacta && item.count !== undefined && item.count > 0 && ' '}
-                  {!compacta && item.count !== undefined && item.count > 0 && (
-                    <span className={`nav-count ${item.countTone === 'alert' ? 'alert' : 'normal'}`}>{item.count}</span>
-                  )}
-                  {compacta && item.count !== undefined && item.count > 0 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: 6,
-                        right: 12,
-                        width: 7,
-                        height: 7,
-                        borderRadius: '50%',
-                        background: item.countTone === 'alert' ? 'var(--alert-critica)' : 'var(--accent)',
-                      }}
-                    />
-                  )}
-                </button>
-              ))}
+                    {!compacta && item.count !== undefined && item.count > 0 && ' '}
+                    {!compacta && item.count !== undefined && item.count > 0 && (
+                      <span className={`nav-count ${item.countTone === 'alert' ? 'alert' : 'normal'}`}>
+                        {item.count}
+                      </span>
+                    )}
+                    {compacta && item.count !== undefined && item.count > 0 && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: 6,
+                          right: 12,
+                          width: 7,
+                          height: 7,
+                          borderRadius: '50%',
+                          background: item.countTone === 'alert' ? 'var(--alert-critica)' : 'var(--accent)',
+                        }}
+                      />
+                    )}
+                  </button>
+                )
+              })}
             </div>
           ))}
         </div>
@@ -229,12 +262,13 @@ export default function AppShell({
             className="nav-item"
             onClick={onOpenSettings}
             title="Configuración"
+            aria-label={esMovil ? 'Ajustes: Configuración' : undefined}
             style={compacta ? { justifyContent: 'center', padding: '10px 0' } : undefined}
           >
             <span className="nav-icon">
               <IconSettings size={16} />
             </span>
-            {!compacta && <span className="rail-label">Configuración</span>}
+            {!compacta && <span className="rail-label">{esMovil ? 'Ajustes' : 'Configuración'}</span>}
           </button>
           {/* En un teléfono la barra no es una columna que se pueda contraer,
               sino la fila inferior de navegación: el botón deja de tener
@@ -265,7 +299,7 @@ export default function AppShell({
       {/* ── Contenido ── */}
       <div className="app-main">
         <header className="app-header">
-          <div style={{ minWidth: 0 }}>
+          <div className="app-header-titulo">
             <h1
               style={{
                 fontSize: 16,
@@ -284,7 +318,7 @@ export default function AppShell({
             )}
           </div>
           <span className="role-badge">{roleBadge}</span>
-          <div style={{ flex: 1 }} />
+          <div className="app-header-hueco" />
           <div className="app-header-acciones">{actions}</div>
           <UserMenu
             label={usuario.nombre}
