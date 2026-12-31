@@ -94,6 +94,38 @@ class FotosDeEvidenciaIntegrationTest extends PruebaDeIntegracion {
                                 + "La foto no trae fecha de captura ni ubicación.")));
     }
 
+    /**
+     * La evidencia del 2.1 es un pantallazo del correo enviado. Decir de él que
+     * «no trae fecha de captura ni ubicación» parecía señalar un error en algo
+     * que no tiene por qué traerlas (recorrido del 31-12-2026).
+     */
+    @Test
+    void delPantallazoDelCorreoNoSeDiceQueLeFalteLaUbicacion() throws Exception {
+        String gestion = login("gestion@soy.sena.edu.co", "Gestion123*");
+        long contratoId = crearContrato(gestion);
+        long subetapa21 = 0;
+        for (var etapa : objectMapper.readTree(mockMvc.perform(get("/api/contratos/{id}/etapas", contratoId)
+                .header("Authorization", "Bearer " + gestion)).andReturn().getResponse().getContentAsString())) {
+            for (var sub : etapa.get("subEtapas")) {
+                if ("2.1".equals(sub.get("codigo").asString())) {
+                    subetapa21 = sub.get("id").asLong();
+                }
+            }
+        }
+
+        mockMvc.perform(multipart("/api/contratos/{c}/documentos", contratoId)
+                        .file(new MockMultipartFile("archivo", "correo.png", "image/png", FotoConExif.png()))
+                        .param("subetapaId", String.valueOf(subetapa21))
+                        .header("Authorization", "Bearer " + gestion))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/contratos/{id}/registros", contratoId)
+                        .header("Authorization", "Bearer " + gestion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.accion == 'DOCUMENTO_CARGADO')].descripcion")
+                        .value(contains("Documento «correo.png» cargado en el sub-paso 2.1.")));
+    }
+
     /** Un PDF no es una foto: no se le busca EXIF y su registro no habla de captura. */
     @Test
     void unDocumentoQueNoEsFotoNoHablaDeCaptura() throws Exception {

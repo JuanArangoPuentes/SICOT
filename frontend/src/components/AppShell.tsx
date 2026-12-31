@@ -64,13 +64,14 @@ function nombreContraido(item: NavItem): string {
 }
 
 /**
- * En el teléfono se ve la palabra corta y se nombra la completa. Si la corta no
- * está dentro de la completa se dicen las dos: quien maneja el teléfono por voz
- * pide lo que lee (WCAG 2.5.3).
+ * En el teléfono se ve la palabra corta y se nombra la completa. Lo que se lee
+ * incluye el contador («Bandeja 5»), así que el nombre empieza por eso mismo:
+ * quien maneja el teléfono por voz pide lo que lee (WCAG 2.5.3, que la suite de
+ * punta a punta comprueba con axe).
  */
 function nombreEnElTelefono(item: NavItem, corto: string): string {
-  const completo = nombreContraido(item)
-  return completo.toLowerCase().includes(corto.toLowerCase()) ? completo : `${corto}: ${completo}`
+  const seLee = item.count !== undefined && item.count > 0 ? `${corto} ${item.count}` : corto
+  return item.label.toLowerCase().includes(seLee.toLowerCase()) ? item.label : `${seLee}: ${item.label}`
 }
 
 function leerColapsada(): boolean {

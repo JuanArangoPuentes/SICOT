@@ -176,12 +176,12 @@ describe('Bandeja', () => {
         cronograma: cronograma({ semaforo: 'SIN_DATOS', mensaje: 'El contrato está suspendido: su plazo no corre.' }),
       })
       expect(screen.getByText('El contrato está suspendido: su plazo no corre.')).toBeInTheDocument()
-      expect(screen.queryByText('AL DÍA')).not.toBeInTheDocument()
+      expect(screen.queryByText('Al día')).not.toBeInTheDocument()
     })
 
     it('al día muestra el mensaje del servidor, el plazo y el avance en porcentaje', () => {
       montar({ cronograma: cronograma() })
-      expect(screen.getByText('AL DÍA')).toBeInTheDocument()
+      expect(screen.getByText('Al día')).toBeInTheDocument()
       expect(screen.getByText('El avance va por delante del plazo.')).toBeInTheDocument()
       expect(screen.getByText('40%')).toBeInTheDocument()
       expect(screen.getByText('50%')).toBeInTheDocument()
@@ -197,6 +197,13 @@ describe('Bandeja', () => {
       expect(screen.getByText('1 día de atraso')).toBeInTheDocument()
     })
 
+    // El semáforo tolera unos días y sigue en VERDE: «3 días de atraso» escrito
+    // en verde se lee como si el contrato estuviera al día.
+    it('los días de atraso nunca salen en el verde de «al día»', () => {
+      montar({ cronograma: cronograma({ semaforo: 'VERDE', diasDeAtraso: 3, mensaje: 'Va un poco atrás.' }) })
+      expect(screen.getByText('3 días de atraso').style.color).toBe('var(--alert-leve)')
+    })
+
     it('sin fracciones de plazo o avance no pinta las barras, pero sí el mensaje', () => {
       montar({
         cronograma: cronograma({
@@ -207,7 +214,7 @@ describe('Bandeja', () => {
         }),
       })
       expect(screen.getByText('Sin fechas.')).toBeInTheDocument()
-      expect(screen.getByText('AL DÍA')).toBeInTheDocument()
+      expect(screen.getByText('Al día')).toBeInTheDocument()
       expect(screen.queryByText('Plazo transcurrido')).not.toBeInTheDocument()
     })
   })

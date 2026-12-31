@@ -65,10 +65,10 @@ public class AvisoDeContratoVencido implements ReglaDeCalendario {
                 new PayloadDeTarea.CrearAlerta(
                         TipoAlerta.VENCIMIENTO,
                         PrioridadAlerta.ALTA,
-                        ("El contrato %s superó su fecha de fin (%s, hace %d día(s)) y sigue en estado ACTIVO. "
+                        ("El contrato %s superó su fecha de fin (%s, hace %s) y sigue en estado ACTIVO. "
                                 + "Estado del flujo: %s. Revise si corresponde prórroga, suspensión o cierre; "
                                 + "SICOT no cambia el estado por su cuenta.")
                                 .formatted(contrato.numeroContrato(), FECHA.format(contrato.fechaFin()),
-                                        diasVencido, avance))));
+                                        diasVencido == 1 ? "1 día" : diasVencido + " días", avance))));
     }
 }

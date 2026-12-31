@@ -76,7 +76,7 @@ const TOUR_GESTION: TourStep[] = [
   },
   {
     selector: '[data-tour="cargar"]',
-    text: 'Empiece aquí para cargar la ficha de un contrato en PDF. El Copiloto propone los datos y usted los confirma.',
+    text: 'Empiece aquí: cargue el Acta de Inicio o la designación, en PDF o Word. SICOT lee los datos y usted los confirma.',
   },
   {
     selector: '[data-tour="tabla"]',

@@ -256,7 +256,13 @@ export default function Bandeja({
   const diasDeVigencia = diasHasta(contrato.fechaFin)
 
   const hayCronograma = !!cronograma && cronograma.semaforo !== 'SIN_DATOS'
-  const semaforoMeta = cronograma ? SEMAFORO_META[cronograma.semaforo] : SEMAFORO_META.SIN_DATOS
+  const diasDeAtraso = cronograma?.diasDeAtraso ?? 0
+  // El semáforo tolera unos días y sigue en verde; la ficha dice «N días de
+  // atraso», y eso en verde se lee como si estuviera bien.
+  const semaforoMeta =
+    SEMAFORO_META[
+      cronograma?.semaforo === 'VERDE' && diasDeAtraso > 0 ? 'AMARILLO' : (cronograma?.semaforo ?? 'SIN_DATOS')
+    ]
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '26px 24px 32px', minWidth: 0 }}>
@@ -475,9 +481,7 @@ export default function Bandeja({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {cronograma.diasDeAtraso !== null && cronograma.diasDeAtraso > 0
-                    ? `${diasEnPalabras(cronograma.diasDeAtraso)} de atraso`
-                    : 'AL DÍA'}
+                  {diasDeAtraso > 0 ? `${diasEnPalabras(diasDeAtraso)} de atraso` : 'Al día'}
                 </span>
               )}
             </div>

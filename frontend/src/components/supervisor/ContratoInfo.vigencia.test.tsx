@@ -5,7 +5,7 @@ import { contrato } from '@/test/dobles'
 
 // La vigencia de la ficha se cuenta en días de calendario del Centro. Desde
 // las 7 de la noche ya es el día siguiente en UTC, y hasta el 22-12-2026 la
-// víspera decía «Vence hoy» y el último día «Vencido hace 1 día(s)».
+// víspera decía «Vence hoy» y el último día «Vencido hace 1 día».
 describe('ContratoInfo · vigencia', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -19,7 +19,7 @@ describe('ContratoInfo · vigencia', () => {
 
   it('la víspera, a las 8 de la noche, falta 1 día', () => {
     a('2026-12-14T20:00:00')
-    expect(screen.getByText('Faltan 1 día(s)')).toBeInTheDocument()
+    expect(screen.getByText('Falta 1 día')).toBeInTheDocument()
   })
 
   it('el último día, a las 9 de la noche, vence hoy', () => {
@@ -29,7 +29,7 @@ describe('ContratoInfo · vigencia', () => {
 
   it('al día siguiente ya está vencido', () => {
     a('2026-12-16T09:00:00')
-    expect(screen.getByText('Vencido hace 1 día(s)')).toBeInTheDocument()
+    expect(screen.getByText('Vencido hace 1 día')).toBeInTheDocument()
   })
 })
 

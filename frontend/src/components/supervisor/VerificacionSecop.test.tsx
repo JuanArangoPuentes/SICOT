@@ -145,4 +145,35 @@ describe('VerificacionSecop', () => {
     expect(await screen.findByText('El SECOP II no publica este contrato todavía.')).toBeInTheDocument()
     expect(screen.queryByText(/coincide/)).not.toBeInTheDocument()
   })
+
+  // El expediente del Lote 4 trae 110 archivos y salían todos, en el orden del
+  // SECOP: la oferta económica quedaba perdida varias pantallas más abajo.
+  it('de un expediente largo muestra primero lo que sirve para el paso, y el resto a pedido', async () => {
+    const { verificarEnSecop } = await import('@/services/contratoService')
+    const archivo = (nombre: string) => ({ nombre, tamanoBytes: 1024, fechaCarga: '2026-10-09', url: null })
+    vi.mocked(verificarEnSecop).mockResolvedValue({
+      disponible: true,
+      motivo: null,
+      consultadoEn: '2026-12-24T15:00:00Z',
+      enlaceProceso: null,
+      ficha: { estado: 'En ejecución' } as unknown as FichaSecop,
+      diferencias: [],
+      documentos: [
+        ...Array.from({ length: 8 }, (_, i) => archivo(`Constancia ${i + 1}.pdf`)),
+        archivo('OFERTA ECONÓMICA.pdf'),
+      ] as unknown as VerificacionSecopResponse['documentos'],
+      avisoDocumentos: null,
+      garantias: [],
+    })
+
+    render(<VerificacionSecop contratoId={7} numeroContrato="CO1.PCCNTR.1" />)
+
+    expect(await screen.findByText(/OFERTA ECONÓMICA\.pdf/)).toBeInTheDocument()
+    expect(screen.queryByText(/Constancia 8\.pdf/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver los 9 documentos' }))
+    expect(screen.getByText(/Constancia 8\.pdf/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ver menos documentos' }))
+    expect(screen.queryByText(/Constancia 8\.pdf/)).not.toBeInTheDocument()
+  })
 })

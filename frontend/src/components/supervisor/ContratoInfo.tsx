@@ -7,7 +7,7 @@
 
 import { Chip, type ChipType } from '@/components/ui'
 import type { ContratoResponse, EstadoContrato } from '@/services/api/types'
-import { diasHasta, fechaDelCentro, formatCOP, formatFecha } from '@/services/format'
+import { diasEnPalabras, diasHasta, fechaDelCentro, formatCOP, formatFecha } from '@/services/format'
 import { ComoAbrirElContratoEnSecop } from './CargaEnSecop'
 import { ESTADO_EN_PALABRAS } from './recorridoDelContrato'
 
@@ -70,10 +70,10 @@ export default function ContratoInfo({ contrato }: { contrato: ContratoResponse 
     diasRestantes === null
       ? null
       : diasRestantes < 0
-        ? `Vencido hace ${Math.abs(diasRestantes)} día(s)`
+        ? `Vencido hace ${diasEnPalabras(Math.abs(diasRestantes))}`
         : diasRestantes === 0
           ? 'Vence hoy'
-          : `Faltan ${diasRestantes} día(s)`
+          : `${diasRestantes === 1 ? 'Falta' : 'Faltan'} ${diasEnPalabras(diasRestantes)}`
 
   return (
     <div className="card" style={{ overflow: 'hidden' }}>

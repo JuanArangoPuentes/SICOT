@@ -150,8 +150,11 @@ test.describe('Copiloto en pantalla estrecha', () => {
     await entrarComo(page, 'SUPERVISOR')
     await page.goto('/supervisor/contrato')
 
+    // En el teléfono el Copiloto entra cerrado: ocupaba media pantalla y dejaba
+    // el recorrido, que es lo primero que hay que ver, en una rendija.
     const campo = page.getByRole('textbox', { name: 'Mensaje para el Copiloto' })
     const enviar = page.getByRole('button', { name: 'Enviar al Copiloto' })
+    await page.getByRole('button', { name: 'Mostrar copiloto' }).click()
     await expect(campo).toBeVisible({ timeout: 15_000 })
 
     // «¿En qué paso voy?» la resuelve el backend sin pasar por el modelo, así

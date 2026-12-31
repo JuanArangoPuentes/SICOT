@@ -102,6 +102,13 @@ test.describe('el supervisor recorre el proceso GCCON-P-010', () => {
 
     const sub32 = page.locator('.substep-row').filter({ hasText: '3.2' })
     await expect(sub32).toContainText('Carga de evidencia fotográfica georreferenciada')
+    // Cada sub-paso es una fila que se abre (31-12-2026): cerrada muestra solo
+    // su nombre, y las herramientas aparecen al abrirla, también con el teclado.
+    const cabecera32 = sub32.getByRole('button', { name: /^3\.2/ })
+    await expect(cabecera32).toHaveAttribute('aria-expanded', 'false')
+    await cabecera32.focus()
+    await page.keyboard.press('Enter')
+    await expect(cabecera32).toHaveAttribute('aria-expanded', 'true')
 
     // ── 3. Aportar la evidencia real de la entrega en bodega ───────────────
     // El <input type="file"> está oculto detrás de «Elegir una foto»; se le
@@ -132,7 +139,7 @@ test.describe('el supervisor recorre el proceso GCCON-P-010', () => {
     await page.locator('[data-tour="nav-registros"]').click()
     const registros = page.locator('body')
     await expect(registros).toContainText('Documento cargado', { timeout: 20_000 })
-    await expect(registros).toContainText('cargado en la subetapa 3.2')
+    await expect(registros).toContainText('cargado en el sub-paso 3.2')
     // El nombre de la persona, no «Sistema»: es un expediente de contratación
     // pública y quién hizo cada cosa es su razón de ser.
     await expect(registros).toContainText('Alex Fernando Zapata')

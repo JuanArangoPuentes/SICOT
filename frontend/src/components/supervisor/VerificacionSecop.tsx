@@ -219,11 +219,6 @@ export default function VerificacionSecop({
   )
 }
 
-/**
- * Los datos que el backend compara (VerificacionSecopService.comparar), en el
- * mismo orden. Solo compara los que el SECOP publica: «no publicado» no es una
- * diferencia, pero tampoco es una coincidencia.
- */
 /** Lo que se abre para revisar el 2.3 y pedir el 2.4, por su nombre en el expediente. */
 const LO_QUE_SE_REVISA =
   /oferta|econ[oó]mic|estudio|previo|ficha|t[eé]cnic|especificaci|anexo|contrato|minuta|p[oó]liza|garant[ií]a/i
@@ -275,6 +270,11 @@ function DocumentosDelExpediente({ documentos }: { documentos: DocumentoSecop[] 
   )
 }
 
+/**
+ * Los datos que el backend compara (VerificacionSecopService.comparar), en el
+ * mismo orden. Solo compara los que el SECOP publica: «no publicado» no es una
+ * diferencia, pero tampoco es una coincidencia.
+ */
 export function queSeComparo(f: FichaSecop): { comparados: string[]; sinPublicar: string[] } {
   const campos: [string, unknown][] = [
     ['valor', f.valor],

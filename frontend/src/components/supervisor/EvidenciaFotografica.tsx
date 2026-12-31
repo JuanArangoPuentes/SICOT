@@ -195,7 +195,7 @@ export default function EvidenciaFotografica({ contratoId, subetapaApiId, codigo
               tienen que admitir blob: en img-src; sin eso la vista previa sale rota. */}
           <img
             src={estado.vistaPrevia}
-            alt={`Vista previa de la evidencia de la subetapa ${codigoSubetapa}`}
+            alt={`Vista previa de la evidencia del sub-paso ${codigoSubetapa}`}
             style={{ maxWidth: 220, maxHeight: 160, borderRadius: 4, border: '1px solid var(--border)' }}
           />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -233,8 +233,8 @@ export default function EvidenciaFotografica({ contratoId, subetapaApiId, codigo
         // colgando del contrato y no de la subetapa, y quien la busque en el
         // paso no la encontraría.
         <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-          Esta subetapa todavía no existe en el servidor, así que la foto quedará en el contrato sin asociarse al paso{' '}
-          {codigoSubetapa}.
+          SICOT todavía no tiene este sub-paso en el servidor: la foto quedará en los documentos del contrato, sin
+          asociarse al {codigoSubetapa}.
         </span>
       )}
     </div>

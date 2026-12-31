@@ -196,8 +196,8 @@ public record Cronograma(
             // a plazos escritos «14/10/2026 – 15/12/2026» (06-11-2026).
             String fecha = FECHA.format(cierreEsperado);
             detalleEtapa = diasDeAtraso > 0
-                    ? " La etapa %d debía cerrarse hacia el %s según el cronograma estimado, hace %d día(s)."
-                            .formatted(etapaActual, fecha, diasDeAtraso)
+                    ? " La etapa %d debía cerrarse hacia el %s según el cronograma estimado, hace %s."
+                            .formatted(etapaActual, fecha, diasDeAtraso == 1 ? "1 día" : diasDeAtraso + " días")
                     : " La etapa %d debería cerrarse hacia el %s según el cronograma estimado."
                             .formatted(etapaActual, fecha);
         }

@@ -164,7 +164,8 @@ describe('AppShell', () => {
         </AppShell>,
       )
       expect(menu().getByText('Avance')).toBeInTheDocument()
-      expect(menu().getByRole('button', { name: 'Avance de los supervisores, 2' })).toBeInTheDocument()
+      // El contador también se lee: el nombre empieza por lo que se ve, «Avance 2».
+      expect(menu().getByRole('button', { name: 'Avance 2: Avance de los supervisores' })).toBeInTheDocument()
       expect(menu().getByText('Bandeja')).toBeInTheDocument()
       expect(menu().getByRole('button', { name: 'Bandeja de entrada' })).toBeInTheDocument()
       // «Ajustes» no está dentro de «Configuración»: se dicen las dos.

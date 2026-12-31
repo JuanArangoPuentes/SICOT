@@ -236,16 +236,23 @@ public class GeneracionDocumentoService {
 
         int pendientes = RedactorDeDocumentos.contarPendientes(formal.bloques());
         registroService.registrar(contrato, "DOCUMENTO_GENERADO",
-                pedido.nombre() + " (" + plantilla.codigo() + ") " + (reutilizado ? "regenerado" : "generado")
+                pedido.nombre() + codigoEntreParentesis(plantilla) + (reutilizado ? "regenerado" : "generado")
                         + " por SICOT con los datos del contrato"
                         + aportes(pedido.datos(), pedido.tablas())
                         + obs.descripcion()
                         + (subetapa != null ? " en el sub-paso " + subetapa.getCodigo() : "")
                         + "; queda pendiente de firma"
-                        + (pendientes > 0 ? " (" + pendientes + " datos del formato quedaron marcados como pendientes)" : "")
+                        + (pendientes == 0 ? ""
+                                : pendientes == 1 ? " (1 dato del formato quedó marcado como pendiente)"
+                                : " (" + pendientes + " datos del formato quedaron marcados como pendientes)")
                         + ".");
         return new DocumentoGeneradoResponse(DocumentoMapper.toResponse(guardado), obs.texto(), obs.conIa(),
                 obs.motivoNotasTalCual(), co.sena.sicot.service.HuellaDeDocumento.calcular(pdf));
+    }
+
+    /** « (GCCON-F-031) »; un formato sin código asignado no enseña la marca interna. */
+    private static String codigoEntreParentesis(PlantillaDocumentoIA plantilla) {
+        return "PENDIENTE_DE_DEFINIR".equals(plantilla.codigo()) ? " " : " (" + plantilla.codigo() + ") ";
     }
 
     /**

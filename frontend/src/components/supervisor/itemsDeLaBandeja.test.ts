@@ -277,4 +277,12 @@ describe('el orden', () => {
     expect(items).toHaveLength(7)
     expect(new Set(items.map((i) => i.id)).size).toBe(7)
   })
+
+  it('un sub-paso que no pide documento no deja la palabra «Documento» sin nada detrás', () => {
+    const [sinDocumento] = bandeja({ pasoEnCurso: paso({ subSteps: [subPaso({ document: '' })] }) })
+    expect(sinDocumento.detalle).toBe('Paso 3 — INSPECCIÓN — Monitoreo y Ejecución. Responsable: Supervisor.')
+
+    const [conDocumento] = bandeja({ pasoEnCurso: paso() })
+    expect(conDocumento.detalle).toContain('Responsable: Supervisor · Documento: Acta de inspección.')
+  })
 })

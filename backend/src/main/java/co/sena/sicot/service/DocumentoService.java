@@ -151,7 +151,15 @@ public class DocumentoService {
             documento.setCapturaFecha(captura.fecha());
             documento.setCapturaLatitud(captura.latitud());
             documento.setCapturaLongitud(captura.longitud());
-            sobreLaCaptura = " " + lectorDeCaptura.describir(captura);
+            // Que falten la fecha y el lugar solo importa en la foto de la
+            // entrega (paso 3). La evidencia del 2.1 es un pantallazo del correo:
+            // decir de él que «no trae ubicación» parecía señalar un error.
+            boolean traeAlgo = captura.fecha() != null || captura.tieneUbicacion();
+            boolean esDeOtroPaso = documento.getSubetapa() != null
+                    && !documento.getSubetapa().getCodigo().startsWith("3.");
+            if (traeAlgo || !esDeOtroPaso) {
+                sobreLaCaptura = " " + lectorDeCaptura.describir(captura);
+            }
         }
 
         Documento guardado = documentoRepository.save(documento);
