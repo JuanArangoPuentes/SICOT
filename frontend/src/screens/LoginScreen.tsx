@@ -1,14 +1,17 @@
 // Pantalla de inicio de sesión — autenticación real contra el backend SICOT.
 // Extraído 1:1 desde el App.tsx original de Figma Make — sin cambios visuales.
 
-import { useEffect, useState, type KeyboardEvent } from 'react'
-import { SenaLogo } from '@/components/ui'
+import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from 'react'
+import { Modal, SenaLogo } from '@/components/ui'
 import { login, loginSinConexion } from '@/services/authService'
 import { hayAccesoSinRedRecordado } from '@/services/accesoSinRed'
 import { ApiError, apiBase, esCorteDelCamino } from '@/services/api/client'
 import { cambiosGuardadosEnEsteEquipo } from '@/services/colaDeCambios'
-import { avisoTraficoSinCifrar, mensajeSinConexion } from '@/services/entorno'
+import { avisoTraficoSinCifrar, mensajeSinConexion, sePuedeInstalarDesdeAqui } from '@/services/entorno'
 import type { AuthResponse } from '@/services/api/types'
+
+// Aparte: la mayoría de las veces nadie la abre.
+const InstalarSicot = lazy(() => import('@/components/InstalarSicot'))
 
 // Colores del inicio de sesión — el panel de identidad usa la superficie más
 // oscura del tema (nunca negro puro) con el verde SENA como acento; el panel
@@ -24,10 +27,7 @@ const LOGIN_STYLE = {
   idMark: 'var(--accent-line)',
   // Panel del formulario
   formBg: 'var(--bg-base)',
-  formSurface: 'var(--bg-input)',
   accent: 'var(--accent)',
-  accentTech: 'var(--accent-tech)',
-  border: 'var(--border)',
   textPrimary: 'var(--text-primary)',
   textSecondary: 'var(--text-secondary)',
   textMuted: 'var(--text-muted)',
@@ -48,6 +48,7 @@ export default function LoginScreen({
   const [showPw, setShowPw] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [verInstalacion, setVerInstalacion] = useState(false)
   // Lo que se hizo sin red y espera a que su dueño entre con conexión. Se dice
   // aquí porque es justo donde se decide entrar, y porque tras volver la red
   // es la pantalla a la que se llega (la sesión sin conexión no tiene token).
@@ -116,7 +117,7 @@ export default function LoginScreen({
       className="login-split"
       style={{
         display: 'flex',
-        minHeight: '100dvh',
+        minHeight: 'calc(100dvh / var(--escala))',
         background: s.formBg,
         fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
       }}
@@ -167,6 +168,8 @@ export default function LoginScreen({
           return (
             <svg
               key={corner}
+              className="identity-marca"
+              aria-hidden="true"
               width="28"
               height="28"
               viewBox="0 0 28 28"
@@ -224,13 +227,13 @@ export default function LoginScreen({
         </div>
 
         {/* Center content */}
-        <div style={{ position: 'relative' }}>
+        <div className="identity-centro" style={{ position: 'relative' }}>
           <div
             style={{
               display: 'inline-block',
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: 700,
-              letterSpacing: '0.12em',
+              letterSpacing: '0.1em',
               color: s.idText,
               border: `1px solid ${s.idBadgeBorder}`,
               padding: '4px 12px',
@@ -288,7 +291,7 @@ export default function LoginScreen({
         </div>
 
         {/* Bottom version */}
-        <div style={{ fontSize: 11, color: s.idTextMuted, position: 'relative' }}>
+        <div className="identity-version" style={{ fontSize: 12, color: s.idTextMuted, position: 'relative' }}>
           SICOT v{__VERSION_DE_SICOT__} · GCCON-P-010
         </div>
       </div>
@@ -310,7 +313,7 @@ export default function LoginScreen({
         <div style={{ width: '100%', maxWidth: 340 }}>
           {/* Form header */}
           <div style={{ marginBottom: 32, textAlign: 'center' }}>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+            <div className="login-logo" style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
               <SenaLogo size={48} />
             </div>
             <h2
@@ -366,21 +369,7 @@ export default function LoginScreen({
                 style={{
                   width: '100%',
                   padding: '12px 12px 12px 36px',
-                  background: s.formSurface,
-                  border: `1px solid ${s.border}`,
-                  borderRadius: 8,
-                  color: s.textPrimary,
-                  fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
                   fontSize: 14,
-                  outline: 'none',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = s.accent
-                  e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-glow)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = s.border
-                  e.currentTarget.style.boxShadow = 'none'
                 }}
               />
             </div>
@@ -420,22 +409,8 @@ export default function LoginScreen({
                 placeholder="••••••••••"
                 style={{
                   width: '100%',
-                  padding: '12px 40px 12px 36px',
-                  background: s.formSurface,
-                  border: `1px solid ${s.border}`,
-                  borderRadius: 8,
-                  color: s.textPrimary,
-                  fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
+                  padding: '12px 46px 12px 36px',
                   fontSize: 14,
-                  outline: 'none',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = s.accent
-                  e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-glow)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = s.border
-                  e.currentTarget.style.boxShadow = 'none'
                 }}
               />
               <button
@@ -445,14 +420,19 @@ export default function LoginScreen({
                 title={showPw ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                 style={{
                   position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
+                  // De alto a bajo del campo: medía 18 px y en un teléfono no
+                  // se acertaba con el dedo.
+                  right: 0,
+                  top: 0,
+                  width: 44,
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   background: 'none',
                   border: 'none',
-                  color: s.textMuted,
+                  color: s.textSecondary,
                   cursor: 'pointer',
-                  fontSize: 14,
                   padding: 0,
                 }}
               >
@@ -625,7 +605,7 @@ export default function LoginScreen({
                 marginTop: 10,
                 padding: '10px 12px',
                 borderRadius: 10,
-                border: `1px solid ${s.border}`,
+                border: `1px solid var(--border)`,
                 fontSize: 11.5,
                 color: s.textSecondary,
                 lineHeight: 1.6,
@@ -635,13 +615,44 @@ export default function LoginScreen({
             </p>
           )}
 
-          <div style={{ marginTop: 32, padding: '12px 0', borderTop: `1px solid ${s.border}`, textAlign: 'center' }}>
-            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', color: s.textMuted }}>
+          {/* No sale en la aplicación ya instalada, ni en la de escritorio, ni en
+              el APK: ahí no hay nada que instalar. */}
+          {sePuedeInstalarDesdeAqui() && (
+            <p style={{ margin: '10px 0 0', textAlign: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setVerInstalacion(true)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: s.accent,
+                  fontFamily: 'inherit',
+                  fontSize: 13,
+                  textDecoration: 'underline',
+                  padding: '12px 8px',
+                  cursor: 'pointer',
+                }}
+              >
+                Instalar SICOT en este equipo
+              </button>
+            </p>
+          )}
+
+          <div style={{ marginTop: 20, padding: '12px 0', borderTop: `1px solid var(--border)`, textAlign: 'center' }}>
+            <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', color: s.textMuted }}>
               ACCESO RESTRINGIDO · SISTEMA INSTITUCIONAL
             </span>
           </div>
         </div>
       </div>
+
+      {verInstalacion && (
+        <Modal title="Instalar SICOT" onClose={() => setVerInstalacion(false)}>
+          <Suspense fallback={null}>
+            <InstalarSicot />
+          </Suspense>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -177,7 +177,7 @@ function AlertCard({
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.1em', color: config.color }}>
+            <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: config.color }}>
               {config.label}
             </span>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{title}</span>

@@ -1,0 +1,195 @@
+name: Escritorio Mac y Linux
+
+# Compila la aplicación de escritorio para Mac (.dmg) y para Linux (.AppImage y
+# .deb), y agrega los archivos a la versión que ya publicó «Publicar escritorio».
+#
+# POR QUÉ ES UN FLUJO APARTE
+# --------------------------
+# Windows y Android son lo que usa el Centro. Si Apple cambia algo en su
+# herramienta o falta una biblioteca de Linux, eso no puede dejar a los
+# supervisores sin su versión. Este flujo corre después, y si falla, la versión
+# publicada queda igual, solo que sin estos archivos.
+#
+# QUÉ NO HACE
+# -----------
+#   - No firma con una cuenta de Apple: son de pago y SICOT no usa nada de pago.
+#     La firma `-` es local: basta para que la aplicación abra en los Mac con
+#     procesador de Apple, pero macOS pide autorizarla la primera vez
+#     (INSTALACION.md dice cómo).
+#   - No genera paquetes para la actualización automática. En estos dos sistemas
+#     la aplicación avisa de que hay versión nueva y da la dirección
+#     (frontend/src/services/autoactualizacion.ts). Por eso no necesita la llave
+#     de firma del actualizador, y no se le entrega.
+#
+# PERMISOS
+# --------
+# Compilar ejecuta código de dependencias de terceros (`npm ci`, cargo), así que
+# ese trabajo solo puede leer. El que escribe en la versión publicada es otro, y
+# no compila nada.
+
+on:
+  pull_request:
+    branches: [develop, master]
+    paths:
+      - 'frontend/src-tauri/**'
+      - '.github/workflows/escritorio-mac-y-linux.yml'
+  # Lo despacha «Publicar escritorio» al terminar. También se puede pedir a mano
+  # para una versión ya publicada.
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: 'Versión ya publicada a la que agregar los archivos (p. ej. v1.2.0)'
+        required: true
+
+concurrency:
+  group: escritorio-mac-y-linux-${{ inputs.etiqueta || github.head_ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    name: Instalador de ${{ matrix.sistema }}
+    runs-on: ${{ matrix.equipo }}
+    timeout-minutes: 60
+    strategy:
+      # Que falle uno no quita el otro.
+      fail-fast: false
+      matrix:
+        include:
+          # La versión más antigua disponible: un paquete compilado en una
+          # distribución nueva no abre en una anterior.
+          - sistema: Linux
+            equipo: ubuntu-22.04
+            opciones: --bundles appimage,deb
+            salida: frontend/src-tauri/target/release/bundle
+          # Un solo archivo para los Mac con procesador de Apple y con Intel.
+          - sistema: Mac
+            equipo: macos-latest
+            opciones: --bundles dmg --target universal-apple-darwin
+            salida: frontend/src-tauri/target/universal-apple-darwin/release/bundle
+
+    steps:
+      - name: Comprobar la etiqueta
+        # Escrita a mano termina en una referencia de git: solo vX.Y.Z.
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          ETIQUETA: ${{ inputs.etiqueta }}
+        run: |
+          set -eu
+          if ! printf '%s' "$ETIQUETA" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::La etiqueta «$ETIQUETA» no tiene la forma vX.Y.Z (por ejemplo v1.0.1)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En un pull request va vacío, y entonces se usa el propio cambio.
+          ref: ${{ inputs.etiqueta && format('refs/tags/{0}', inputs.etiqueta) || '' }}
+          persist-credentials: false
+
+      - name: Comprobar que la etiqueta es la versión de la aplicación
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          ETIQUETA: ${{ inputs.etiqueta }}
+        run: |
+          set -eu
+          CONF=$(node -p "require('./frontend/src-tauri/tauri.conf.json').version")
+          if [ "v$CONF" != "$ETIQUETA" ]; then
+            echo "::error::tauri.conf.json dice $CONF y la etiqueta es $ETIQUETA."
+            exit 1
+          fi
+
+      - name: Instalar las bibliotecas de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libssl-dev libxdo-dev libfuse2 patchelf file xdg-utils
+
+      - name: Configurar Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Preparar Rust
+        shell: bash
+        run: |
+          set -eu
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          if [ "$RUNNER_OS" = macOS ]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          fi
+          rustc --version
+
+      - name: Instalar dependencias
+        working-directory: frontend
+        run: npm ci
+
+      - name: Compilar
+        # `createUpdaterArtifacts: false` porque tauri.conf.json lo pide para
+        # Windows, y sin la llave de firma la compilación fallaría al final.
+        # VITE_API_URL: la dirección del servidor con la que abre una
+        # instalación nueva (ver publicar-escritorio.yml).
+        working-directory: frontend
+        shell: bash
+        env:
+          OPCIONES: ${{ matrix.opciones }}
+          AJUSTES: '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
+          VITE_API_URL: https://sicot.medialab-sena.com
+        run: |
+          set -eu
+          read -r -a opciones <<< "$OPCIONES"
+          npm run tauri build -- "${opciones[@]}" --config "$AJUSTES"
+
+      - name: Reunir los archivos
+        shell: bash
+        env:
+          SALIDA: ${{ matrix.salida }}
+        run: |
+          set -eu
+          mkdir -p publicar
+          find "$SALIDA" -type f \( -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} publicar/ \;
+          ls -lh publicar
+          [ -n "$(ls -A publicar)" ] || { echo "::error::No se generó ningún instalador."; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sicot-${{ matrix.sistema }}
+          path: publicar/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar:
+    name: Agregar a la versión publicada
+    needs: compilar
+    # Aunque uno de los dos sistemas haya fallado: se publica el que salió.
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Agregar los archivos
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ETIQUETA: ${{ inputs.etiqueta }}
+        run: |
+          set -eu
+          for SISTEMA in Linux Mac; do
+            gh run download "$GITHUB_RUN_ID" -n "sicot-$SISTEMA" -D publicar \
+              || echo "::warning::No hay instalador de $SISTEMA para $ETIQUETA."
+          done
+          [ -d publicar ] || { echo "::error::No se compiló ningún instalador."; exit 1; }
+          ls -lh publicar
+          gh release upload "$ETIQUETA" publicar/* --clobber

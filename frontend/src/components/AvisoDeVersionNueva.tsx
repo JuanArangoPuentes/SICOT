@@ -9,9 +9,8 @@
 // alguien redacta una observación es un fallo, aunque técnicamente sea una
 // mejora. Con la franja, lo que ocurre tiene nombre antes de ocurrir.
 //
-// En el teléfono el mensaje es otro —Android no deja que una aplicación
-// instale otra sin que su dueño lo autorice— y dice la verdad: hay versión
-// nueva y se baja de esta dirección.
+// En el teléfono, en Mac y en Linux el mensaje es otro: ahí SICOT no se
+// instala solo, así que dice que hay versión nueva y de dónde bajarla.
 
 import { useEffect, useState } from 'react'
 import {
@@ -31,7 +30,7 @@ const FRANJA: React.CSSProperties = {
   flexShrink: 0,
   fontSize: 12.5,
   color: 'var(--text-primary)',
-  background: 'var(--chip-green-bg, var(--surface-2))',
+  background: 'var(--chip-green-bg)',
   borderBottom: '1px solid var(--accent)',
 }
 
@@ -97,8 +96,8 @@ export function AvisoDeVersionNueva() {
         <>
           <strong style={{ color: 'var(--accent)' }}>Hay una versión nueva de SICOT: la {estado.version}.</strong>
           <span>
-            En el teléfono la instalación la autoriza usted, así que hay que descargarla e instalarla encima de esta. Se
-            baja de aquí: <EnlaceExterno href={PAGINA_DE_DESCARGAS}>{PAGINA_DE_DESCARGAS}</EnlaceExterno>
+            En este equipo la instala usted: descárguela e instálela encima de esta. Se baja de aquí:{' '}
+            <EnlaceExterno href={PAGINA_DE_DESCARGAS}>{PAGINA_DE_DESCARGAS}</EnlaceExterno>
           </span>
         </>
       )}

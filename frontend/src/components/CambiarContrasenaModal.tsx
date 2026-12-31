@@ -1,7 +1,7 @@
 // Cambiar la contraseña propia, desde el menú del usuario, en los tres roles.
 //
 // Antes no existía: el administrador solo podía asignar una contraseña al azar
-// a otra cuenta («Resetear clave») y nadie podía elegir la suya. Al montar el
+// a otra cuenta («Restablecer contraseña») y nadie podía elegir la suya. Al montar el
 // servidor del Centro (05-11-2026) la guía pedía cambiar la del administrador
 // inicial y no había dónde.
 

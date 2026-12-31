@@ -14,9 +14,10 @@ pub fn run() {
     // prefirieron a un DownloadListener propio porque eso sería Kotlin a mano
     // dentro de `gen/android` que `tauri android init` borraría al regenerar.
     //
-    // Se registran también en escritorio porque el `Builder` es uno solo, pero
-    // allí no se usan: el WebView de escritorio sí descarga, y el permiso para
-    // invocarlos está acotado a Android (capabilities/movil.json).
+    // En Mac y Linux se usan igual: el WebView de Mac cancela las descargas si la
+    // aplicación no pone un gestor propio (capabilities/escritorio-mac-y-linux.json).
+    // En Windows quedan registrados porque el `Builder` es uno solo, pero sin
+    // permiso para invocarlos: WebView2 sí descarga.
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init());
 

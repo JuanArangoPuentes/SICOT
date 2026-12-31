@@ -15,6 +15,8 @@
 //   contra la clave pública de `tauri.conf.json` y lo instala. Sin firma válida
 //   no instala nada, así que nadie puede colar un paquete propio ni siquiera
 //   interceptando la descarga.
+// - **Mac y Linux**: igual que Android, avisa y da la dirección. No hay firma
+//   de Apple ni paquete de actualización para esos dos sistemas.
 // - **Android**: avisa, pero no instala. Android solo deja instalar un APK con
 //   la autorización explícita de quien tiene el teléfono, y el actualizador de
 //   Tauri no existe para esa plataforma. Lo honesto es decir que hay versión
@@ -29,12 +31,17 @@
 // cualquier navegador y fallaría al cargar donde el plugin no está registrado.
 
 import type { Update } from '@tauri-apps/plugin-updater'
-import { enAndroid, enAplicacionEmpaquetada } from './entorno'
+import { enAplicacionEmpaquetada, enWindows } from './entorno'
 
-/** El `latest.json` que publica el flujo «Publicar escritorio» con cada versión. */
-const DESCRIPTOR_DE_LA_ULTIMA = 'https://github.com/JuanArangoPuentes/SICOT/releases/latest/download/latest.json'
+/**
+ * La última versión publicada, para quien no se actualiza solo. Se pregunta a
+ * la API de GitHub y no al `latest.json` que usa el actualizador: ese archivo
+ * no trae la cabecera CORS, así que la página no podía leerlo y el aviso de
+ * versión nueva no salía nunca en Android (comprobado el 31-12-2026).
+ */
+const ULTIMA_VERSION = 'https://api.github.com/repos/JuanArangoPuentes/SICOT/releases/latest'
 
-/** La página desde donde se baja el APK cuando hay versión nueva. */
+/** La página desde donde se bajan los instaladores. */
 export const PAGINA_DE_DESCARGAS = 'https://github.com/JuanArangoPuentes/SICOT/releases/latest'
 
 /** En qué punto está la actualización, para lo que se muestra en pantalla. */
@@ -45,7 +52,7 @@ export type EstadoDeActualizacion =
   | { fase: 'descargando'; version: string; porcentaje: number | null }
   /** Instalada. Queda reiniciar para quedar corriendo la versión nueva. */
   | { fase: 'instalada'; version: string }
-  /** Hay versión nueva pero aquí la instala el usuario (Android). */
+  /** Hay versión nueva pero aquí la instala el usuario (Android, Mac y Linux). */
   | { fase: 'hay-que-bajarla'; version: string }
   /** Se intentó y no se pudo. Se dice, no se calla. */
   | { fase: 'fallo'; version: string | null; motivo: string }
@@ -76,7 +83,7 @@ export function esMasNueva(publicada: string, instalada: string): boolean {
 }
 
 /**
- * Busca una versión nueva y, en escritorio, la instala.
+ * Busca una versión nueva y, en Windows, la instala.
  *
  * Nunca lanza: va contando lo que pasa por `avisar`. Un fallo de red no se
  * cuenta como fallo —el supervisor puede estar sin conexión, que es un caso
@@ -86,12 +93,12 @@ export function esMasNueva(publicada: string, instalada: string): boolean {
 export async function buscarActualizacion(avisar: (estado: EstadoDeActualizacion) => void): Promise<void> {
   if (!enAplicacionEmpaquetada()) return avisar({ fase: 'al-dia' })
 
-  if (enAndroid()) {
+  if (!enWindows()) {
     try {
-      const respuesta = await fetch(DESCRIPTOR_DE_LA_ULTIMA, { cache: 'no-store' })
+      const respuesta = await fetch(ULTIMA_VERSION, { cache: 'no-store' })
       if (!respuesta.ok) return avisar({ fase: 'al-dia' })
-      const descriptor = (await respuesta.json()) as { version?: unknown }
-      const publicada = typeof descriptor.version === 'string' ? descriptor.version : ''
+      const { tag_name: etiqueta } = (await respuesta.json()) as { tag_name?: unknown }
+      const publicada = typeof etiqueta === 'string' ? etiqueta.replace(/^v/i, '') : ''
       if (esMasNueva(publicada, __VERSION_DE_SICOT__)) {
         return avisar({ fase: 'hay-que-bajarla', version: publicada })
       }

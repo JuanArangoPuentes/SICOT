@@ -1,7 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import SeguimientoSupervisores, { ResumenSeguimiento, estadoDocumentosFormales } from './SeguimientoSupervisores'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/services/api/client'
+import { descargarInformeDeSeguimiento } from '@/services/seguimientoService'
+import SeguimientoSupervisores from './SeguimientoSupervisores'
+import { estadoDocumentosFormales } from './filasDelAvance'
 import type { ContratoSeguimiento, EtapaResponse, SeguimientoResponse } from '@/services/api/types'
+
+vi.mock('@/services/seguimientoService', () => ({
+  descargarInformeDeSeguimiento: vi.fn(),
+  nombreDelInforme: () => 'avance-de-los-supervisores-2026-09-24.pdf',
+}))
 
 /**
  * El seguimiento es lo que el Administrador mira para saber cómo va cada
@@ -90,6 +98,10 @@ function contrato(over: Partial<ContratoSeguimiento> = {}): ContratoSeguimiento 
       accion: 'SUBETAPA',
       descripcion: 'Subetapa 3.3 completada',
     },
+    diasSinMovimiento: 12,
+    entregasAcordadas: 2,
+    proximaEntrega: { numero: 2, fecha: '2026-10-15', descripcion: 'Segundo lote' },
+    queFalta: ['3.4 Firma del Informe de Supervisión'],
     ...over,
   }
 }
@@ -108,8 +120,90 @@ function datos(c: ContratoSeguimiento, firma = true): SeguimientoResponse {
       },
     ],
     contratosSinSupervisor: [],
+    resumen: {
+      corte: '2026-09-24',
+      frase: 'Al 24/09/2026: 1 contrato activo, 1 atrasado.',
+      activos: 1,
+      aTiempo: 0,
+      enRiesgo: 0,
+      atrasados: 1,
+      sinDatos: 0,
+      suspendidos: 0,
+      borradores: 0,
+      sinSupervisor: 0,
+      supervisoresSinFirma: firma ? 0 : 1,
+      pasosSinDocumento: 0,
+    },
+    ordenDeAtencion: [c.id],
     generadoEn: '2026-09-24T20:00:00Z',
   }
+}
+
+const BUSCADOR = 'Buscar supervisor, contrato o contratista'
+
+/** Los números de contrato de la tabla, en el orden en que se ven. */
+function enLaTabla(): string[] {
+  const tabla = screen.queryByRole('table', { name: 'Avance de cada contrato' })
+  return tabla
+    ? within(tabla)
+        .getAllByRole('button')
+        .map((b) => b.textContent ?? '')
+    : []
+}
+
+function pintar(d: SeguimientoResponse | null, error = '') {
+  return render(<SeguimientoSupervisores datos={d} error={error} cargando={false} onActualizar={vi.fn()} />)
+}
+
+/** Cuatro contratos: atrasado, en riesgo, suspendido y uno sin supervisor. */
+function variosContratos(): SeguimientoResponse {
+  const base = contrato()
+  const atrasado = contrato({ id: 1, numeroContrato: 'CO1.ATRASADO' })
+  const enRiesgo = contrato({
+    id: 2,
+    numeroContrato: 'CO1.RIESGO',
+    contratista: 'Muebles y Diseño S.A.S.',
+    cronograma: { ...base.cronograma!, semaforo: 'AMARILLO' },
+    diasSinMovimiento: 3,
+  })
+  const suspendido = contrato({
+    id: 3,
+    numeroContrato: 'CO1.SUSPENDIDO',
+    estado: 'SUSPENDIDO',
+    contratista: null,
+    cronograma: { ...base.cronograma!, semaforo: 'SIN_DATOS', mensaje: 'El contrato está suspendido.' },
+  })
+  const huerfano = contrato({
+    id: 4,
+    numeroContrato: 'CO1.HUERFANO',
+    diasSinMovimiento: null,
+    ultimaActividad: null,
+    queFalta: ['Asignarle un supervisor', '1.1 Revisar el expediente'],
+  })
+  const d = datos(atrasado)
+  d.supervisores[0].contratos = [suspendido, atrasado]
+  d.supervisores.push({
+    id: 8,
+    nombre: 'Andrés Ramírez',
+    email: 'andres@soy.sena.edu.co',
+    activo: true,
+    firmaVigente: false,
+    contratosFinalizados: 0,
+    contratos: [enRiesgo],
+  })
+  d.contratosSinSupervisor = [huerfano]
+  d.ordenDeAtencion = [4, 1, 2, 3]
+  d.resumen = {
+    ...d.resumen,
+    frase: 'Al 24/09/2026: 3 contratos activos, 2 atrasados, 1 en riesgo. Además, 1 suspendido.',
+    activos: 3,
+    atrasados: 2,
+    enRiesgo: 1,
+    suspendidos: 1,
+    sinSupervisor: 1,
+    supervisoresSinFirma: 1,
+  }
+  return d
 }
 
 describe('estadoDocumentosFormales', () => {
@@ -172,14 +266,16 @@ describe('SeguimientoSupervisores', () => {
   it('muestra dónde va el contrato, su semáforo y su última actividad', () => {
     render(<SeguimientoSupervisores datos={datos(contrato())} error="" cargando={false} onActualizar={vi.fn()} />)
 
-    expect(screen.getByText('Paola Mejía')).toBeInTheDocument()
-    expect(screen.getByText('CO1.PCCNTR.9100001')).toBeInTheDocument()
-    expect(screen.getByText('Atrasado')).toBeInTheDocument()
-    expect(screen.getByText(/Paso 3 de 6 — INSPECCIÓN/)).toBeInTheDocument()
-    expect(screen.getByText(/3.4 Firma del Informe de Supervisión/)).toBeInTheDocument()
-    expect(screen.getByText(/14 de 21 subetapas completadas/)).toBeInTheDocument()
-    expect(screen.getByText(/Subetapa 3.3 completada/)).toBeInTheDocument()
-    expect(screen.getByText(/2 alertas sin leer/)).toBeInTheDocument()
+    const supervisor = within(screen.getByRole('region', { name: 'Supervisor Paola Mejía' }))
+    const tarjeta = within(supervisor.getByRole('group', { name: 'Contrato CO1.PCCNTR.9100001' }))
+    expect(tarjeta.getByText('Atrasado')).toBeInTheDocument()
+    expect(tarjeta.getByText(/Paso 3 de 6 — INSPECCIÓN/)).toBeInTheDocument()
+    expect(tarjeta.getByText(/3.4 Firma del Informe de Supervisión/)).toBeInTheDocument()
+    expect(tarjeta.getByText(/Avance del proceso: 14 de 21 sub-pasos completados/)).toBeInTheDocument()
+    expect(tarjeta.getByText('Sin movimiento hace 12 días')).toBeInTheDocument()
+    expect(tarjeta.getByText(/Subetapa 3.3 completada/)).toBeInTheDocument()
+    expect(tarjeta.getByText(/15\/10\/2026 — Segundo lote/)).toBeInTheDocument()
+    expect(tarjeta.getByText(/2 alertas sin leer/)).toBeInTheDocument()
   })
 
   it('avisa cuando el supervisor no tiene firma y no podrá firmar', () => {
@@ -203,10 +299,14 @@ describe('SeguimientoSupervisores', () => {
   it('filtra por número de contrato', () => {
     render(<SeguimientoSupervisores datos={datos(contrato())} error="" cargando={false} onActualizar={vi.fn()} />)
 
-    fireEvent.change(screen.getByLabelText('Buscar supervisor, correo o contrato'), { target: { value: 'no-existe' } })
+    fireEvent.change(screen.getByLabelText(BUSCADOR), { target: { value: 'no-existe' } })
 
     expect(screen.queryByText('Paola Mejía')).not.toBeInTheDocument()
-    expect(screen.getByText(/Ningún supervisor coincide/)).toBeInTheDocument()
+    expect(screen.getByText(/Ningún contrato coincide/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todos' }))
+
+    expect(enLaTabla()).toEqual(['CO1.PCCNTR.9100001'])
   })
 
   it('dice que falló la consulta en vez de mostrar una lista vacía', () => {
@@ -218,13 +318,155 @@ describe('SeguimientoSupervisores', () => {
   })
 })
 
-describe('ResumenSeguimiento', () => {
-  it('cuenta los contratos por semáforo y señala los pasos cerrados sin documento', () => {
-    render(<ResumenSeguimiento datos={datos(contrato({ etapas: etapas('4.2', '4.3') }), false)} />)
+describe('el avance en diez segundos (adm04)', () => {
+  it('empieza por la frase del servidor y una fila por contrato, en su orden de atención', () => {
+    pintar(variosContratos())
 
-    expect(screen.getByText('Atrasados').previousSibling).toHaveTextContent('1')
-    expect(screen.getByText(/1 supervisor con contratos y sin firma electrónica/)).toBeInTheDocument()
-    expect(screen.getByText(/1 paso cerrado sin su documento/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        name: 'Al 24/09/2026: 3 contratos activos, 2 atrasados, 1 en riesgo. Además, 1 suspendido.',
+      }),
+    ).toBeInTheDocument()
+    expect(enLaTabla()).toEqual(['CO1.HUERFANO', 'CO1.ATRASADO', 'CO1.RIESGO', 'CO1.SUSPENDIDO'])
+    const filas = screen.getAllByRole('row')
+    expect(filas[1]).toHaveTextContent('Sin supervisor')
+    expect(filas[1]).toHaveTextContent('Sin iniciar')
+    expect(filas[1]).toHaveTextContent('Asignarle un supervisor y 1 más')
+    expect(filas[2]).toHaveTextContent('Paola Mejía')
+    expect(filas[2]).toHaveTextContent('67%')
+    expect(filas[2]).toHaveTextContent('12 días')
+  })
+
+  it('pulsar una cifra deja solo esos contratos, en la tabla y en las tarjetas, y otra vez los devuelve', () => {
+    pintar(variosContratos())
+    const enRiesgo = screen.getByRole('button', { name: /En riesgo/ })
+
+    fireEvent.click(enRiesgo)
+
+    expect(enRiesgo).toHaveAttribute('aria-pressed', 'true')
+    expect(enLaTabla()).toEqual(['CO1.RIESGO'])
+    expect(screen.getAllByRole('group', { name: /^Contrato / })).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent('Se muestran 1 de 4 contratos')
+
+    fireEvent.click(enRiesgo)
+
+    expect(enLaTabla()).toHaveLength(4)
+  })
+
+  it('los avisos por resolver también filtran', () => {
+    pintar(variosContratos())
+
+    fireEvent.click(screen.getByRole('button', { name: '1 contrato abierto sin supervisor' }))
+    expect(enLaTabla()).toEqual(['CO1.HUERFANO'])
+
+    fireEvent.click(screen.getByRole('button', { name: '1 supervisor con contratos y sin firma electrónica' }))
+    expect(enLaTabla()).toEqual(['CO1.RIESGO'])
+  })
+
+  it('una cifra en cero no es un botón', () => {
+    pintar(datos(contrato()))
+
+    expect(screen.queryByRole('button', { name: /A tiempo/ })).not.toBeInTheDocument()
+    expect(screen.getByText('A tiempo')).toBeInTheDocument()
+  })
+
+  it('encuentra por contratista, sin tildes, y no arrastra los demás contratos del supervisor', () => {
+    const d = variosContratos()
+    d.supervisores[0].contratos[0].contratista = 'Carpintería Álvarez'
+    pintar(d)
+
+    fireEvent.change(screen.getByLabelText(BUSCADOR), { target: { value: 'alvarez' } })
+
+    expect(enLaTabla()).toEqual(['CO1.SUSPENDIDO'])
+    expect(screen.getByRole('region', { name: 'Supervisor Paola Mejía' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Contrato CO1.ATRASADO' })).not.toBeInTheDocument()
+  })
+
+  it('si lo que coincide es el supervisor, salen todos sus contratos', () => {
+    pintar(variosContratos())
+
+    fireEvent.change(screen.getByLabelText(BUSCADOR), { target: { value: 'mejia' } })
+
+    expect(enLaTabla()).toEqual(['CO1.ATRASADO', 'CO1.SUSPENDIDO'])
+  })
+
+  it('la fila lleva a la tarjeta del contrato y la tarjeta devuelve a la fila', () => {
+    pintar(variosContratos())
+    const fila = screen.getByRole('button', { name: 'CO1.RIESGO' })
+    const tarjeta = screen.getByRole('group', { name: 'Contrato CO1.RIESGO' })
+
+    fireEvent.click(fila)
+    expect(tarjeta).toHaveFocus()
+
+    fireEvent.click(within(tarjeta).getByRole('button', { name: 'Volver a la tabla' }))
+    expect(fila).toHaveFocus()
+  })
+
+  it('un contrato suspendido no lleva semáforo: dice que está suspendido', () => {
+    pintar(variosContratos())
+    const tarjeta = within(screen.getByRole('group', { name: 'Contrato CO1.SUSPENDIDO' }))
+
+    expect(tarjeta.queryByText('Sin datos de plazo')).not.toBeInTheDocument()
+    expect(tarjeta.getByText('El contrato está suspendido.')).toBeInTheDocument()
+  })
+
+  it('distingue el contrato que nadie ha tocado y el que no tiene entregas acordadas', () => {
+    pintar(
+      datos(contrato({ ultimaActividad: null, diasSinMovimiento: null, proximaEntrega: null, entregasAcordadas: 0 })),
+    )
+
+    expect(screen.getByText('Nadie ha trabajado en este contrato todavía.')).toBeInTheDocument()
+    expect(screen.getByText(/sin fechas de entrega acordadas/)).toBeInTheDocument()
+  })
+
+  it('sin contratos abiertos lo dice, y no ofrece un informe vacío', () => {
+    const d = datos(contrato())
+    d.supervisores[0].contratos = []
+    d.ordenDeAtencion = []
+    d.resumen = { ...d.resumen, frase: 'Al 24/09/2026: no hay contratos activos.', activos: 0, atrasados: 0 }
+    pintar(d)
+
+    expect(screen.getByText('No hay contratos abiertos')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Descargar informe/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('descargar el informe (adm01)', () => {
+  // Con llaves: lo que un beforeEach devuelve, vitest lo llama al terminar.
+  beforeEach(() => {
+    vi.mocked(descargarInformeDeSeguimiento).mockReset()
+  })
+
+  it('lo pide una sola vez aunque se pulse dos', async () => {
+    let terminar: (r: 'guardado') => void = () => {}
+    vi.mocked(descargarInformeDeSeguimiento).mockReturnValue(new Promise((r) => (terminar = r)))
+    pintar(datos(contrato()))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar informe (PDF)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preparando el informe…' }))
+    terminar('guardado')
+
+    expect(await screen.findByText(/quedó guardado donde usted eligió/)).toBeInTheDocument()
+    expect(descargarInformeDeSeguimiento).toHaveBeenCalledTimes(1)
+  })
+
+  it('dice por qué falló y deja volver a intentarlo', async () => {
+    vi.mocked(descargarInformeDeSeguimiento).mockRejectedValue(new ApiError(503, 'El servidor está ocupado.'))
+    pintar(datos(contrato()))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar informe (PDF)' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('El servidor está ocupado.')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Descargar informe (PDF)' })).toBeEnabled())
+  })
+
+  it('sin respuesta del servidor no manda a elegir otra carpeta', async () => {
+    vi.mocked(descargarInformeDeSeguimiento).mockRejectedValue(new TypeError('Failed to fetch'))
+    pintar(datos(contrato()))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar informe (PDF)' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Compruebe la conexión')
   })
 })
 
@@ -254,13 +496,13 @@ describe('hallazgos de la revisión del 24-09-2026', () => {
     ]
     render(<SeguimientoSupervisores datos={d} error="" cargando={false} onActualizar={vi.fn()} />)
 
-    fireEvent.change(screen.getByLabelText('Buscar supervisor, correo o contrato'), { target: { value: 'huerfano' } })
+    fireEvent.change(screen.getByLabelText(BUSCADOR), { target: { value: 'huerfano' } })
 
-    expect(screen.getByText('CO1.PCCNTR.HUERFANO')).toBeInTheDocument()
+    expect(enLaTabla()).toEqual(['CO1.PCCNTR.HUERFANO'])
     // Antes del arreglo la lista sin supervisor no se filtraba y, a la vez,
-    // salía «Ningún supervisor coincide» aunque había un resultado.
+    // decía que nada coincidía aunque había un resultado.
     expect(screen.queryByText('CO1.PCCNTR.OTRO-SIN-SUPERVISOR')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Ningún supervisor coincide/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ningún contrato coincide/)).not.toBeInTheDocument()
     expect(screen.queryByText('Paola Mejía')).not.toBeInTheDocument()
   })
 })

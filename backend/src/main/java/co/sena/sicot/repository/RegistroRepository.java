@@ -60,7 +60,11 @@ public interface RegistroRepository extends JpaRepository<Registro, Long> {
     Long ultimoIdDelContrato(@Param("contratoId") Long contratoId);
 
     /**
-     * El registro más reciente de cada contrato, en una sola consulta.
+     * Lo último que hizo una persona en cada contrato, en una sola consulta.
+     *
+     * <p>Sin lo que emite el propio motor ({@code SISTEMA}): una alerta de
+     * atraso o un correo automático dejaban como «activo» un contrato que nadie
+     * tocaba hacía dos meses, y el aviso de abandono escondía el abandono.
      *
      * <p>Si dos registros comparten el mismo instante máximo salen los dos; el
      * servicio se queda con uno. Es preferible a un {@code LIMIT} por contrato,
@@ -70,7 +74,10 @@ public interface RegistroRepository extends JpaRepository<Registro, Long> {
             SELECT new co.sena.sicot.dto.seguimiento.UltimaActividad(r.contrato.id, r.fecha, r.accion, r.descripcion)
               FROM Registro r
              WHERE r.contrato.id IN :contratoIds
-               AND r.fecha = (SELECT MAX(r2.fecha) FROM Registro r2 WHERE r2.contrato.id = r.contrato.id)
+               AND r.origen <> co.sena.sicot.entity.enums.OrigenRegistro.SISTEMA
+               AND r.fecha = (SELECT MAX(r2.fecha) FROM Registro r2
+                               WHERE r2.contrato.id = r.contrato.id
+                                 AND r2.origen <> co.sena.sicot.entity.enums.OrigenRegistro.SISTEMA)
             """)
     List<UltimaActividad> ultimaPorContrato(@Param("contratoIds") Collection<Long> contratoIds);
 }

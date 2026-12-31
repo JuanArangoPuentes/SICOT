@@ -24,7 +24,7 @@ export default function CargandoPanel() {
         // lo primero que aparece tras entrar, mientras se descarga el paquete
         // del rol—, así que centrar el contenido sobre una altura equivocada
         // deja el indicador descolocado justo en la primera pantalla.
-        minHeight: '100dvh',
+        minHeight: 'calc(100dvh / var(--escala))',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',

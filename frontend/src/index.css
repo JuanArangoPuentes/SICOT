@@ -106,6 +106,10 @@ table {
   --border: #2a3b4e;
   --border-soft: #223244;
   --border-active: #3fc55a;
+  /* El borde de lo que se escribe o se pulsa. Aparte de --border, que separa
+     tarjetas y filas y puede ser tenue: un campo cuyo borde no se ve no parece
+     un campo (3:1, WCAG 1.4.11). Lo fija prefs.tsx en cada tema. */
+  --border-control: rgba(134, 152, 173, 0.8);
 
   --accent: #3fc55a;
   --accent-emphasis: #2fa347;
@@ -140,6 +144,9 @@ table {
   --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', 'Courier New', monospace;
   --font-base: 15px;
+  /* Cuánto se amplía la interfaz (Configuración, «Tamaño de la letra»). Lo que
+     mida en `dvh` tiene que dividirse por ella: ver `#root`. */
+  --escala: 1;
   --font-weight-base: 400;
   --t: 200ms;
 
@@ -170,6 +177,12 @@ body {
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* El tamaño de la letra amplía la interfaz entera y no solo el texto: casi todo
+   está medido en píxeles, y agrandar solo la letra la sacaba de sus cajas. */
+#root {
+  zoom: var(--escala);
 }
 
 /* ── Jerarquía tipográfica — encabezados en la fuente de marca por defecto ── */
@@ -274,7 +287,7 @@ button:disabled,
 .btn-ghost {
   background: transparent;
   color: var(--text-secondary);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 8px;
   cursor: pointer;
   font-family: var(--font-ui);
@@ -315,7 +328,7 @@ input:not([type='file']):not([type='range']):not([type='color']):not([type='chec
     [type='submit']
   ):not([type='reset']):not([type='button']):not([type='image']) {
   background: var(--bg-input);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 8px;
   color: var(--text-primary);
   font-family: var(--font-ui);
@@ -325,9 +338,16 @@ input:not([type='file']):not([type='range']):not([type='color']):not([type='chec
     border-color var(--t),
     box-shadow var(--t);
 }
-input:focus {
-  border-color: var(--border-active);
-  box-shadow: 0 0 0 3px var(--accent-glow);
+/* `!important`: el selector de arriba pesa más que `input:focus`, y el borde
+   verde del foco no se pintaba nunca; quedaba solo un halo al 20 %, que no se
+   distingue. El segundo píxel hace que el foco se vea sin depender del halo. */
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--border-active) !important;
+  box-shadow:
+    0 0 0 1px var(--border-active),
+    0 0 0 4px var(--accent-glow);
 }
 input::placeholder {
   color: var(--text-muted);
@@ -370,7 +390,7 @@ input[type='date'] {
 select,
 textarea {
   background: var(--bg-input);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 8px;
   color: var(--text-primary);
   font-family: var(--font-ui);
@@ -378,11 +398,6 @@ textarea {
   padding: 9px 10px;
   outline: none;
   width: 100%;
-}
-select:focus,
-textarea:focus {
-  border-color: var(--border-active);
-  box-shadow: 0 0 0 3px var(--accent-glow);
 }
 select option {
   background: var(--bg-card);
@@ -425,8 +440,10 @@ input[type='radio'] {
   /* 100dvh y no 100vh: en un navegador móvil la barra de direcciones aparece y
      desaparece al desplazarse, y `vh` se queda con la altura del caso en que
      está oculta. Con `vh` la última fila del armazón —que en un teléfono es la
-     navegación entera— queda por debajo del borde de la pantalla. */
-  height: 100dvh;
+     navegación entera— queda por debajo del borde de la pantalla. Dividido por
+     la escala porque `#root` la multiplica: sin esto, con la letra grande la
+     última fila se salía de la pantalla. */
+  height: calc(100dvh / var(--escala));
   width: 100%;
   overflow: hidden;
   background: var(--bg-base);
@@ -442,6 +459,11 @@ input[type='radio'] {
   transition: width var(--t);
   overflow: hidden;
   z-index: 20;
+  /* Un iPhone de lado mide más de 767 px y usa esta columna, con la muesca
+     encima de los iconos. `content-box` para que el relleno se sume al ancho en
+     vez de comérselo. */
+  box-sizing: content-box;
+  padding-left: env(safe-area-inset-left, 0px);
 }
 .rail.collapsed {
   width: var(--rail-w-collapsed);
@@ -451,8 +473,9 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: var(--header-h);
-  padding: 0 16px;
+  /* SICOT instalado en un iPad se dibuja debajo de la barra de estado. */
+  height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 16px 0;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border-soft);
 }
@@ -515,6 +538,14 @@ input[type='radio'] {
   border-radius: 0 3px 3px 0;
   background: var(--accent);
 }
+/* El rótulo se parte en dos renglones antes que empujar el contador fuera de la
+   barra, que es lo que le pasaba a «Avance de los supervisores». */
+.nav-item .rail-label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  white-space: normal;
+}
 .nav-item .nav-icon {
   flex-shrink: 0;
   display: flex;
@@ -522,12 +553,13 @@ input[type='radio'] {
   justify-content: center;
 }
 .nav-count {
+  flex-shrink: 0;
   margin-left: auto;
   min-width: 20px;
   padding: 1px 6px;
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   text-align: center;
 }
@@ -553,14 +585,15 @@ input[type='radio'] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .app-header {
   display: flex;
   align-items: center;
   gap: 14px;
-  height: var(--header-h);
-  padding: 0 22px;
+  height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 22px 0;
   flex-shrink: 0;
   background: var(--bg-rail);
   border-bottom: 1px solid var(--border-soft);
@@ -573,6 +606,13 @@ input[type='radio'] {
   overflow: hidden;
   display: flex;
   min-height: 0;
+}
+
+.app-header-titulo {
+  min-width: 0;
+}
+.app-header-hueco {
+  flex: 1;
 }
 
 /* Acciones de la vista en la cabecera, en una fila. Sin esta regla el
@@ -1361,6 +1401,14 @@ input[type='radio'] {
   .rail .rail-label {
     display: none !important;
   }
+  /* Sin rótulo no queda sitio al lado del icono: el contador va en su esquina. */
+  .rail .nav-count {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 17px;
+    padding: 0 4px;
+  }
   /* Desde que los botones de la cabecera no se parten en renglones
      (.app-header-acciones), lo que cede en una tableta es el título: a 768 px
      se quedaba en 37 px («Co…»). La etiqueta del rol («Panel Gestión») repite
@@ -1392,6 +1440,10 @@ input[type='radio'] {
 
   .rail {
     width: 100% !important;
+    box-sizing: border-box;
+    /* La fila de navegación no crece con la letra: a la escala mayor las seis
+       entradas dejaban de caber. Las barras del teléfono tampoco crecen. */
+    zoom: calc(1 / var(--escala));
     height: auto;
     flex-direction: row;
     border-right: none;
@@ -1426,9 +1478,11 @@ input[type='radio'] {
     flex: 1 1 auto;
     min-width: 0;
   }
+  /* `auto` y no partes iguales: a 11 px «Documentos» necesita más que «Alertas»,
+     y repartidas según su palabra caben las seis en 360 px. */
   .rail-scroll .nav-item {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
+    min-width: 44px;
   }
   .rail-footer {
     margin-top: 0;
@@ -1451,8 +1505,9 @@ input[type='radio'] {
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    flex: none;
     width: 100%;
-    font-size: 8.5px;
+    font-size: 11px;
     line-height: 1.15;
     letter-spacing: 0;
     text-align: center;
@@ -1465,12 +1520,12 @@ input[type='radio'] {
     justify-content: center !important;
     gap: 3px;
     width: auto !important;
-    min-width: 58px;
+    min-width: 50px;
     /* 58 y no 52: el rótulo ocupa dos líneas y con 52 la segunda se salía por
        debajo del borde. */
     min-height: 58px;
     margin: 0 !important;
-    padding: 6px 4px !important;
+    padding: 6px 3px !important;
     border-radius: 0;
   }
   /* La marca de la entrada activa pasa de un filo vertical a la izquierda a una
@@ -1494,7 +1549,7 @@ input[type='radio'] {
 
   .app-header {
     height: auto;
-    min-height: var(--header-h);
+    min-height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
     /* Arriba, la barra de estado del teléfono; abajo no hace falta porque el
        borde inferior de la pantalla lo ocupa la barra de navegación, que lleva
        su propio `safe-area-inset-bottom`. */
@@ -1503,6 +1558,22 @@ input[type='radio'] {
     /* Con el título, las acciones de la vista y el menú de usuario en 360 px no
        hay una sola línea que valga: se deja envolver en vez de recortar. */
     flex-wrap: wrap;
+  }
+  /* El título cede y el menú de usuario se queda a su lado: antes un subtítulo
+     largo lo mandaba solo a un segundo renglón, 50 px perdidos en cada vista.
+     Las acciones, si las hay, van en el renglón de abajo. */
+  .app-header-titulo {
+    flex: 1 1 0;
+  }
+  .app-header-hueco {
+    display: none;
+  }
+  .app-header-acciones {
+    order: 1;
+    flex: 1 1 100%;
+  }
+  .app-header-acciones:empty {
+    display: none;
   }
   /* En 384 px «CO1.PCCNTR… · Recorrido del proceso, ficha completa y
      copiloto» se cortaba en «Recorrido del proceso,…», y el supervisor no
@@ -1544,34 +1615,6 @@ input[type='radio'] {
      tarjeta etiquetada como se convierte una fila — se apila y ya. */
   .rejilla-graficas {
     grid-template-columns: 1fr !important;
-  }
-
-  /* Por debajo de 16 px el navegador móvil hace zoom solo al enfocar el campo y
-     al salir no vuelve: la pantalla queda descolocada sin que el usuario sepa
-     qué hizo. Es la razón por la que este valor es un mínimo y no un gusto. */
-  input,
-  select,
-  textarea {
-    font-size: 16px !important;
-  }
-
-  /* Los botones de acción principales quedaban en 31 px de alto: cómodos con un
-     ratón, una trampa con un dedo. */
-  .btn-green,
-  .btn-ghost {
-    min-height: 44px;
-  }
-
-  /* Y los de acción dentro de una fila —«Asignar firma», «Resetear clave»,
-     «Desactivar»— se quedaban en 24 px. Se suben desde el contenido y no uno a
-     uno porque son botones con estilo en línea repartidos por varios paneles:
-     la alternativa era tocar cinco archivos para decir lo mismo cinco veces.
-     Se excluye el recorrido de etapas, que no es una lista de acciones sino una
-     barra de progreso con su propia altura. */
-  .app-content button:not(.journey-seg),
-  .app-content input,
-  .app-content select {
-    min-height: 44px;
   }
 
   /* Filas que ponen texto y acciones en una sola línea. El bloque de acciones
@@ -1633,6 +1676,46 @@ input[type='radio'] {
   }
 }
 
+/* ── Lo que se toca con el dedo, mida lo que mida la pantalla ────────────────
+   Estas reglas estaban solo en la pantalla estrecha. Un iPhone de lado (844 px)
+   o un iPad las perdían: Safari ampliaba la página al tocar un campo y los
+   botones volvían a medir 24 px. */
+@media (max-width: 767px), (pointer: coarse) {
+  /* Por debajo de 16 px el navegador móvil hace zoom solo al enfocar el campo y
+     al salir no vuelve: la pantalla queda descolocada sin que el usuario sepa
+     qué hizo. Es la razón por la que este valor es un mínimo y no un gusto. */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Los botones de acción principales quedaban en 31 px de alto: cómodos con un
+     ratón, una trampa con un dedo. */
+  .btn-green,
+  .btn-ghost {
+    min-height: 44px;
+  }
+
+  /* Y los de acción dentro de una fila —«Asignar firma», «Restablecer contraseña»,
+     «Desactivar»— se quedaban en 24 px. Se suben desde el contenido y no uno a
+     uno porque son botones con estilo en línea repartidos por varios paneles:
+     la alternativa era tocar cinco archivos para decir lo mismo cinco veces.
+     Se excluye el recorrido de etapas, que no es una lista de acciones sino una
+     barra de progreso con su propia altura. */
+  .app-content button:not(.journey-seg),
+  .app-content input,
+  .app-content select {
+    min-height: 44px;
+  }
+}
+/* En el teléfono ya mide más: ahí es la fila inferior. */
+@media (min-width: 768px) and (pointer: coarse) {
+  .nav-item {
+    min-height: 44px;
+  }
+}
+
 /* ── De tabla a tarjetas también en un portátil ──────────────────────────────
    El registro de contratos de Gestión necesita unos 955 px para sus siete
    columnas (los mínimos de COLUMNAS_REGISTRO más las separaciones). La regla
@@ -1678,15 +1761,19 @@ input[type='radio'] {
 }
 
 /* Las tablas de Usuarios y de Firmas del Administrador tienen el mismo
-   defecto con otras medidas: a 1024 px «Asignar firma», «Resetear clave»,
+   defecto con otras medidas: a 1024 px «Asignar firma», «Restablecer contraseña»,
    «Desactivar» y «Revocar» quedaban fuera de la tarjeta (06-11-2026). Cada una
-   pasa a una columna por debajo de lo que necesita (unos 920 px Usuarios y
-   unos 1050 Firmas); la cabecera se oculta porque ya no tiene a qué alinearse. */
+   pasa a una columna por debajo de lo que necesita; la cabecera se oculta porque ya no tiene a qué alinearse. */
 .tabla-usuarios {
   container-name: tabla-usuarios;
 }
 .tabla-firmas {
   container-name: tabla-firmas;
+}
+/* La ficha del estado se estiraba hasta llenar su columna y parecía una barra. */
+.tabla-usuarios .chip,
+.tabla-firmas .chip {
+  justify-self: start;
 }
 @container tabla-usuarios (max-width: 939px) {
   .tabla-usuarios .data-grid:not(.data-grid-row) {
@@ -1698,7 +1785,7 @@ input[type='radio'] {
     justify-items: start;
   }
 }
-@container tabla-firmas (max-width: 1069px) {
+@container tabla-firmas (max-width: 859px) {
   .tabla-firmas .data-grid:not(.data-grid-row) {
     display: none !important;
   }
@@ -1722,31 +1809,34 @@ input[type='radio'] {
   .login-split {
     flex-direction: column;
   }
+  /* En el teléfono es una franja con la marca y la versión. El titular, las
+     marcas de las esquinas y el nombre del Centro no caben: se veían cortados,
+     y el formulario de abajo dice lo mismo. */
   .login-identity {
-    height: 120px !important;
     flex: none !important;
+    flex-direction: row !important;
+    align-items: center;
     /* El relleno superior respeta la barra de estado del teléfono: sin esto la
-       marca se dibuja debajo del reloj y la batería. Se vio en el emulador, no
-       en el navegador, porque un navegador de escritorio no tiene barra de
-       estado que invada la página. */
-    padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 16px !important;
-    justify-content: center !important;
+       marca se dibuja debajo del reloj y la batería. */
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 12px !important;
   }
-  .login-identity .identity-tagline {
+  .login-identity .identity-centro,
+  .login-identity .identity-marca {
     display: none !important;
   }
-  /* El titular ocupa cuatro líneas de 36 px: en la banda de 120 px se sale por
-     abajo y aparece cortado a media letra, que es como se veía al abrir el APK
-     en un teléfono. No se pierde nada ocultándolo — el panel del formulario, ya
-     visible sin desplazarse, dice lo mismo bajo «Acceso al sistema». */
-  .login-identity .identity-titulo {
+  .login-identity .identity-version {
+    margin-left: 12px;
+    text-align: right;
+  }
+  /* El logo ya está en la franja. */
+  .login-logo {
     display: none !important;
   }
   .login-form-panel {
     flex: 1 !important;
     border-left: none !important;
     border-top: 1px solid var(--border);
-    padding: 28px 20px 40px !important;
+    padding: 28px 20px calc(40px + env(safe-area-inset-bottom, 0px)) !important;
     justify-content: flex-start !important;
   }
 }
@@ -1786,4 +1876,281 @@ input[type='radio'] {
 .tabla-fila:hover,
 .tabla-fila:focus-within {
   background: var(--accent-soft);
+}
+
+/* ── Avance de los supervisores (Administrador) ──────────────────────────────
+   La frase con su fecha, las cifras que filtran y una fila por contrato. La
+   forma de la tabla la decide el ancho del contenedor, no el de la ventana: la
+   barra lateral abierta le quita 190 px. */
+.frase-avance {
+  margin: 0;
+  /* La letra del texto y no la de los títulos: es una frase con fechas y
+     cifras, y el «1» de Space Grotesk se confunde con una barra. */
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: clamp(17px, 1.2vw + 12px, 22px);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.cifras-avance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.cifra-avance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  text-align: left;
+}
+.cifra-avance-valor {
+  font-family: var(--font-ui);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.cifra-avance-rotulo {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+div.cifra-avance .cifra-avance-valor {
+  color: var(--text-muted);
+}
+button.cifra-avance,
+.aviso-avance {
+  cursor: pointer;
+  transition: background var(--t);
+}
+button.cifra-avance:hover,
+.aviso-avance:hover {
+  background: var(--accent-soft);
+}
+button.cifra-avance[aria-pressed='true'],
+.aviso-avance[aria-pressed='true'] {
+  background: var(--accent-soft);
+  /* El borde y no solo el fondo: el fondo suave casi no se distingue en una
+     pantalla con poco brillo. */
+  border-color: var(--accent);
+}
+.aviso-avance {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--alert-leve);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--alert-leve);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.tabla-avance {
+  container: tabla-avance / inline-size;
+  overflow: hidden;
+}
+.fila-avance {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    minmax(150px, 1.35fr) minmax(100px, 0.9fr) minmax(110px, 1fr) 92px 104px
+    84px minmax(150px, 1.5fr);
+  gap: 14px;
+  align-items: center;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.fila-avance:last-child {
+  border-bottom: none;
+}
+.fila-avance:not(.cabecera-avance):hover,
+.fila-avance:focus-within {
+  background: var(--accent-soft);
+}
+.cabecera-avance {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+.celda-contrato {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.abrir-avance {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  /* La regla general de 44 px del teléfono no hace falta aquí: el área que se
+     pulsa es la fila entera. */
+  min-height: 0 !important;
+}
+.abrir-avance::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.abrir-avance:focus-visible {
+  outline: none;
+}
+.abrir-avance:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tenue-avance {
+  color: var(--text-muted);
+}
+.celda-avance,
+.celda-estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.celda-estado {
+  font-weight: 600;
+}
+.punto-avance {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.barra-avance {
+  flex: 1;
+  min-width: 34px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.barra-avance > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.rotulo-avance {
+  display: none;
+}
+/* Se llega por programa desde la fila de la tabla: sin una marca no se sabe
+   cuál de las tarjetas es. */
+.tarjeta-avance {
+  scroll-margin-top: 12px;
+}
+.tarjeta-avance:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@container tabla-avance (max-width: 859px) {
+  /* Oculta a la vista pero no al lector de pantalla, que la necesita para decir
+     a qué columna corresponde cada dato. */
+  .cabecera-avance {
+    position: absolute;
+    grid-template-columns: repeat(7, 1px);
+    gap: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fila-avance:not(.cabecera-avance) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'contrato estado'
+      'supervisor avance'
+      'etapa quieto'
+      'falta falta';
+    gap: 5px 12px;
+    align-items: baseline;
+    padding: 13px 14px;
+  }
+  .celda-contrato {
+    grid-area: contrato;
+  }
+  .celda-supervisor {
+    grid-area: supervisor;
+  }
+  .celda-etapa {
+    grid-area: etapa;
+  }
+  .celda-avance {
+    grid-area: avance;
+    justify-self: end;
+    width: 118px;
+    text-align: right;
+  }
+  .celda-estado {
+    grid-area: estado;
+    justify-self: end;
+  }
+  .celda-quieto {
+    grid-area: quieto;
+    text-align: right;
+  }
+  .celda-falta {
+    grid-area: falta;
+  }
+  .fila-avance .rotulo-avance {
+    display: inline;
+    color: var(--text-muted);
+  }
+}
+
+/* ── «El archivo está listo», en el iPhone (services/entregaEnIphone.ts) ──── */
+.entrega-de-archivo {
+  width: min(340px, calc(100vw - 32px));
+  margin: auto;
+  padding: 20px;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+}
+.entrega-de-archivo::backdrop {
+  background: rgba(4, 9, 16, 0.72);
+}
+.entrega-de-archivo h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.entrega-de-archivo p {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.entrega-de-archivo .btn-green,
+.entrega-de-archivo .btn-ghost {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 12px;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+  text-decoration: none;
 }

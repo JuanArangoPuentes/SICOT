@@ -25,6 +25,25 @@
          pestaña quedaba con el icono genérico. Lo cubre `img-src 'self'` de la
          CSP de nginx: sale del mismo origen. -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
+    <!-- Instalar SICOT desde el navegador: es la única vía en un iPhone, y la
+         más corta en Mac y Linux. Se llama .json y no .webmanifest porque nginx
+         no conoce esa extensión y lo mandaría como un archivo para descargar.
+         No hay «service worker»: SICOT sin red ya lo resuelve ADR-015, y otra
+         caché serviría una versión vieja tras cada actualización. -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-v1.png" />
+    <meta name="apple-mobile-web-app-title" content="SICOT" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- `black`: con la barra transparente, el reloj blanco del iPhone no se lee
+         sobre el tema claro. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- Lo cambia prefs.tsx cuando se elige otro tema. -->
+    <meta name="theme-color" content="#0B131D" />
+    <!-- La letra de toda la interfaz. Sin adelantarla, el navegador solo la
+         descubre después de bajar y leer la hoja de estilos, y la pantalla de
+         acceso se pinta dos veces. -->
+    <link rel="preload" href="/fuentes/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:title" content="SICOT — Centro Tecnológico del Mobiliario (SENA)" />
     <meta
       property="og:description"

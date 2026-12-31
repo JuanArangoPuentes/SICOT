@@ -56,6 +56,21 @@ function seguimientoCon(firmaVigente: boolean): SeguimientoResponse {
       },
     ],
     contratosSinSupervisor: [],
+    resumen: {
+      corte: '2026-11-06',
+      frase: 'Al 06/11/2026: no hay contratos activos.',
+      activos: 0,
+      aTiempo: 0,
+      enRiesgo: 0,
+      atrasados: 0,
+      sinDatos: 0,
+      suspendidos: 0,
+      borradores: 0,
+      sinSupervisor: 0,
+      supervisoresSinFirma: 0,
+      pasosSinDocumento: 0,
+    },
+    ordenDeAtencion: [],
     generadoEn: '2026-11-06T20:00:00Z',
   }
 }
@@ -104,10 +119,10 @@ describe('AdminPanel', () => {
     vi.mocked((await import('@/services/seguimientoService')).getSeguimiento).mockResolvedValue(seguimientoCon(true))
   })
 
-  it('el avance de los supervisores encabeza el panel con el semáforo de los contratos', async () => {
+  it('el avance de los supervisores encabeza el panel con la frase del resumen', async () => {
     montar()
 
-    expect(await screen.findByText('Cómo van los contratos activos')).toBeInTheDocument()
+    expect(await screen.findByText('Al 06/11/2026: no hay contratos activos.')).toBeInTheDocument()
     expect(screen.getByText(ALEX.nombre)).toBeInTheDocument()
   })
 
@@ -130,8 +145,8 @@ describe('AdminPanel', () => {
   it('respeta la vista que le llega por props, no una interna', async () => {
     montar({ vista: 'usuarios' })
 
-    expect(await screen.findByText('Gestión de Usuarios')).toBeInTheDocument()
-    expect(screen.queryByText('Cómo van los contratos activos')).not.toBeInTheDocument()
+    expect(await screen.findByText('Cuentas de SICOT')).toBeInTheDocument()
+    expect(screen.queryByText('Al 06/11/2026: no hay contratos activos.')).not.toBeInTheDocument()
   })
 
   it('pide al servidor las cuentas, las firmas y el avance al montar', async () => {
@@ -386,10 +401,10 @@ describe('AdminPanel', () => {
       expect(within(dialogo).getByRole('combobox')).toHaveValue(String(ALEX.id))
     })
 
-    it('«Resetear clave» abre el restablecimiento de esa cuenta y se puede cerrar', async () => {
+    it('«Restablecer contraseña» abre el restablecimiento de esa cuenta y se puede cerrar', async () => {
       montar({ vista: 'usuarios' })
       await screen.findByText(ALEX.nombre)
-      fireEvent.click(screen.getByRole('button', { name: 'Resetear clave' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Restablecer contraseña' }))
 
       const dialogo = await screen.findByRole('dialog')
       expect(within(dialogo).getByText('Restablecer contraseña')).toBeInTheDocument()

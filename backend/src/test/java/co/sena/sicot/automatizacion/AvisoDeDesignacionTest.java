@@ -15,22 +15,27 @@ import static org.mockito.Mockito.when;
 
 /**
  * Cómo llega el supervisor al contrato según el aviso de designación (paso 1
- * de la lista de chequeo de Alex): con el enlace del instalador y la dirección
- * del servidor si no tiene SICOT, y por el selector de contratos si ya lo
- * tiene, que es la respuesta a la pregunta que Alex dejó en la hoja.
+ * de la lista de chequeo de Alex): por el navegador, que sirve en cualquier
+ * equipo, o con el instalador si lo prefiere; y ya dentro, por el selector de
+ * contratos, que es la respuesta a la pregunta que Alex dejó en la hoja.
  */
 class AvisoDeDesignacionTest {
 
     private static final String ENLACE = "https://github.com/JuanArangoPuentes/SICOT/releases/latest";
 
     @Test
-    void quienNoLoTieneRecibeElEnlaceYLaDireccionDelServidorEnSuPropioRenglon() {
+    void primeroElNavegadorYDespuesElInstaladorCadaUnoEnSuPropioRenglon() {
         String texto = NotificacionDeSupervisorAsignado.comoEntrar(ENLACE, "https://sicot.centro.example");
 
         assertThat(texto)
-                .contains("Si ya tiene SICOT instalado, ábralo: este contrato aparece en el selector de contratos")
-                .contains("descárguelo aquí:\n" + ENLACE + "\n")
-                .contains("escriba en Configuración la dirección del servidor:\nhttps://sicot.centro.example\n");
+                .startsWith("Abra SICOT en el navegador de cualquier computador o teléfono:\n"
+                        + "https://sicot.centro.example\n")
+                .contains("este contrato aparece en el selector de contratos")
+                .contains("Si prefiere instalarlo (Windows o Android), descárguelo aquí:\n" + ENLACE + "\n")
+                .contains("Si la aplicación instalada no logra conectarse, escriba en Configuración la dirección");
+        // Quien tiene iPhone, Mac o Linux no encuentra nada en la descarga:
+        // lo que le sirve tiene que ir antes.
+        assertThat(texto.indexOf("https://sicot.centro.example")).isLessThan(texto.indexOf(ENLACE));
     }
 
     @Test
@@ -43,9 +48,10 @@ class AvisoDeDesignacionTest {
     @Test
     void sinEnlaceNoSeOfreceDescargaPeroSiDondeEncontrarElContrato() {
         assertThat(NotificacionDeSupervisorAsignado.comoEntrar("", "https://sicot.centro.example"))
-                .startsWith("Ingrese a SICOT")
+                .startsWith("Abra SICOT en el navegador")
                 .contains("selector de contratos")
                 .doesNotContain("descárguelo");
+        assertThat(NotificacionDeSupervisorAsignado.comoEntrar("", "")).startsWith("Ingrese a SICOT");
     }
 
     // ── La regla: a quién avisa y por dónde ────────────────────────────────

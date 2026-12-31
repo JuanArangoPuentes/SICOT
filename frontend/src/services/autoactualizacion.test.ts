@@ -3,10 +3,10 @@ import { buscarActualizacion, esMasNueva, reiniciarParaTerminar, type EstadoDeAc
 
 // El entorno y los plugins de Tauri se sustituyen: en jsdom no hay WebView, y
 // lo que se prueba es qué se le cuenta al supervisor en cada caso, no Tauri.
-const entorno = vi.hoisted(() => ({ empaquetada: false, android: false }))
+const entorno = vi.hoisted(() => ({ empaquetada: false, windows: true }))
 vi.mock('./entorno', () => ({
   enAplicacionEmpaquetada: () => entorno.empaquetada,
-  enAndroid: () => entorno.android,
+  enWindows: () => entorno.windows,
 }))
 
 const updater = vi.hoisted(() => ({ check: vi.fn() }))
@@ -63,7 +63,7 @@ describe('esMasNueva', () => {
 describe('buscarActualizacion', () => {
   beforeEach(() => {
     entorno.empaquetada = false
-    entorno.android = false
+    entorno.windows = true
     updater.check.mockReset()
     proceso.relaunch.mockReset()
   })
@@ -82,27 +82,27 @@ describe('buscarActualizacion', () => {
     expect(updater.check).not.toHaveBeenCalled()
   })
 
-  describe('en Android', () => {
+  describe('en Android, Mac y Linux', () => {
     beforeEach(() => {
       entorno.empaquetada = true
-      entorno.android = true
+      entorno.windows = false
     })
 
     it('avisa de la versión nueva y no intenta instalarla', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: '999.0.0' }))))
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ tag_name: 'v999.0.0' }))))
 
       expect(await estados()).toEqual([{ fase: 'hay-que-bajarla', version: '999.0.0' }])
       expect(updater.check).not.toHaveBeenCalled()
     })
 
     it('calla si la publicada no es posterior a la instalada', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: '0.0.1' }))))
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ tag_name: 'v0.0.1' }))))
 
       expect(await estados()).toEqual([{ fase: 'al-dia' }])
     })
 
     it('calla si el descriptor no trae una versión legible', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 12 }))))
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ tag_name: 12 }))))
 
       expect(await estados()).toEqual([{ fase: 'al-dia' }])
     })
@@ -120,7 +120,7 @@ describe('buscarActualizacion', () => {
     })
   })
 
-  describe('en escritorio', () => {
+  describe('en Windows', () => {
     beforeEach(() => {
       entorno.empaquetada = true
     })

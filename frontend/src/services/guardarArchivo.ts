@@ -11,26 +11,34 @@
 // peor posible: el supervisor pulsaba «Descargar» sobre el acta que acababa de
 // firmar y no pasaba nada.
 //
-// <h2>Qué se hace en su lugar, y solo en Android</h2>
-// Dentro del APK se abre el «Guardar como» del sistema, el usuario elige dónde
+// <h2>Qué se hace en su lugar en Android, Mac y Linux</h2>
+// Dentro de la aplicación instalada se abre el «Guardar como» del sistema, el usuario elige dónde
 // —normalmente Descargas— y los bytes se escriben ahí. Es el mecanismo oficial
-// de Tauri para Android (plugins `dialog` y `fs`).
+// de Tauri (plugins `dialog` y `fs`).
 //
-// En el navegador y en el instalador de escritorio **no cambia nada**: allí el
+// En el navegador y en el instalador de Windows **no cambia nada**: allí el
 // patrón de navegador funciona, y cambiar lo que funciona para unificar sería
 // añadir riesgo sin beneficio. Por eso los plugins se importan de forma
-// diferida, solo en la rama de Android: la aplicación web no carga ese código.
+// diferida, solo donde se usan: la aplicación web no carga ese código.
+//
+// El iPhone es el tercer caso, y no pasa por Tauri: ver entregaEnIphone.ts.
 
-import { enAndroid, enAplicacionEmpaquetada } from './entorno'
+import { abrirConUnToque, entregarCompartiendo } from './entregaEnIphone'
+import { enAplicacionEmpaquetada, enIphoneOIpad, enWebInstalada, guardaConDialogoDelSistema } from './entorno'
 
 /** Qué pasó al intentar guardar. */
 export type ResultadoGuardado =
-  /** El archivo quedó escrito donde el usuario eligió (Android). */
+  /** El archivo quedó escrito donde el usuario eligió (aplicación instalada, salvo Windows). */
   | 'guardado'
-  /** El usuario cerró el «Guardar como» sin elegir sitio (Android). */
+  /** El usuario cerró el «Guardar como», o la hoja de compartir, sin elegir. */
   | 'cancelado'
   /** Se entregó al gestor de descargas del navegador, que sigue por su cuenta. */
   | 'navegador'
+  /**
+   * Se entregó a la hoja de compartir del iPhone. No se sabe si lo guardó, lo
+   * imprimió o lo envió, así que no se puede decir «quedó guardado».
+   */
+  | 'compartido'
 
 /** Filtros del «Guardar como» por extensión, para que el sistema proponga bien el tipo. */
 const FILTROS: Record<string, { name: string; extensions: string[] }> = {
@@ -60,13 +68,14 @@ export class ErrorAlGuardar extends Error {
 }
 
 export async function guardarArchivo(contenido: Blob, nombreArchivo: string): Promise<ResultadoGuardado> {
-  if (enAplicacionEmpaquetada() && enAndroid()) {
+  if (guardaConDialogoDelSistema()) {
     try {
-      return await guardarEnAndroid(contenido, nombreArchivo)
+      return await guardarConDialogo(contenido, nombreArchivo)
     } catch (e) {
       throw new ErrorAlGuardar(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e))
     }
   }
+  if (enIphoneOIpad() && enWebInstalada()) return entregarCompartiendo(contenido, nombreArchivo)
   descargarComoNavegador(contenido, nombreArchivo)
   return 'navegador'
 }
@@ -100,13 +109,17 @@ function tipoQueSePuedeAbrir(contenido: Blob): string | null {
  * En el navegador se abre en otra pestaña, con su visor de PDF, pero solo si
  * es un PDF o una imagen (ver {@link TIPOS_QUE_SE_ABREN}); cualquier otro tipo
  * se descarga. Si el navegador bloquea la pestaña, se descarga como siempre.
+ * En un iPhone, si Safari no deja abrir la pestaña, se ofrece un enlace; con
+ * SICOT en la pantalla de inicio no hay pestañas y se usa la hoja de compartir.
  * En la aplicación empaquetada se guarda igual que una descarga: el APK no
  * tiene un visor al que entregarle el archivo sin añadir otro plugin, y en el
  * instalador de escritorio la descarga ya funciona; quien llama dice dónde
  * quedó.
  */
 export async function abrirArchivo(contenido: Blob, nombreArchivo: string): Promise<ResultadoGuardado | 'abierto'> {
-  if (enAplicacionEmpaquetada()) return guardarArchivo(contenido, nombreArchivo)
+  if (enAplicacionEmpaquetada() || (enIphoneOIpad() && enWebInstalada())) {
+    return guardarArchivo(contenido, nombreArchivo)
+  }
   const tipo = tipoQueSePuedeAbrir(contenido)
   if (!tipo) {
     descargarComoNavegador(contenido, nombreArchivo)
@@ -117,6 +130,11 @@ export async function abrirArchivo(contenido: Blob, nombreArchivo: string): Prom
   // pudiera interpretar de otra forma.
   const url = URL.createObjectURL(new Blob([contenido], { type: tipo }))
   const pestana = window.open(url, '_blank')
+  if (!pestana && enIphoneOIpad()) {
+    const resultado = await abrirConUnToque(url, nombreArchivo)
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    return resultado
+  }
   if (!pestana) {
     URL.revokeObjectURL(url)
     descargarComoNavegador(contenido, nombreArchivo)
@@ -128,7 +146,7 @@ export async function abrirArchivo(contenido: Blob, nombreArchivo: string): Prom
   return 'abierto'
 }
 
-async function guardarEnAndroid(contenido: Blob, nombreArchivo: string): Promise<ResultadoGuardado> {
+async function guardarConDialogo(contenido: Blob, nombreArchivo: string): Promise<ResultadoGuardado> {
   const [{ save }, { writeFile }] = await Promise.all([
     import('@tauri-apps/plugin-dialog'),
     import('@tauri-apps/plugin-fs'),

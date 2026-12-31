@@ -27,7 +27,7 @@ import { useEffect, useState } from 'react'
 import AppShell, { type NavGroup } from '@/components/AppShell'
 import { Chip } from '@/components/ui'
 import { IconClipboardList, IconSignature, IconUsers } from '@/components/icons'
-import SeguimientoSupervisores, { ResumenSeguimiento } from '@/components/admin/SeguimientoSupervisores'
+import SeguimientoSupervisores from '@/components/admin/SeguimientoSupervisores'
 import { getSeguimiento } from '@/services/seguimientoService'
 import { useRefrescoEnVivo } from '@/hooks/useRefrescoEnVivo'
 import type { AuthResponse, SeguimientoResponse, SupervisorSeguimiento } from '@/services/api/types'
@@ -228,8 +228,12 @@ export default function AdminPanel({
         {
           id: 'seguimiento',
           label: 'Avance de los supervisores',
+          labelCorto: 'Avance',
           icon: <IconClipboardList size={17} />,
-          count: seguimiento?.supervisores.length,
+          // Los atrasados y no cuántos supervisores hay: desde cualquier vista
+          // avisa de que hay algo que mirar.
+          count: seguimiento?.resumen.atrasados,
+          countTone: 'alert',
         },
       ],
     },
@@ -237,7 +241,13 @@ export default function AdminPanel({
       label: 'Gestionar cuentas',
       items: [
         { id: 'usuarios', label: 'Usuarios', icon: <IconUsers size={17} />, count: users.length },
-        { id: 'firmas', label: 'Firmas electrónicas', icon: <IconSignature size={17} />, count: firmas.length },
+        {
+          id: 'firmas',
+          label: 'Firmas electrónicas',
+          labelCorto: 'Firmas',
+          icon: <IconSignature size={17} />,
+          count: firmas.length,
+        },
       ],
     },
   ]
@@ -265,30 +275,21 @@ export default function AdminPanel({
       title={TITULO[tab].titulo}
       subtitle={TITULO[tab].sub}
     >
-      <div style={{ flex: 1, overflowY: 'auto', padding: 24, minWidth: 0 }}>
+      {/* El relleno se encoge con la pantalla: en un teléfono se sumaba a los
+          14 px del armazón y dejaba 284 px útiles de 360. */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: 'clamp(4px, 1.8vw, 24px)', minWidth: 0 }}>
         {errorAccion && <AvisoDeError texto={errorAccion} onCerrar={() => setErrorAccion('')} />}
 
         {/* ── Avance de los supervisores ── */}
         {tab === 'seguimiento' && (
-          <>
-            {seguimiento && (
-              <div className="card" style={{ padding: '16px 18px', marginBottom: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>Cómo van los contratos activos</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>
-                  Semáforo del cronograma de cada contrato, el mismo que ve su supervisor
-                </div>
-                <ResumenSeguimiento datos={seguimiento} />
-              </div>
-            )}
-            <SeguimientoSupervisores
-              datos={seguimiento}
-              error={errorSeguimiento}
-              cargando={cargandoSeguimiento}
-              onActualizar={cargarSeguimiento}
-              onAsignarFirma={asignarFirmaDesdeElAvance}
-              puedeAsignarFirma={puedeAsignarDesdeElAvance}
-            />
-          </>
+          <SeguimientoSupervisores
+            datos={seguimiento}
+            error={errorSeguimiento}
+            cargando={cargandoSeguimiento}
+            onActualizar={cargarSeguimiento}
+            onAsignarFirma={asignarFirmaDesdeElAvance}
+            puedeAsignarFirma={puedeAsignarDesdeElAvance}
+          />
         )}
 
         {/* ── Usuarios ── */}
@@ -296,7 +297,7 @@ export default function AdminPanel({
           <>
             <SectionHead
               icon={<IconUsers size={16} />}
-              title="Gestión de Usuarios"
+              title="Cuentas de SICOT"
               desc="Crear las cuentas de los supervisores y del personal de gestión, restablecer su contraseña y desactivarlas."
               action={
                 <button
@@ -317,7 +318,7 @@ export default function AdminPanel({
               {/* Sin columna «Cargo»: SICOT no guarda el cargo de nadie, y la que
                   había lo deducía del rol («Instructor» para todo supervisor),
                   o sea, repetía el rol con un dato inventado. */}
-              <GridRow header cols="1fr 260px 190px 110px 220px">
+              <GridRow header cols="1fr 1.3fr 110px 90px 356px">
                 <span>NOMBRE</span>
                 <span>CORREO</span>
                 <span>ROL</span>
@@ -325,11 +326,11 @@ export default function AdminPanel({
                 <span>ACCIONES</span>
               </GridRow>
               {users.map((u) => (
-                <GridRow key={u.id} cols="1fr 260px 190px 110px 220px">
+                <GridRow key={u.id} cols="1fr 1.3fr 110px 90px 356px">
                   <span style={{ fontSize: 12 }}>{u.nombre}</span>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
                     {u.correo}
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{u.telefono}</div>
+                    {u.telefono !== '—' && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{u.telefono}</div>}
                   </span>
                   <span style={{ fontSize: 12 }}>{u.rol}</span>
                   <Chip text={u.activo ? 'Activo' : 'Inactivo'} type={u.activo ? 'vigente' : 'inactive'} />
@@ -343,7 +344,7 @@ export default function AdminPanel({
                       onClick={() => setUsuarioAResetear(u)}
                       title="Asignar una contraseña temporal nueva y enviarla al correo del usuario"
                     >
-                      Resetear clave
+                      Restablecer contraseña
                     </MiniBtn>
                     <MiniBtn onClick={() => toggleActivo(u)}>{u.activo ? 'Desactivar' : 'Reactivar'}</MiniBtn>
                   </span>
@@ -358,8 +359,8 @@ export default function AdminPanel({
           <>
             <SectionHead
               icon={<IconSignature size={16} />}
-              title="Firmas Electrónicas"
-              desc="Asigne una firma electrónica a las cuentas que administra (Administrador, Gestión, Supervisor). Es una firma de referencia interna: la integración con un proveedor de firma electrónica (PKI) queda para una fase posterior."
+              title="Firmas asignadas"
+              desc="Es la firma con que cada supervisor firma sus documentos dentro de SICOT. No reemplaza un certificado digital de una entidad certificadora."
               action={
                 <button
                   className="btn-green"
@@ -374,11 +375,11 @@ export default function AdminPanel({
               <AvisoDeError texto="No se pudieron consultar las firmas." onReintentar={() => cargarFirmas()} />
             )}
             <div className="card tabla-adaptable tabla-firmas" style={{ overflow: 'hidden' }}>
-              <GridRow header cols="1fr 260px 190px 190px 120px 160px">
+              <GridRow header cols="1fr 1.4fr 150px 110px 100px 100px">
                 <span>USUARIO</span>
                 <span>CORREO</span>
-                <span>FIRMA ID</span>
-                <span>FECHA ASIGNACIÓN</span>
+                <span>N.º DE FIRMA</span>
+                <span>ASIGNADA EL</span>
                 <span>ESTADO</span>
                 <span>ACCIONES</span>
               </GridRow>
@@ -392,14 +393,16 @@ export default function AdminPanel({
                     Aún no hay firmas asignadas
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    Utilice «+ Asignar firma» o el botón «Asignar firma» en Gestión de Usuarios.
+                    Use «+ Asignar firma», o el botón «Asignar firma» de esa persona en «Usuarios».
                   </div>
                 </div>
               )}
               {firmas.map((f) => (
-                <GridRow key={f.id} cols="1fr 260px 190px 190px 120px 160px">
+                <GridRow key={f.id} cols="1fr 1.4fr 150px 110px 100px 100px">
                   <span style={{ fontSize: 12 }}>{f.usuario}</span>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{f.correo}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                    {f.correo}
+                  </span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--accent)' }}>
                     {f.firmaId}
                   </span>

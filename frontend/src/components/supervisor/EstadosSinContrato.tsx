@@ -64,13 +64,14 @@ function ShellMinimo({
         style={{
           flex: 1,
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
           padding: 24,
           overflowY: 'auto',
         }}
       >
-        {children}
+        {/* `margin: auto` y no `align-items: center`: cuando el aviso no cabe
+            (letra grande en un teléfono), centrarlo así dejaba su comienzo por
+            encima de la pantalla, sin forma de llegar a él. */}
+        <div style={{ margin: 'auto', width: '100%', display: 'flex', justifyContent: 'center' }}>{children}</div>
       </div>
     </AppShell>
   )
@@ -109,7 +110,7 @@ export function EmptyContractState({
         >
           <div
             style={{
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: 700,
               letterSpacing: '0.09em',
               marginBottom: 6,

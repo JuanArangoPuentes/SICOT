@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Settings from './Settings'
 import { PrefsProvider } from '@/prefs'
@@ -111,7 +111,7 @@ describe('Configuración · servidor', () => {
     expect(screen.queryByRole('button', { name: 'Servidor' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/dirección del servidor/i)).not.toBeInTheDocument()
     // Cae en la sección por defecto, no en un hueco vacío.
-    expect(screen.getByRole('button', { name: 'Presets' })).toHaveClass('btn-green')
+    expect(screen.getByRole('button', { name: 'Apariencia' })).toHaveClass('btn-green')
   })
 
   // Con la sesión abierta, la siguiente petición llevaba el token y la cola de
@@ -184,44 +184,88 @@ describe('Configuración guarda lo que se cambia', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('un preset cambia el tema entero y se marca como activo', () => {
+  it('un tema cambia la apariencia entero y se marca como activo', () => {
     abrirEn('presets')
     fireEvent.click(screen.getByRole('button', { name: /Alto Contraste/ }))
 
     expect(guardadas().preset).toBe('alto-contraste')
-    expect(screen.getByRole('button', { name: /Alto Contraste/ })).toHaveTextContent('ACTIVO')
+    expect(screen.getByRole('button', { name: /Alto Contraste/ })).toHaveTextContent('En uso')
   })
 
   it('se puede pasar de una sección a otra con sus pestañas', () => {
     abrirEn('presets')
     fireEvent.click(screen.getByRole('button', { name: 'Mi Copiloto IA' }))
     expect(screen.getByLabelText('Nombre del asistente')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Personalización manual' }))
-    expect(screen.getByLabelText('Fuente principal')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }))
+    expect(screen.getByLabelText('Tipo de letra')).toBeInTheDocument()
   })
 
-  it('la personalización manual guarda colores, fuente, tamaño, peso y velocidad', () => {
+  it('la personalización manual guarda colores, letra, grosor y velocidad', () => {
     abrirEn('manual')
 
-    fireEvent.change(screen.getByLabelText('Acento primario — código hexadecimal'), { target: { value: '#123456' } })
+    fireEvent.change(screen.getByLabelText('Color principal — código hexadecimal'), { target: { value: '#123456' } })
     expect(guardadas().colorPrimary).toBe('#123456')
-    fireEvent.input(screen.getByLabelText('Acento énfasis — selector de color'), { target: { value: '#abcdef' } })
+    fireEvent.input(screen.getByLabelText('Color principal, más intenso — selector de color'), {
+      target: { value: '#abcdef' },
+    })
     expect(guardadas().colorEmphasis).toBe('#abcdef')
 
-    const fuente = screen.getByLabelText('Fuente principal') as HTMLSelectElement
+    const fuente = screen.getByLabelText('Tipo de letra') as HTMLSelectElement
     const otra = Array.from(fuente.options).find((o) => o.value !== fuente.value)!.value
     fireEvent.change(fuente, { target: { value: otra } })
     expect(guardadas().fontFamily).toBe(otra)
 
-    fireEvent.change(screen.getByLabelText(/^Tamaño base/), { target: { value: '17' } })
-    expect(guardadas().fontSize).toBe(17)
-    expect(screen.getByText('Tamaño base — 17px')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByLabelText('Bold'))
+    fireEvent.click(screen.getByLabelText('Negrita'))
     expect(guardadas().fontWeight).toBe(700)
 
-    fireEvent.change(screen.getByLabelText(/^Velocidad de transiciones/), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText(/^Velocidad:/), { target: { value: '0' } })
     expect(guardadas().transitionMs).toBe(0)
+    expect(screen.getByText('Velocidad: sin animaciones')).toBeInTheDocument()
+  })
+
+  it('dice cómo instalar SICOT, salvo en la aplicación ya instalada', async () => {
+    abrirEn('presets')
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar' }))
+    expect(await screen.findByText(/SICOT queda con su icono/)).toBeInTheDocument()
+    cleanup()
+
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+    try {
+      abrirEn('presets')
+      expect(screen.queryByRole('button', { name: 'Instalar' })).not.toBeInTheDocument()
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).standalone
+    }
+  })
+
+  it('el tamaño de la letra se elige entre tres y un tema no lo achica', () => {
+    abrirEn('presets')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Muy grande' }))
+    expect(screen.getByRole('button', { name: 'Muy grande' })).toHaveAttribute('aria-pressed', 'true')
+    expect(guardadas().fontSize).toBe(19)
+
+    fireEvent.click(screen.getByRole('button', { name: /Grafito Oscuro/ }))
+    expect(guardadas().preset).toBe('oscuro-grafito')
+    expect(guardadas().fontSize).toBe(19)
+  })
+
+  it('volver a los valores de fábrica pide confirmación y conserva el Copiloto', () => {
+    abrirEn('manual')
+    fireEvent.change(screen.getByLabelText('Color principal — código hexadecimal'), { target: { value: '#123456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mi Copiloto IA' }))
+    fireEvent.change(screen.getByLabelText('Nombre del asistente'), { target: { value: 'Lucía' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a los valores de fábrica' }))
+    expect(guardadas().colorPrimary).toBe('#123456')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(guardadas().colorPrimary).toBe('#123456')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a los valores de fábrica' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, volver a los de fábrica' }))
+    expect(guardadas().colorPrimary).toBe('#3FC55A')
+    expect(guardadas().avatarName).toBe('Lucía')
   })
 
   it('Mi Copiloto IA guarda el avatar, el nombre y el modo', () => {
@@ -233,7 +277,7 @@ describe('Configuración guarda lo que se cambia', () => {
     fireEvent.change(screen.getByLabelText('Nombre del asistente'), { target: { value: 'Lucía' } })
     expect(guardadas().avatarName).toBe('Lucía')
 
-    fireEvent.click(screen.getByRole('button', { name: /Follower/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Siempre visible/ }))
     expect(guardadas().avatarMode).toBe('follower')
   })
 })

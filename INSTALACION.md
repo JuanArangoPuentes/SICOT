@@ -386,9 +386,25 @@ servicios en producción basta `docker compose restart` o `down` sin `-v`.
 
 ## La aplicación de escritorio del supervisor
 
-Este paquete monta el **servidor**. El supervisor no lo necesita: a él se le
-entrega el instalador `SICOT_<versión>_x64-setup.exe`, publicado como asset
-aparte en esta misma versión.
+Este paquete monta el **servidor**. El supervisor no lo necesita, y tampoco está
+obligado a instalar nada: puede entrar con el navegador de cualquier equipo.
+Desde ahí mismo se instala en iPhone, Mac, Linux, Windows y Android (la pantalla
+de acceso lo explica en **Instalar SICOT en este equipo**). Para que el
+navegador ofrezca instalarla, el servidor tiene que estar por `https://`.
+
+Quien prefiera la aplicación propia tiene un archivo por sistema en la página de
+versiones:
+
+| Sistema | Archivo | Se actualiza sola |
+| --- | --- | --- |
+| Windows | `SICOT_<versión>_x64-setup.exe` | Sí |
+| Mac (procesador de Apple o Intel) | `SICOT_<versión>_universal.dmg` | No: avisa y da el enlace |
+| Linux de 64 bits | `SICOT_<versión>_amd64.AppImage` o `SICOT_<versión>_amd64.deb` | No: avisa y da el enlace |
+
+Los de Mac y Linux los compila un flujo aparte después de publicar la versión
+(`.github/workflows/escritorio-mac-y-linux.yml`), así que aparecen unos minutos
+más tarde y no están en las versiones anteriores a ese flujo. **Todavía no se
+han probado en un equipo real.**
 
 Esa aplicación es la misma SICOT en su propia ventana, y habla con el servidor
 que usted acaba de montar. **Trabaja también sin red** desde la v0.8.0
@@ -398,15 +414,22 @@ vio con conexión, deja entrar con la contraseña recordada durante 72 horas y
 envía los cambios al volver la red. Firmar, generar y cargar documentos siguen
 exigiendo conexión con el servidor.
 
-Lo único que hay que decirle al supervisor después de instalarla es **la
-dirección de este servidor**, que él escribe una vez en *Configuración →
-Servidor*. La dirección no viaja dentro del instalador a propósito: así el
-mismo archivo sirve para cualquier Centro, y mover el servidor no obliga a
-volver a publicarlo ni a reinstalar nada en los equipos.
+Los instaladores publicados traen la dirección del servidor oficial
+(`https://sicot.medialab-sena.com`). Si este servidor es otro, dígale al
+supervisor **su dirección**: la escribe una vez en *Configuración → Servidor*, y
+esa manda sobre la que trae el instalador.
 
 Windows advertirá de un «editor desconocido» al instalarlo. Es esperable: el
 instalador todavía no está firmado con un certificado de código, que es de
 pago. Se continúa con *Más información → Ejecutar de todas formas*.
+
+**En Mac**, la primera vez el sistema dice que no puede comprobar la aplicación:
+no está registrada ante Apple, que también es de pago. Cierre ese aviso, abra
+*Ajustes del Sistema → Privacidad y seguridad* y pulse **Abrir de todos modos**
+junto a SICOT. Solo se hace una vez.
+
+**En Linux**, el `.deb` se abre con el instalador de programas. El `.AppImage` no
+se instala: en sus propiedades, permita ejecutarlo como programa y ábralo.
 
 **Si el servidor usa el certificado propio de Caddy** (el caso más probable en
 un Centro, ver ADR-009), el equipo del supervisor tiene que confiar en él, igual
@@ -443,7 +466,9 @@ todavía es probarla en un teléfono de verdad, y conviene decirlo así antes de
 prometerle nada a nadie.
 
 La otra forma sigue valiendo: **abrir SICOT en el navegador del teléfono**,
-apuntando a la dirección del servidor del Centro.
+apuntando a la dirección del servidor del Centro. **En iPhone y iPad es la única
+manera**: en Safari, botón Compartir → *Añadir a pantalla de inicio*, y SICOT
+queda con su icono. Tampoco esto se ha probado aún en un iPhone real.
 
 ### Para el supervisor: instalarla
 
@@ -505,7 +530,7 @@ porqué está en `frontend/src-tauri/gen/android/app/src/main/res/xml/network_se
 | --- | --- |
 | Publicación en Google Play | Exige una cuenta de pago a nombre de alguien: decisión institucional, prohibida por ADR-012 sin ella |
 | Teléfonos de 32 bits | Se publica para arm64, que cubre los teléfonos de los últimos años |
-| Versión para iPhone | Exige macOS con Xcode, que el proyecto no tiene, y un programa de desarrollador de pago |
+| Aplicación de iPhone en la App Store | Exige un programa de desarrollador de pago. En su lugar, SICOT se instala desde Safari |
 | Firmar, generar o cargar documentos sin conexión | Desde la v0.8.0 el resto del trabajo del supervisor sí se hace sin red y se envía al volver (ADR-015); estas tres acciones no, porque el documento y su firma los produce el servidor |
 | Seguir esperando al copiloto con la aplicación cerrada | Android corta las conexiones de las aplicaciones en segundo plano. Si el supervisor sale mientras el copiloto piensa, SICOT lo dice y vuelve a preguntar al volver |
 

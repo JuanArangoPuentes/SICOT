@@ -234,7 +234,7 @@ export function StageJourney({
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: 9.5,
+                    fontSize: 11,
                     fontWeight: 700,
                     fontFamily: 'var(--font-mono)',
                     background: completa ? color : esActual ? 'var(--accent-soft)' : 'transparent',
@@ -486,7 +486,8 @@ export function Modal({
           // que cierra la puerta por la que entraría el primer formulario largo
           // que alguien añada. Es la misma unidad que el armazón ya tuvo que
           // adoptar por esta razón (index.css, `.app-shell`).
-          maxHeight: '90dvh',
+          // Entre la escala de la letra, que amplía también el diálogo.
+          maxHeight: 'calc(90dvh / var(--escala))',
           display: 'flex',
           flexDirection: 'column',
           borderRadius: 16,

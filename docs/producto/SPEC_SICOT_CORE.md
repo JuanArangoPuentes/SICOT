@@ -149,7 +149,8 @@ que su rol permite (ej. un SUPERVISOR no puede consultar el Copiloto de un contr
 - **FR-010**: El sistema DEBE calcular una alerta de cronograma tipo semáforo (verde/amarillo/
   rojo) en vivo a partir de fechas reales del contrato, sin infraestructura de scheduling.
 - **FR-011**: ADMINISTRADOR DEBE poder ver el avance de los supervisores
-  (`/api/seguimiento/supervisores`), gestionar usuarios (`/api/usuarios`), enviar credenciales
+  (`/api/seguimiento/supervisores`) y descargarlo en PDF
+  (`/api/seguimiento/supervisores/informe`), gestionar usuarios (`/api/usuarios`), enviar credenciales
   reales (`POST /api/usuarios/{id}/enviar-credenciales`) y asignar firmas electrónicas
   (`/api/firmas`). El catálogo de formatos (`/api/formatos`) sigue en la API, sin pantalla
   desde el 06-11-2026.

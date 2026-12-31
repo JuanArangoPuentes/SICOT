@@ -44,16 +44,40 @@ Hay tres roles y cada cuenta tiene uno:
 
 ### 2.1 Desde dónde
 
-SICOT se usa de tres maneras, todas contra el mismo servidor del Centro:
+Lo más corto es el navegador: funciona en cualquier computador o teléfono y no
+hay que instalar nada. Todas las formas usan el mismo servidor del Centro y la
+misma cuenta:
 
 | Dónde | Cómo se abre |
 |---|---|
-| **Navegador web** | Entre a **https://sicot.medialab-sena.com** |
-| **Aplicación de escritorio (Windows)** | Instale `SICOT_<versión>_x64-setup.exe` y ábrala desde el menú Inicio |
-| **Aplicación de Android** | Instale el APK de SICOT en el teléfono y ábralo |
+| **Navegador** (cualquier equipo) | Entre a **https://sicot.medialab-sena.com** |
+| **iPhone y iPad** | Entre a esa dirección en Safari e instálela (abajo) |
+| **Android** | Instale el archivo `.apk`, o instálela desde Chrome |
+| **Windows** | Instale `SICOT_<versión>_x64-setup.exe`, o instálela desde Edge o Chrome |
+| **Mac** | Instálela desde Safari. Las versiones que lo traigan tienen también un `.dmg` |
+| **Linux** | Instálela desde Chrome o Edge. Las versiones que lo traigan tienen también `.AppImage` y `.deb` |
 
-El instalador de Windows y el APK se descargan de la página de versiones
-publicadas, que es la misma dirección que le llega en el correo de designación.
+**Instalar SICOT desde el navegador.** Queda con su icono y se abre sin la
+barra del navegador. Los pasos del equipo en que está se ven en la pantalla de
+acceso, en **Instalar SICOT en este equipo**, o en **Configuración →
+Instalar**:
+
+- **iPhone o iPad**: en Safari, botón Compartir → **Añadir a pantalla de
+  inicio** → **Añadir**.
+- **Mac**: en Safari, menú **Archivo** → **Añadir al Dock**.
+- **Windows, Linux o Mac con Chrome o Edge**: icono de instalar al final de la
+  barra de direcciones → **Instalar**.
+- **Android**: en Chrome, menú de los tres puntos → **Instalar aplicación**.
+
+Instalada así necesita conexión para abrirse. Las aplicaciones de Windows y de
+Android sí abren sin red (sección 4.9).
+
+Los instaladores se descargan de la página de versiones publicadas, que es la
+misma dirección que le llega en el correo de designación.
+
+**Descargar documentos en un iPhone.** Si al pulsar **Descargar** aparece «El
+archivo está listo», toque **Guardar o compartir** y elija **Guardar en
+Archivos**, imprimirlo o enviarlo.
 
 ### 2.2 La dirección del servidor en la aplicación de escritorio o de Android
 
@@ -88,7 +112,8 @@ paso: la página ya sabe a qué servidor hablar.
   pídale una nueva al Administrador, que se la envía a su correo institucional.
 - Las cuentas las crea el Administrador, o Gestión cuando invita a un supervisor
   nuevo: los datos de acceso llegan por correo.
-- **La primera vez**, y cada vez que el Administrador le restablezca la clave,
+- **La primera vez**, y cada vez que el Administrador le restablezca la
+  contraseña,
   la contraseña que recibió es temporal: al entrar con ella se abre **Elija su
   contraseña** y no se puede seguir (ni recargando la página) hasta poner una
   propia de al menos 12 caracteres. Después entra directo a su panel.
@@ -111,14 +136,23 @@ En el mismo menú está **Cerrar sesión**.
 
 - **La barra lateral** (en el teléfono, la fila de abajo) lleva a cada vista.
   **Contraer el menú** la deja solo con íconos.
-- **Configuración**, al pie de la barra, tiene cuatro secciones: **Presets** y
-  **Personalización manual** (colores, letra, tamaño), **Mi Copiloto IA**
-  (nombre y avatar del asistente) y **Servidor**. Los cambios de apariencia se
-  guardan solos en ese equipo.
-- **La aplicación de escritorio se actualiza sola** al abrirla: muestra
+- **Configuración**, al pie de la barra (en el teléfono, **Ajustes**), tiene
+  estas secciones:
+  - **Apariencia**: el **tamaño de la letra** (Normal, Grande o Muy grande, que
+    amplía toda la pantalla) y los temas de color.
+  - **Personalizar**: los colores uno por uno, el tipo y el grosor de la letra.
+    **Volver a los valores de fábrica** deshace esos cambios y conserva el
+    nombre y el avatar de su Copiloto.
+  - **Mi Copiloto IA**: nombre y avatar del asistente, y dónde aparece.
+  - **Instalar**: cómo dejar SICOT con su icono (solo en el navegador).
+  - **Servidor**: la dirección del servidor (solo en la aplicación instalada).
+
+  Los cambios de apariencia se guardan solos en ese equipo.
+- **La aplicación de Windows se actualiza sola** al abrirla: muestra
   «Actualizando SICOT a la versión…» y, al terminar, **Reiniciar ahora**. En
-  Android, la instalación la autoriza usted: SICOT avisa «Hay una versión nueva
-  de SICOT» y da el enlace para descargarla e instalarla encima.
+  Android, Mac y Linux la instala usted: SICOT avisa «Hay una versión nueva de
+  SICOT» y da el enlace para descargarla e instalarla encima. En el navegador no
+  hay nada que actualizar.
 
 ---
 
@@ -494,20 +528,39 @@ Su panel es solo de supervisión: no carga contratos ni firma documentos.
 
 ### 5.1 Avance de los supervisores
 
-Es la vista de entrada: «En qué paso va cada supervisor y cómo va cada
-contrato».
+Es la vista de entrada, y se lee de arriba hacia abajo:
 
-- **Cómo van los contratos activos**: el semáforo del cronograma de cada
-  contrato, el mismo que ve su supervisor: **A tiempo**, **En riesgo**,
-  **Atrasado** o **Sin datos de plazo**.
-- Una tarjeta por supervisor con sus contratos: en qué paso va («Va en:»,
-  «Trabajando en:»), la última actividad y **Ver detalle del contrato**, que
-  despliega los pasos y subetapas y los documentos del supervisor (Firmado,
-  Pendiente de firma, Por generar, Aún no corresponde).
-- Si un supervisor no tiene firma electrónica, su tarjeta lo dice y ofrece
-  **Asignar firma**.
+1. **La frase del día**: cuántos contratos hay activos, atrasados, en riesgo y
+   suspendidos, con su fecha.
+2. **Las cifras**: **Atrasados**, **En riesgo** y **A tiempo**, y si los hay
+   **Sin datos de plazo**, **Suspendidos** y **En borrador**. Pulse una para
+   dejar en pantalla solo esos contratos; púlsela otra vez para verlos todos.
+3. **Por resolver**: contratos sin supervisor, supervisores con contratos y sin
+   firma, y pasos cerrados sin su documento. También se pulsan.
+4. **La tabla**: una fila por contrato, primero lo que pide más atención, con
+   el supervisor, la etapa, el avance, el estado, los días **sin movimiento** y
+   qué falta. Pulse un contrato para ir a su tarjeta.
+5. **Las tarjetas**, una por supervisor: en qué paso va cada contrato, la
+   próxima entrega acordada, la última actividad y **Ver detalle del contrato**,
+   que despliega los pasos y los documentos (Firmado, Pendiente de firma, Por
+   generar, Paso cerrado sin documento, Aún no corresponde).
 
-La vista se pone al día sola cuando un supervisor avanza.
+Sobre los estados:
+
+- El semáforo es el mismo que ve el supervisor. Un contrato con el plazo
+  vencido y pasos abiertos siempre está **Atrasado**.
+- Un contrato **suspendido** no se evalúa: sale como **Suspendido**, ni a tiempo
+  ni atrasado.
+
+**Buscar supervisor, contrato o contratista** filtra la tabla y las tarjetas; no
+hace falta escribir las tildes.
+
+**Descargar informe (PDF)** baja el mismo resumen y la misma tabla, con la fecha
+y la hora, para llevarlo a una reunión o archivarlo. Trae todos los contratos,
+aunque haya un filtro puesto.
+
+El número junto a **Avance de los supervisores**, en el menú, son los contratos
+atrasados. La vista se pone al día sola cuando un supervisor avanza.
 
 ### 5.2 Usuarios
 
@@ -524,10 +577,10 @@ La vista se pone al día sola cuando un supervisor avanza.
    correo no sale, la pantalla lo dice: copie la contraseña que aparece y
    entréguela usted.
 
-**Restablecer la clave:**
+**Restablecer la contraseña:**
 
-1. En la fila del usuario, pulse **Resetear clave**. Se abre **Restablecer
-   contraseña**, que muestra la contraseña temporal que se asignará.
+1. En la fila del usuario, pulse **Restablecer contraseña**. Se abre una ventana
+   que muestra la contraseña temporal que se asignará.
 2. Confirme el **Teléfono de contacto** y pulse **Restablecer y enviar**.
 3. La contraseña anterior deja de servir de inmediato. Verá «Correo enviado a…»
    o, si el correo falló, la indicación de copiar la contraseña y entregarla de
@@ -542,7 +595,9 @@ reasigne antes.
 ### 5.3 Firmas electrónicas
 
 **Firmas electrónicas** lista la firma de cada usuario, su código, la fecha de
-asignación y su estado (**Vigente** o **Revocada**).
+asignación y su estado (**Vigente** o **Revocada**). Es la firma con que cada
+supervisor firma sus documentos dentro de SICOT; no reemplaza un certificado
+digital de una entidad certificadora.
 
 - **+ Asignar firma** abre **Asignar firma electrónica**: elija la **Cuenta** y
   pulse **Asignar firma**. También se asigna con **Asignar firma** en la fila
@@ -612,7 +667,7 @@ recibió el aviso, y la franja dice cuánto tiempo lleva así.
 | «Sin conexión con el servidor.» | Está viendo la copia del equipo | Ver sección 4.9 |
 | «N cambios guardados en este equipo…» | Hay cambios hechos sin red | Ver sección 4.10 |
 | «Volvió la conexión con el servidor.» | La red volvió | Entre de nuevo con su contraseña |
-| «Hay una versión nueva de SICOT» / «No se pudo actualizar» | Actualización de la aplicación | En Android, descárguela del enlace; si falla, sigue funcionando la versión instalada. Sin Internet no aparece ningún aviso: la aplicación busca la versión nueva la próxima vez que la abra con red |
+| «Hay una versión nueva de SICOT» / «No se pudo actualizar» | Actualización de la aplicación | En Android, Mac y Linux, descárguela del enlace; si falla, sigue funcionando la versión instalada. Sin Internet no aparece ningún aviso: la aplicación busca la versión nueva la próxima vez que la abra con red |
 
 ### 7.2 No puedo entrar
 

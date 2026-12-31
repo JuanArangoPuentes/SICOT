@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
+  ALFA_DEL_BORDE_DE_CONTROL,
   ALFA_DEL_FONDO_ROJO,
   DEFAULT_PREFS,
   PRESETS,
@@ -49,6 +50,20 @@ describe('preferencias guardadas', () => {
       expect(enPantalla).not.toHaveProperty(retirada)
       expect(guardado).not.toHaveProperty(retirada)
     }
+  })
+
+  // La barra de 12 a 18 se cambió por tres tamaños: lo guardado pasa al más
+  // cercano, y nadie que la tuviera pequeña se queda con la interfaz encogida.
+  it.each([
+    [12, 15, '1'],
+    [15, 15, '1'],
+    [16, 17, String(17 / 15)],
+    [18, 19, String(19 / 15)],
+  ])('una letra guardada de %i px queda en %i y amplía la interfaz', (guardada, vigente, escala) => {
+    const { enPantalla } = cargar({ ...DEFAULT_PREFS, themeVersion: THEME_VERSION, fontSize: guardada })
+
+    expect(enPantalla.fontSize).toBe(vigente)
+    expect(document.documentElement.style.getPropertyValue('--escala')).toBe(escala)
   })
 
   it('conserva lo vigente y cae a los valores por defecto si el avatar o el modo ya no se ofrecen', () => {
@@ -115,6 +130,17 @@ describe('contraste de los temas', () => {
           const r = contraste(tema[texto] as string, tema[fondo] as string)
           if (r < 4.5) fallos.push(`${texto} sobre ${fondo}: ${r.toFixed(2)}`)
         }
+      }
+      expect(fallos).toEqual([])
+    })
+
+    it(`${PRESETS[id].label}: el borde de campos y botones llega a 3:1 (WCAG 1.4.11)`, () => {
+      const tema = { ...DEFAULT_PREFS, ...PRESETS[id].patch }
+      const fallos: string[] = []
+      for (const fondo of FONDOS) {
+        const debajo = tema[fondo] as string
+        const r = contraste(mezclar(tema.colorTextMuted, ALFA_DEL_BORDE_DE_CONTROL, debajo), debajo)
+        if (r < 3) fallos.push(`borde sobre ${fondo}: ${r.toFixed(2)}`)
       }
       expect(fallos).toEqual([])
     })

@@ -3,6 +3,7 @@ package co.sena.sicot;
 import co.sena.sicot.dto.auth.AuthResponse;
 import co.sena.sicot.entity.Alerta;
 import co.sena.sicot.entity.Documento;
+import co.sena.sicot.entity.EntregaAcordada;
 import co.sena.sicot.entity.enums.EstadoDocumento;
 import co.sena.sicot.entity.enums.PrioridadAlerta;
 import co.sena.sicot.entity.enums.TipoAlerta;
@@ -10,9 +11,12 @@ import co.sena.sicot.entity.enums.TipoDocumento;
 import co.sena.sicot.repository.AlertaRepository;
 import co.sena.sicot.repository.ContratoRepository;
 import co.sena.sicot.repository.DocumentoRepository;
+import co.sena.sicot.repository.EntregaAcordadaRepository;
 import co.sena.sicot.repository.SubetapaRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +25,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -62,7 +72,13 @@ class SeguimientoDeSupervisoresIntegrationTest extends PruebaDeIntegracion {
     private SubetapaRepository subetapaRepository;
 
     @Autowired
+    private EntregaAcordadaRepository entregaRepository;
+
+    @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private Clock reloj;
 
     private String tokenAdmin;
     private String tokenGestion;
@@ -167,6 +183,134 @@ class SeguimientoDeSupervisoresIntegrationTest extends PruebaDeIntegracion {
         JsonNode beto = supervisor(r, idSinFirma);
         assertThat(beto.get("firmaVigente").asBoolean()).isFalse();
         assertThat(beto.get("contratos")).isEmpty();
+    }
+
+    /**
+     * Una alerta o un correo que emite SICOT no es movimiento del contrato: el
+     * propio aviso de atraso dejaba como activo uno que nadie tocaba hacía
+     * semanas.
+     */
+    @Test
+    void laUltimaActividadEsDeUnaPersonaYDiceCuantosDiasLlevaQuieto() throws Exception {
+        // Todo lo que hicieron las personas pasó hace diez días; el aviso, hoy.
+        jdbc.update("UPDATE registros SET fecha = ? WHERE contrato_id = ?",
+                Timestamp.from(Instant.now(reloj).minus(10, ChronoUnit.DAYS)), contratoId);
+        jdbc.update("""
+                INSERT INTO registros (contrato_id, accion, descripcion, origen, fecha)
+                VALUES (?, 'ALERTA_EMITIDA', 'emitida por la automatización', 'SISTEMA', ?)
+                """, contratoId, Timestamp.from(Instant.now(reloj)));
+
+        JsonNode c = supervisor(seguimiento(tokenAdmin), idConFirma).get("contratos").get(0);
+        assertThat(c.get("ultimaActividad").get("accion").asString()).isNotEqualTo("ALERTA_EMITIDA");
+        assertThat(c.get("diasSinMovimiento").asLong()).isEqualTo(10);
+
+        jdbc.update("DELETE FROM registros WHERE contrato_id = ? AND origen <> 'SISTEMA'", contratoId);
+        c = supervisor(seguimiento(tokenAdmin), idConFirma).get("contratos").get(0);
+        assertThat(c.get("ultimaActividad").isNull()).isTrue();
+        assertThat(c.get("diasSinMovimiento").isNull()).isTrue();
+    }
+
+    @Test
+    void muestraLaProximaEntregaAcordadaQueNoHaPasado() throws Exception {
+        JsonNode sinAcuerdo = supervisor(seguimiento(tokenAdmin), idConFirma).get("contratos").get(0);
+        assertThat(sinAcuerdo.get("entregasAcordadas").asInt()).isZero();
+        assertThat(sinAcuerdo.get("proximaEntrega").isNull()).isTrue();
+
+        LocalDate hoy = LocalDate.now(reloj);
+        entrega(1, hoy.minusDays(5));
+        entrega(2, hoy.plusDays(3));
+        entrega(3, hoy.plusDays(30));
+        JsonNode c = supervisor(seguimiento(tokenAdmin), idConFirma).get("contratos").get(0);
+        assertThat(c.get("entregasAcordadas").asInt()).isEqualTo(3);
+        assertThat(c.get("proximaEntrega").get("numero").asInt()).isEqualTo(2);
+        assertThat(c.get("proximaEntrega").get("fecha").asString()).isEqualTo(hoy.plusDays(3).toString());
+    }
+
+    private void entrega(int numero, LocalDate fecha) {
+        entregaRepository.save(new EntregaAcordada(contratoRepository.findById(contratoId).orElseThrow(),
+                numero, fecha, "Entrega " + numero));
+    }
+
+    /**
+     * El resumen es lo primero que lee la Subdirección: las cifras tienen que
+     * sumar los contratos activos, y el suspendido no se cuenta como atrasado.
+     */
+    @Test
+    void elResumenCuentaLosContratosYElOrdenPoneAdelanteLoQueVaMal() throws Exception {
+        LocalDate hoy = LocalDate.now(reloj);
+        // El de Ana queda vencido con sub-pasos abiertos; el otro, recién empezado.
+        fechas(contratoId, hoy.minusDays(90), hoy.minusDays(5));
+        fechas(contratoSinSupervisorId, hoy, hoy.plusDays(300));
+
+        JsonNode r = seguimiento(tokenAdmin);
+        JsonNode resumen = r.get("resumen");
+        assertThat(resumen.get("corte").asString()).isEqualTo(hoy.toString());
+        assertThat(resumen.get("atrasados").asLong()).isPositive();
+        assertThat(resumen.get("activos").asLong()).isEqualTo(resumen.get("atrasados").asLong()
+                + resumen.get("enRiesgo").asLong() + resumen.get("aTiempo").asLong()
+                + resumen.get("sinDatos").asLong());
+        assertThat(resumen.get("frase").asString())
+                .startsWith("Al " + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(hoy) + ": ")
+                .contains("atrasado");
+        assertThat(posicion(r, contratoId)).isLessThan(posicion(r, contratoSinSupervisorId));
+
+        jdbc.update("UPDATE contratos SET estado = 'SUSPENDIDO' WHERE id = ?", contratoId);
+        JsonNode despues = seguimiento(tokenAdmin);
+        assertThat(despues.get("resumen").get("atrasados").asLong())
+                .isEqualTo(resumen.get("atrasados").asLong() - 1);
+        assertThat(despues.get("resumen").get("suspendidos").asLong()).isPositive();
+        assertThat(posicion(despues, contratoId)).isGreaterThan(posicion(despues, contratoSinSupervisorId));
+        JsonNode suspendido = supervisor(despues, idConFirma).get("contratos").get(0);
+        assertThat(suspendido.get("cronograma").get("semaforo").asString()).isEqualTo("SIN_DATOS");
+        assertThat(suspendido.get("cronograma").get("mensaje").asString()).contains("suspendido");
+    }
+
+    @Test
+    void diceQueFaltaEnCadaContrato() throws Exception {
+        JsonNode r = seguimiento(tokenAdmin);
+        assertThat(supervisor(r, idConFirma).get("contratos").get(0).get("queFalta").toString())
+                .contains("2.2 ").doesNotContain("firma electrónica");
+        for (JsonNode c : r.get("contratosSinSupervisor")) {
+            assertThat(c.get("queFalta").toString()).contains("Asignarle un supervisor");
+        }
+    }
+
+    @Test
+    void elInformeEnPdfSoloLoDescargaElAdministrador() throws Exception {
+        var respuesta = mockMvc.perform(get("/api/seguimiento/supervisores/informe")
+                        .header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+        assertThat(respuesta.getContentType()).isEqualTo("application/pdf");
+        assertThat(respuesta.getHeader("Content-Disposition"))
+                .contains("avance-de-los-supervisores-" + LocalDate.now(reloj) + ".pdf");
+        try (var pdf = Loader.loadPDF(respuesta.getContentAsByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf))
+                    .contains("Avance de los supervisores", "Reporte interno de SICOT", "CO1.PCCNTR.SEGUIM-1");
+        }
+        mockMvc.perform(get("/api/seguimiento/supervisores/informe")
+                        .header("Authorization", "Bearer " + tokenGestion))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/seguimiento/supervisores/informe")
+                        .header("Authorization", "Bearer " + login(EMAIL_CON, PASSWORD)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/seguimiento/supervisores/informe"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private void fechas(long id, LocalDate inicio, LocalDate fin) {
+        jdbc.update("UPDATE contratos SET fecha_inicio = ?, fecha_fin = ? WHERE id = ?", inicio, fin, id);
+    }
+
+    private static int posicion(JsonNode r, long id) {
+        int i = 0;
+        for (JsonNode n : r.get("ordenDeAtencion")) {
+            if (n.asLong() == id) {
+                return i;
+            }
+            i++;
+        }
+        throw new AssertionError("El contrato " + id + " no está en el orden de atención");
     }
 
     @Test

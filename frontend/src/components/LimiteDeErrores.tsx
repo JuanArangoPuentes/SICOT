@@ -65,7 +65,7 @@ export default class LimiteDeErrores extends Component<Props, Estado> {
       <div
         role="alert"
         style={{
-          minHeight: '100dvh',
+          minHeight: 'calc(100dvh / var(--escala))',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',

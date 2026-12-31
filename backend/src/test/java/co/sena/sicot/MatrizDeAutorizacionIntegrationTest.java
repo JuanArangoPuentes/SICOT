@@ -172,6 +172,7 @@ class MatrizDeAutorizacionIntegrationTest extends PruebaDeIntegracion {
             r("GET", "/api/registros", "/api/registros", ADMIN),
             // Seguimiento y automatizaciones
             r("GET", "/api/seguimiento/supervisores", "/api/seguimiento/supervisores", ADMIN),
+            r("GET", "/api/seguimiento/supervisores/informe", "/api/seguimiento/supervisores/informe", ADMIN),
             r("GET", "/api/automatizaciones/estado", "/api/automatizaciones/estado", ADMIN),
             r("GET", "/api/automatizaciones/tareas", "/api/automatizaciones/tareas", ADMIN),
             r("POST", "/api/automatizaciones/evaluar", "/api/automatizaciones/evaluar", ADMIN),
