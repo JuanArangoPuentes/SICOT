@@ -86,8 +86,8 @@ export function NewFirmaModal({
           )}
 
           <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '10px 0 14px', lineHeight: 1.5 }}>
-            Esto asigna un identificador de firma de referencia a la cuenta y queda guardado en el sistema. La
-            integración con un proveedor real de firma electrónica (PKI) se implementa en una fase posterior.
+            Es la firma con que esta persona firma sus documentos dentro de SICOT. No reemplaza un certificado digital
+            de una entidad certificadora.
           </p>
 
           {error && <p style={{ color: 'var(--alert-critica)', fontSize: 12, margin: '0 0 10px' }}>{error}</p>}

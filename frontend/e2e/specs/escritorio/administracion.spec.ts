@@ -6,7 +6,7 @@ import { loginComo } from '../../fixtures/auth'
  *
  * Las tablas de Usuarios y de Firmas necesitan unos 920 y 1050 px y su tarjeta
  * recorta lo que se sale: a 1024 px, con la barra lateral abierta, «Asignar
- * firma», «Resetear clave» y «Desactivar» quedaban fuera, sin desplazamiento
+ * firma», «Restablecer contraseña» y «Desactivar» quedaban fuera, sin desplazamiento
  * (06-11-2026). Gestionar a los supervisores es lo único que el Administrador
  * hace aparte de mirar su avance, así que esto no puede volver a pasar callado.
  */

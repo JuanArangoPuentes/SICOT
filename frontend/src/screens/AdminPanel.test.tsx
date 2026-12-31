@@ -145,7 +145,7 @@ describe('AdminPanel', () => {
   it('respeta la vista que le llega por props, no una interna', async () => {
     montar({ vista: 'usuarios' })
 
-    expect(await screen.findByText('Gestión de Usuarios')).toBeInTheDocument()
+    expect(await screen.findByText('Cuentas de SICOT')).toBeInTheDocument()
     expect(screen.queryByText('Al 06/11/2026: no hay contratos activos.')).not.toBeInTheDocument()
   })
 
@@ -401,10 +401,10 @@ describe('AdminPanel', () => {
       expect(within(dialogo).getByRole('combobox')).toHaveValue(String(ALEX.id))
     })
 
-    it('«Resetear clave» abre el restablecimiento de esa cuenta y se puede cerrar', async () => {
+    it('«Restablecer contraseña» abre el restablecimiento de esa cuenta y se puede cerrar', async () => {
       montar({ vista: 'usuarios' })
       await screen.findByText(ALEX.nombre)
-      fireEvent.click(screen.getByRole('button', { name: 'Resetear clave' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Restablecer contraseña' }))
 
       const dialogo = await screen.findByRole('dialog')
       expect(within(dialogo).getByText('Restablecer contraseña')).toBeInTheDocument()

@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react'
-import { AVATARS, FONT_OPTIONS, PRESETS, usePrefs, type PresetId, type Prefs } from '@/prefs'
+import { AVATARS, FONT_OPTIONS, PRESETS, TAMANOS_DE_LETRA, usePrefs, type PresetId, type Prefs } from '@/prefs'
 import { Field, Modal } from './ui'
 import { CLAVE_SERVIDOR, ORIGEN_COMPILADO, apiBase } from '@/services/api/client'
 import { avisoTraficoSinCifrar, enAplicacionEmpaquetada, queUsaLaDireccionVacia } from '@/services/entorno'
 import { AvatarIcon } from './icons'
 
 type Section = 'presets' | 'manual' | 'copiloto' | 'servidor'
+
+/** «200 ms» no le dice nada a quien no programa. */
+function velocidadEnPalabras(ms: number): string {
+  if (ms === 0) return 'sin animaciones'
+  return ms <= 120 ? 'rápida' : ms <= 260 ? 'normal' : 'lenta'
+}
 
 export default function Settings({
   open,
@@ -30,16 +36,24 @@ export default function Settings({
   const conServidor = enAplicacionEmpaquetada()
   const seccionInicial: Section = initialSection === 'servidor' && !conServidor ? 'presets' : initialSection
   const [section, setSection] = useState<Section>(seccionInicial)
+  const [confirmarVuelta, setConfirmarVuelta] = useState(false)
   // El componente queda montado: sin esto abría en la última pestaña usada, y
   // «Servidor:» en la pantalla de acceso llevaba a la galería de temas en vez
   // de al campo de la dirección (auditoría del 17-10-2026).
   useEffect(() => {
     if (open) setSection(seccionInicial)
+    setConfirmarVuelta(false)
   }, [open, seccionInicial])
 
   if (!open) return null
 
-  const applyPreset = (id: PresetId) => patch({ preset: id, ...PRESETS[id].patch })
+  // Un tema cambia los colores, no le achica la letra a quien la pidió grande.
+  const applyPreset = (id: PresetId) =>
+    patch({
+      preset: id,
+      ...PRESETS[id].patch,
+      fontSize: Math.max(prefs.fontSize, PRESETS[id].patch.fontSize ?? 0),
+    })
 
   const colorField = (label: string, key: keyof Prefs) => (
     <Field label={label}>
@@ -68,7 +82,7 @@ export default function Settings({
 
   const sectionTitle = (t: string) => (
     <div
-      style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--accent)', margin: '18px 0 10px' }}
+      style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--accent)', margin: '18px 0 10px' }}
     >
       {t}
     </div>
@@ -79,8 +93,8 @@ export default function Settings({
       <div style={{ display: 'flex', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
         {(
           [
-            ['presets', 'Presets'],
-            ['manual', 'Personalización manual'],
+            ['presets', 'Apariencia'],
+            ['manual', 'Personalizar'],
             ['copiloto', 'Mi Copiloto IA'],
             ['servidor', 'Servidor'],
           ] as const
@@ -99,10 +113,32 @@ export default function Settings({
       </div>
 
       {section === 'presets' && (
-        <div style={{ display: 'grid', gap: 8, marginTop: 16 }}>
+        <div role="group" aria-label="Tamaño de la letra">
+          {sectionTitle('TAMAÑO DE LA LETRA')}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {TAMANOS_DE_LETRA.map(({ valor, nombre }) => (
+              <button
+                key={valor}
+                type="button"
+                aria-pressed={prefs.fontSize === valor}
+                onClick={() => patch({ fontSize: valor })}
+                className={prefs.fontSize === valor ? 'btn-green' : 'btn-ghost'}
+                style={{ flex: '1 1 90px', padding: '9px 12px', fontSize: valor - 2 }}
+              >
+                {nombre}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {section === 'presets' && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          {sectionTitle('TEMAS')}
           {(Object.keys(PRESETS) as PresetId[]).map((id) => (
             <button
               key={id}
+              aria-pressed={prefs.preset === id}
               onClick={() => applyPreset(id)}
               style={{
                 textAlign: 'left',
@@ -125,7 +161,7 @@ export default function Settings({
                   }}
                 />
                 <strong style={{ fontSize: 13 }}>{PRESETS[id].label}</strong>
-                {prefs.preset === id && <span style={{ fontSize: 10, color: 'var(--accent)' }}>ACTIVO</span>}
+                {prefs.preset === id && <span style={{ fontSize: 11, color: 'var(--accent)' }}>En uso</span>}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{PRESETS[id].desc}</div>
             </button>
@@ -137,15 +173,15 @@ export default function Settings({
         <div>
           {sectionTitle('1. COLORES')}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0 14px' }}>
-            {colorField('Acento primario', 'colorPrimary')}
-            {colorField('Acento énfasis', 'colorEmphasis')}
-            {colorField('Datos / mono', 'colorAccentTech')}
-            {colorField('Fondo base', 'colorBackground')}
-            {colorField('Barra lateral y cabecera', 'colorBgRail')}
-            {colorField('Superficie (tarjetas)', 'colorBgCard')}
-            {colorField('Superficie elevada (tablas)', 'colorBgElevated')}
-            {colorField('Superficie 2 (modales)', 'colorBgSurface')}
-            {colorField('Borde', 'colorBorder')}
+            {colorField('Color principal', 'colorPrimary')}
+            {colorField('Color principal, más intenso', 'colorEmphasis')}
+            {colorField('Números y códigos', 'colorAccentTech')}
+            {colorField('Fondo de la pantalla', 'colorBackground')}
+            {colorField('Menú y cabecera', 'colorBgRail')}
+            {colorField('Tarjetas', 'colorBgCard')}
+            {colorField('Encabezados de las tablas', 'colorBgElevated')}
+            {colorField('Recuadros dentro de las tarjetas', 'colorBgSurface')}
+            {colorField('Bordes', 'colorBorder')}
             {colorField('Texto principal', 'colorText')}
             {colorField('Texto secundario', 'colorTextSecondary')}
             {colorField('Texto tenue', 'colorTextMuted')}
@@ -153,8 +189,8 @@ export default function Settings({
             {colorField('Alerta crítica', 'colorAlertCritica')}
           </div>
 
-          {sectionTitle('2. TIPOGRAFÍA')}
-          <Field label="Fuente principal">
+          {sectionTitle('2. LETRA')}
+          <Field label="Tipo de letra">
             <select value={prefs.fontFamily} onChange={(e) => patch({ fontFamily: e.target.value })}>
               {FONT_OPTIONS.map((f) => (
                 <option key={f} value={f}>
@@ -163,22 +199,13 @@ export default function Settings({
               ))}
             </select>
           </Field>
-          <Field label={`Tamaño base — ${prefs.fontSize}px`}>
-            <input
-              type="range"
-              min={12}
-              max={18}
-              value={prefs.fontSize}
-              onChange={(e) => patch({ fontSize: Number(e.target.value) })}
-            />
-          </Field>
-          <Field label="Peso de fuente">
+          <Field label="Grosor de la letra">
             <div style={{ display: 'flex', gap: 14, fontSize: 13, color: 'var(--text-secondary)' }}>
               {(
                 [
                   [400, 'Normal'],
-                  [600, 'Semibold'],
-                  [700, 'Bold'],
+                  [600, 'Seminegrita'],
+                  [700, 'Negrita'],
                 ] as const
               ).map(([w, l]) => (
                 <label key={w} style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
@@ -195,7 +222,7 @@ export default function Settings({
           </Field>
 
           {sectionTitle('3. ANIMACIONES')}
-          <Field label={`Velocidad de transiciones — ${prefs.transitionMs}ms`}>
+          <Field label={`Velocidad: ${velocidadEnPalabras(prefs.transitionMs)}`}>
             <input
               type="range"
               min={0}
@@ -215,14 +242,46 @@ export default function Settings({
               así que no hay un botón "Guardar": tenerlo sugeriría que sin pulsarlo
               se pierden. Antes existía y mostraba "✓ Cambios guardados" sin
               guardar absolutamente nada. */}
-          <div style={{ display: 'flex', gap: 10, marginTop: 22, alignItems: 'center' }}>
-            <span style={{ flex: 2, fontSize: 12, color: 'var(--text-muted)' }}>
-              Los cambios se guardan automáticamente en este equipo.
-            </span>
-            <button className="btn-ghost" style={{ flex: 1, padding: '10px 0', fontSize: 13 }} onClick={reset}>
-              ↶ Resetear
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '22px 0 10px' }}>
+            Los cambios se guardan automáticamente en este equipo.
+          </p>
+          {confirmarVuelta ? (
+            <div role="group" aria-label="Volver a los valores de fábrica">
+              <p style={{ fontSize: 13, lineHeight: 1.5, margin: '0 0 10px' }}>
+                Se quitarán los colores y la letra que eligió. El avatar y el nombre de su Copiloto se conservan.
+              </p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-green"
+                  style={{ padding: '10px 14px', fontSize: 13 }}
+                  onClick={() => {
+                    reset()
+                    setConfirmarVuelta(false)
+                  }}
+                >
+                  Sí, volver a los de fábrica
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ padding: '10px 14px', fontSize: 13 }}
+                  onClick={() => setConfirmarVuelta(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn-ghost"
+              style={{ padding: '10px 14px', fontSize: 13 }}
+              onClick={() => setConfirmarVuelta(true)}
+            >
+              Volver a los valores de fábrica
             </button>
-          </div>
+          )}
         </div>
       )}
 
@@ -232,11 +291,12 @@ export default function Settings({
 
       {section === 'copiloto' && (
         <div>
-          {sectionTitle('GALERÍA DE AVATARES')}
+          {sectionTitle('AVATAR')}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
             {AVATARS.map((a) => (
               <button
                 key={a.id}
+                aria-pressed={prefs.avatarId === a.id}
                 onClick={() => patch({ avatarId: a.id })}
                 style={{
                   background: prefs.avatarId === a.id ? 'var(--accent-soft)' : 'transparent',
@@ -271,7 +331,7 @@ export default function Settings({
             ))}
           </div>
 
-          {sectionTitle('IDENTIDAD')}
+          {sectionTitle('NOMBRE')}
           <Field label="Nombre del asistente">
             <input
               type="text"
@@ -284,20 +344,21 @@ export default function Settings({
               llegaba al modelo. Para que llegara habría que alargar el prompt
               de cada pregunta, un coste que un modelo pequeño en CPU nota. */}
 
-          {sectionTitle('MODO DE PRESENCIA')}
+          {sectionTitle('DÓNDE APARECE')}
           <div style={{ display: 'grid', gap: 8 }}>
             {(
               [
-                ['ghost', 'Ghost', 'Oculto. Solo aparece en el panel Copiloto o durante un tutorial.'],
+                ['ghost', 'Solo en el panel', 'Aparece en el panel del Copiloto y durante el recorrido guiado.'],
                 [
                   'follower',
-                  'Follower',
+                  'Siempre visible',
                   'En el panel del supervisor, un avatar flotante en la esquina inferior derecha; al pulsarlo abre el Copiloto del contrato.',
                 ],
               ] as const
             ).map(([m, label, desc]) => (
               <button
                 key={m}
+                aria-pressed={prefs.avatarMode === m}
                 onClick={() => patch({ avatarMode: m })}
                 style={{
                   textAlign: 'left',
