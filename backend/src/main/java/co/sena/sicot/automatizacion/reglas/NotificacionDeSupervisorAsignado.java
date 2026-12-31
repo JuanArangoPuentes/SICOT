@@ -55,11 +55,10 @@ public class NotificacionDeSupervisorAsignado implements ReglaDeEvento {
     private final String enlaceDescarga;
 
     /**
-     * La dirección del servidor de SICOT, que el supervisor escribe en
-     * Configuración la primera vez que abre la instalación de escritorio: el
-     * instalador es uno solo para todos los Centros y no la trae dentro (ver
-     * {@code apiBase} en el cliente). Sin ella, el enlace de descarga lleva a
-     * una aplicación que no sabe a qué servidor conectarse.
+     * La dirección del servidor de SICOT: la que el supervisor abre en el
+     * navegador, que es la entrada que sirve en cualquier equipo. Los
+     * instaladores publicados ya la traen puesta desde la 1.0.0; escribirla en
+     * Configuración queda como ayuda si la aplicación no conecta.
      */
     private final String direccionDelServidor;
 
@@ -152,23 +151,32 @@ public class NotificacionDeSupervisorAsignado implements ReglaDeEvento {
      * Cómo llega el supervisor al contrato. Responde la pregunta que Alex dejó
      * en el paso 1 de su hoja —«¿qué pasa si el supervisor tiene instalado el
      * SISTEMA y realizará un nuevo contrato?»—: el contrato nuevo se suma a los
-     * que ya tiene, en el selector de contratos de su panel. Solo quien no lo
-     * tiene instalado necesita el enlace y la dirección del servidor.
+     * que ya tiene, en el selector de contratos de su panel.
+     *
+     * <p>Primero va el navegador. El correo solo ofrecía descargar el
+     * instalador, que existe para Windows y Android: quien tiene iPhone, Mac o
+     * Linux abría una página de descargas sin nada para su equipo y se quedaba
+     * sin entrar, cuando le bastaba con la dirección.
      */
     public static String comoEntrar(String enlaceDescarga, String direccionDelServidor) {
         String enElSelector = "este contrato aparece en el selector de contratos de su panel, junto a los que ya "
                 + "supervisa.";
-        if (enlaceDescarga.isEmpty()) {
-            return "Ingrese a SICOT para ver las etapas del contrato y el paso en curso: " + enElSelector + "\n\n";
-        }
-        String yaInstalado = "Si ya tiene SICOT instalado, ábralo: " + enElSelector;
         // Cada dirección en su propio renglón y sin punto detrás: pegado a la
         // dirección, el punto termina dentro del enlace en más de un lector de
         // correo.
-        String servidor = direccionDelServidor.isEmpty() ? ""
-                : "Al abrirlo por primera vez, escriba en Configuración la dirección del servidor:\n"
-                        + direccionDelServidor + "\n";
-        return yaInstalado + "\n\nSi todavía no lo tiene, descárguelo aquí:\n" + enlaceDescarga + "\n" + servidor
-                + "\n";
+        String navegador = direccionDelServidor.isEmpty()
+                ? "Ingrese a SICOT para ver las etapas del contrato y el paso en curso: " + enElSelector
+                : "Abra SICOT en el navegador de cualquier computador o teléfono:\n"
+                        + direccionDelServidor + "\n\nAl entrar, por el navegador o por la aplicación instalada, "
+                        + enElSelector;
+        if (enlaceDescarga.isEmpty()) {
+            return navegador + "\n\n";
+        }
+        // Los instaladores publicados ya traen la dirección puesta: escribirla
+        // solo hace falta si la aplicación no logra conectarse.
+        String ayuda = direccionDelServidor.isEmpty() ? ""
+                : "Si la aplicación instalada no logra conectarse, escriba en Configuración la dirección de arriba.\n";
+        return navegador + "\n\nSi prefiere instalarlo (Windows o Android), descárguelo aquí:\n"
+                + enlaceDescarga + "\n" + ayuda + "\n";
     }
 }

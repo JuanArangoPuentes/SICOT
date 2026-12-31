@@ -48,6 +48,10 @@ public class EmailService {
     @Value("${sicot.mail.from:${spring.mail.username:}}")
     private String from;
 
+    /** Con qué dirección se abre SICOT; vacía en un equipo de desarrollo. */
+    @Value("${sicot.servidor.direccion-publica:}")
+    private String direccionPublica;
+
     /** Sin avisar de la salud a nadie: la forma que usan las pruebas. */
     public EmailService(JavaMailSender mailSender) {
         this(mailSender, AvisoDeSalud.NINGUNO);
@@ -152,6 +156,7 @@ public class EmailService {
                 "Hola " + nombre + ",\n\n"
                         + "Estos son sus datos de acceso a SICOT (Sistema Inteligente para la Gestión y "
                         + "Acompañamiento de Contratos).\n\n"
+                        + dondeEntrar()
                         + "Correo: " + destinatario + "\n"
                         + "Contraseña: " + password + "\n\n"
                         + "Es una contraseña temporal: SICOT le pedirá una propia al entrar. Si su aplicación no se la "
@@ -161,6 +166,15 @@ public class EmailService {
                         + "Si la olvida, o cree que otra persona la conoce, pídale al administrador de SICOT que le "
                         + "asigne una nueva: al hacerlo se cierran las sesiones abiertas con la anterior.\n\n"
                         + "— SICOT · Centro Tecnológico del Mobiliario (SENA)");
+    }
+
+    /**
+     * La dirección, si este servidor la tiene puesta. El correo daba usuario y
+     * contraseña y no decía dónde usarlos.
+     */
+    private String dondeEntrar() {
+        return direccionPublica == null || direccionPublica.isBlank() ? ""
+                : "Ábralo en el navegador de cualquier computador o teléfono:\n" + direccionPublica.strip() + "\n\n";
     }
 
     /**

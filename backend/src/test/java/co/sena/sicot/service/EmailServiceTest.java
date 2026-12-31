@@ -45,7 +45,27 @@ class EmailServiceTest {
                 .contains("pídale al administrador de SICOT que le asigne una nueva")
                 // De usted, como el aviso de designación que llega junto con él.
                 .doesNotContain("tus datos")
-                .doesNotContain("cámbiala");
+                .doesNotContain("cámbiala")
+                // Sin dirección configurada (un equipo de desarrollo) no se inventa una.
+                .doesNotContain("navegador");
+    }
+
+    /** El correo daba usuario y contraseña y no decía dónde usarlos. */
+    @Test
+    void elCorreoDeCredencialesDiceDondeEntrar() throws Exception {
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        EmailService servicio = new EmailService(mailSender);
+        ReflectionTestUtils.setField(servicio, "remitenteConfigurado", "sicot@sena.edu.co");
+        ReflectionTestUtils.setField(servicio, "from", "sicot@sena.edu.co");
+        ReflectionTestUtils.setField(servicio, "direccionPublica", "https://sicot.centro.example");
+
+        servicio.enviarCredenciales("sup@soy.sena.edu.co", "Ana", "ClaveTest123");
+
+        ArgumentCaptor<MimeMessage> enviado = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(enviado.capture());
+        assertThat((String) enviado.getValue().getContent()).contains(
+                "Ábralo en el navegador de cualquier computador o teléfono:\nhttps://sicot.centro.example\n\nCorreo: ");
     }
 
     /**
