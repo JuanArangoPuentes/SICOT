@@ -1297,7 +1297,7 @@ public final class RedactorDeDocumentos {
         }
         return c.getFechaRegistroPresupuestal() != null
                 ? numero + union + c.getFechaRegistroPresupuestal().format(formato)
-                : numero;
+                : numero + union + "[dato pendiente: fecha]";
     }
 
     /** «900.478.852-5» → «900478852»: la GIL-F-010 pide solo dígitos y sin el de verificación. */

@@ -4,6 +4,7 @@ import co.sena.sicot.exception.BusinessException;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.io.MemoryUsageSetting;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,10 +56,22 @@ public class PdfTextExtractor {
                 log.info("Texto del PDF cortado en {} caracteres.", CARACTERES_MAXIMOS);
             }
             return salida.toString();
+        } catch (InvalidPasswordException e) {
+            log.info("PDF con contraseña de apertura: no se lee.");
+            throw new ConContrasena();
         } catch (IOException e) {
             log.info("PDF sin texto legible: {}", e.toString());
-            throw new BusinessException("No se pudo leer el contenido del PDF: está dañado o protegido con "
-                    + "contraseña. Vuelva a exportarlo y cárguelo de nuevo.");
+            throw new BusinessException(NO_SE_PUDO_LEER);
+        }
+    }
+
+    private static final String NO_SE_PUDO_LEER = "No se pudo leer el contenido del PDF: está dañado o protegido con "
+            + "contraseña. Vuelva a exportarlo y cárguelo de nuevo.";
+
+    /** El PDF pide una contraseña para abrirse. Aparte, porque a quien lo cargó se le dice qué hacer con él. */
+    public static class ConContrasena extends BusinessException {
+        ConContrasena() {
+            super(NO_SE_PUDO_LEER);
         }
     }
 

@@ -829,4 +829,39 @@ class ExtraccionDeterministaTest {
         assertThat(extractor.extraer("Desde el 29/02/2027 hasta el 30/06/2027, contado.").vigenciaInicio())
                 .isNull();
     }
+
+    @Test
+    @DisplayName("la fecha del registro presupuestal sale de la fila que la trae con el número")
+    void fechaDelRegistroPresupuestal() {
+        var acta = extractor.extraer("Número y fecha del registro presupuestal 123726 del 14/10/2026\n");
+        assertThat(acta.registroPresupuestal()).isEqualTo("123726");
+        assertThat(acta.fechaRegistroPresupuestal()).isEqualTo("2026-10-14");
+
+        assertThat(extractor.extraer("Número y fecha del registro presupuestal 56725 del 17 de junio de 2025\n")
+                .fechaRegistroPresupuestal()).isEqualTo("2025-06-17");
+        // Sin fecha no se inventa una.
+        assertThat(extractor.extraer("registro presupuestal 56725 del contrato de la referencia\n")
+                .fechaRegistroPresupuestal()).isNull();
+    }
+
+    @Test
+    @DisplayName("la fila VALOR manda sobre una cifra con signo de pesos que esté antes")
+    void elValorRotuladoGanaALaPrimeraCifraConPesos() {
+        assertThat(extractor.extraer("""
+                Anticipo pactado de $ 4.000.000 contra entrega
+                VALOR DEL CONTRATO DIEZ MILLONES DE PESOS ($10.000.000 COP)
+                """).valor()).isEqualTo("10000000");
+        assertThat(extractor.extraer("Cuota de $ 4.000.000\nVALOR 45.900.300\n").valor()).isEqualTo("45900300");
+    }
+
+    @Test
+    @DisplayName("la notificación nombra al supervisor como destinatario")
+    void elSupervisorDeLaNotificacion() {
+        String carta = "Señor  \nALEX FERNANDO ZAPATA RIOS \nSupervisor  \nNumero de contrato CO1.PCCNTR.8151794 \n";
+
+        assertThat(extractor.extraer(carta + "ASUNTO:  Recordatorio de obligaciones como supervisor(a) contractual\n")
+                .supervisorDesignado()).isEqualTo("ALEX FERNANDO ZAPATA RIOS");
+        // Cualquier otra carta empieza igual y no designa a nadie.
+        assertThat(extractor.extraer(carta + "ASUNTO: Invitación\n").supervisorDesignado()).isNull();
+    }
 }

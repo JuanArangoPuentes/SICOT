@@ -8,6 +8,8 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +45,9 @@ public class DocxTextExtractor {
     /** Tope del XML descomprimido: un ZIP pequeño puede expandirse a gigabytes. */
     private static final long MAX_XML = 20L * 1024 * 1024;
 
+    private static final Pattern PIE_O_ENCABEZADO = Pattern.compile("word/(?:header|footer)\\d*\\.xml");
+    private static final Pattern CODIGO_DE_FORMATO = Pattern.compile("[A-Z]{3,6}-[A-Z]-\\d{3}(?:[ \\t]*V\\.?[ \\t]*\\d{1,2})?");
+
     /**
      * Se lee con {@link ZipFile} desde un archivo temporal y no con
      * {@code ZipInputStream}: para llegar a {@code word/document.xml},
@@ -62,9 +67,11 @@ public class DocxTextExtractor {
                 if (entrada == null) {
                     return "";
                 }
+                String cuerpo;
                 try (InputStream xml = zip.getInputStream(entrada)) {
-                    return leer(new LimitadoInputStream(xml, MAX_XML));
+                    cuerpo = leer(new LimitadoInputStream(xml, MAX_XML));
                 }
+                return cuerpo + codigoDelPieOEncabezado(zip);
             }
         } catch (IOException | XMLStreamException e) {
             return "";
@@ -78,6 +85,28 @@ public class DocxTextExtractor {
                 }
             }
         }
+    }
+
+    /**
+     * El código del formato («GCCON-F-031 V05»), que en Word va en el pie o en
+     * el encabezado y no en el cuerpo. Es lo que dice qué documento es (ver
+     * {@link ReconocedorDeDocumento}); en un PDF sale con el resto del texto. Va
+     * al final, en su propio renglón: lo demás del encabezado no es del
+     * documento y desordenaría lo que leen los patrones.
+     */
+    private String codigoDelPieOEncabezado(ZipFile zip) throws IOException {
+        Matcher partes = PIE_O_ENCABEZADO.matcher("");
+        for (ZipEntry parte : zip.stream().filter(e -> partes.reset(e.getName()).matches()).limit(12).toList()) {
+            try (InputStream xml = zip.getInputStream(parte)) {
+                Matcher codigo = CODIGO_DE_FORMATO.matcher(leer(new LimitadoInputStream(xml, MAX_XML)));
+                if (codigo.find()) {
+                    return "\n" + codigo.group().strip() + "\n";
+                }
+            } catch (XMLStreamException e) {
+                // Un pie de página ilegible no puede costar el texto del documento.
+            }
+        }
+        return "";
     }
 
     private String leer(InputStream xml) throws XMLStreamException {
