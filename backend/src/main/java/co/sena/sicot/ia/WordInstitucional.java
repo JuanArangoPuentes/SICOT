@@ -14,7 +14,6 @@ import org.apache.poi.util.Units;
 import org.apache.poi.wp.usermodel.HeaderFooterType;
 import org.apache.poi.xwpf.usermodel.BreakType;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
-import org.apache.poi.xwpf.usermodel.TableRowAlign;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFFooter;
 import org.apache.poi.xwpf.usermodel.XWPFHeader;
@@ -88,6 +87,7 @@ final class WordInstitucional {
     private final XWPFDocument word;
     private final FormatoInstitucional formato;
     private final float anchoUtil;
+    private final float margenIzquierdo;
     private float tamano;
     private double multiplo = 1.15;
     /** Párrafos que quedan por atar al siguiente, para que la firma no caiga sola en otra hoja. */
@@ -97,6 +97,7 @@ final class WordInstitucional {
         this.word = word;
         this.formato = formato;
         this.tamano = formato.tamanoTexto();
+        this.margenIzquierdo = formato.pagina().margenIzquierdo();
         this.anchoUtil = PdfInstitucional.ANCHO - formato.pagina().margenIzquierdo() - formato.pagina().margenDerecho();
     }
 
@@ -386,6 +387,11 @@ final class WordInstitucional {
         for (int i = 0; i < anchos.length; i++) {
             anchos[i] = t.anchos().get(i);
         }
+        // Word funde dos tablas seguidas en una y repite el encabezado de la
+        // primera sobre las filas de la segunda: un renglón mínimo las separa.
+        if (!word.getBodyElements().isEmpty() && word.getBodyElements().getLast() instanceof XWPFTable) {
+            espacio(1f);
+        }
         XWPFTable tabla = tablaVacia(anchos, t.filas().size(), t.centradaEnLaHoja());
         int margen = twips(t.relleno());
         tabla.setCellMargins(0, margen, 0, margen);
@@ -490,14 +496,14 @@ final class WordInstitucional {
         CTTblWidth total = propiedades.isSetTblW() ? propiedades.getTblW() : propiedades.addNewTblW();
         total.setType(STTblWidth.DXA);
         total.setW(BigInteger.valueOf(twips(suma(anchos, 0, anchos.length))));
-        if (centrada) {
-            tabla.setTableAlignment(TableRowAlign.CENTER);
-        } else {
-            // Sin sangría, Word saca el borde de la tabla al margen de la celda.
-            CTTblWidth sangria = propiedades.isSetTblInd() ? propiedades.getTblInd() : propiedades.addNewTblInd();
-            sangria.setType(STTblWidth.DXA);
-            sangria.setW(BigInteger.ZERO);
-        }
+        // Word deja el TEXTO de la primera celda en la sangría y saca el borde
+        // hacia la izquierda lo que mide su margen. La tabla centrada lo está en
+        // la hoja, no entre los márgenes: alineada con los de la Certificación,
+        // que son desiguales, se salía por la izquierda del papel.
+        float x = centrada ? (PdfInstitucional.ANCHO - suma(anchos, 0, anchos.length)) / 2 - margenIzquierdo : 0;
+        CTTblWidth sangria = propiedades.isSetTblInd() ? propiedades.getTblInd() : propiedades.addNewTblInd();
+        sangria.setType(STTblWidth.DXA);
+        sangria.setW(BigInteger.valueOf(twips(x + 5.4f)));
         CTTblGrid rejilla = ct.getTblGrid() != null ? ct.getTblGrid() : ct.addNewTblGrid();
         while (rejilla.sizeOfGridColArray() > 0) {
             rejilla.removeGridCol(0);

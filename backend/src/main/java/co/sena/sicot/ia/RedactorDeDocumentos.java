@@ -300,26 +300,37 @@ public final class RedactorDeDocumentos {
                 Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
         ejecucion.addAll(filasDeObligaciones(d, "obligacionesGenerales",
                 "[dato pendiente: obligaciones generales del contrato]"));
-        ejecucion.add(Fila.de(Celda.encabezado("OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA"),
-                Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
-        ejecucion.addAll(filasDeObligaciones(d, "obligacionesEspecificas",
-                "[dato pendiente: obligaciones específicas del contrato]"));
         b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), ejecucion, 1, false, 5.4f));
+        // Las específicas siguen pegadas a las generales, como en el formato,
+        // pero en su propia tabla: al pasar de página el encabezado se repite,
+        // y salían bajo el título «OBLIGACIONES GENERALES».
+        List<Fila> especificas = new ArrayList<>();
+        especificas.add(Fila.de(Celda.encabezado("OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA"),
+                Celda.encabezado("ACTIVIDADES REALIZADAS"), Celda.encabezado("PRODUCTO O EVIDENCIA")));
+        especificas.addAll(filasDeObligaciones(d, "obligacionesEspecificas",
+                "[dato pendiente: obligaciones específicas del contrato]"));
+        b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), especificas, 1, false, 5.4f));
         b.add(new Letra(11f));
         b.add(new LineasEnBlanco(1));
+        // Sitio para el título, el encabezado y una primera obligación larga:
+        // el título se quedaba solo al pie de la página.
+        b.add(new BloqueDocumento.MantenerJunto(200f));
         seccion(b, "2.1.", "Cumplimiento de obligaciones referentes al Sistema Integrado de Gestión y Autocontrol – SIGA");
         List<Fila> siga = new ArrayList<>();
         siga.add(encabezadoSiga("OBLIGACIONES SEGURIDAD Y SALUD EN EL TRABAJO"));
         siga.addAll(filasSiga(d, "sigaSst"));
+        b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), siga, 1, false, 5.4f));
         // El apartado ambiental sale solo si el contrato trae esas obligaciones:
         // los informes reales de suministro no lo llevan, y dejarlo con «[dato
         // pendiente]» obligaba a explicar algo que el contrato no pide.
         if (!d.filas("sigaAmbiental").isEmpty()) {
-            siga.add(encabezadoSiga("OBLIGACIONES AMBIENTALES"));
-            siga.addAll(filasSiga(d, "sigaAmbiental"));
+            List<Fila> ambientales = new ArrayList<>();
+            ambientales.add(encabezadoSiga("OBLIGACIONES AMBIENTALES"));
+            ambientales.addAll(filasSiga(d, "sigaAmbiental"));
+            b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), ambientales, 1, false, 5.4f));
         }
-        b.add(new Tabla(List.of(156.6f, 156.6f, 156.6f), siga, 1, false, 5.4f));
         b.add(new LineasEnBlanco(2));
+        b.add(new BloqueDocumento.MantenerJunto(120f));
         seccion(b, "3.", "AVANCE FINANCIERO DEL CONTRATO");
         b.add(new Letra(10f));
         BigDecimal ejecutado = d.pesos("valorEjecutado");
@@ -372,6 +383,8 @@ public final class RedactorDeDocumentos {
                     + " no las hubo]"));
         }
         b.add(new LineasEnBlanco(2));
+        // La lista de antecedentes no se separa de la frase que la presenta.
+        b.add(new BloqueDocumento.MantenerJunto(140f));
         seccion(b, "6.", "CERTIFICACIÓN DE ANTECEDENTES DEL CONTRATISTA");
         // La consulta la hace el supervisor en las páginas de cada entidad:
         // solo se afirma si él declara que la hizo.

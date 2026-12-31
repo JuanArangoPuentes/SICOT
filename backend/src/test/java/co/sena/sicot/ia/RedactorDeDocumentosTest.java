@@ -2,6 +2,9 @@ package co.sena.sicot.ia;
 
 import co.sena.sicot.entity.Contrato;
 import co.sena.sicot.entity.Usuario;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -11,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -730,6 +734,34 @@ class RedactorDeDocumentosTest {
                 .contains("OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA")
                 .contains("OBLIGACIONES SEGURIDAD Y SALUD EN EL TRABAJO ACTIVIDADES REALIZADAS PRODUCTO O EVIDENCIA")
                 .doesNotContain("OBLIGACIONES AMBIENTALES");
+    }
+
+    /**
+     * El encabezado de una tabla se repite en cada página: con las dos clases de
+     * obligaciones en una sola tabla, las específicas salían bajo «GENERALES».
+     */
+    @Test
+    void lasEspecificasQuePasanDePaginaSalenBajoSuPropioEncabezado() throws Exception {
+        List<List<String>> muchas = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            muchas.add(List.of("Entregar los bienes del renglón " + i + " en el almacén.", "Se recibieron.", "Acta"));
+        }
+        byte[] pdf = bytes("INFORME_SUPERVISION", contrato(), null, Map.of(),
+                Map.of("obligacionesGenerales", List.of(EJECUTAR), "obligacionesEspecificas", muchas));
+
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            PDFTextStripper lector = new PDFTextStripper();
+            for (int p = 1; p <= doc.getNumberOfPages(); p++) {
+                lector.setStartPage(p);
+                lector.setEndPage(p);
+                String pagina = lector.getText(doc);
+                if (pagina.contains("30. Entregar")) {
+                    assertThat(pagina).contains("OBLIGACIONES ESPECÍFICAS").doesNotContain("OBLIGACIONES GENERALES");
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("la última obligación no salió en el informe");
     }
 
     /** Sin las obligaciones generales ni las del SIGA del periodo, las dos tablas quedan pendientes. */

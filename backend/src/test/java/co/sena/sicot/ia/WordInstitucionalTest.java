@@ -85,6 +85,29 @@ class WordInstitucionalTest {
         }
     }
 
+    /** Word funde dos tablas seguidas y repite el encabezado de la primera en la segunda. */
+    @Test
+    void dosTablasSeguidasNoSeFunden() throws Exception {
+        Tabla tabla = new Tabla(List.of(100f), List.of(Fila.de(Celda.de("Obligación"))), 0, false, 5.4f);
+        try (XWPFDocument d = abrir(generar(INFORME, List.of(tabla, tabla)))) {
+            int ultimo = d.getBodyElements().lastIndexOf(d.getTables().getLast());
+            assertThat(d.getBodyElements().get(ultimo - 1)).isInstanceOf(XWPFParagraph.class);
+            assertThat(d.getBodyElements().get(ultimo - 2)).isInstanceOf(XWPFTable.class);
+        }
+    }
+
+    /** Los márgenes de la Certificación son desiguales: centrada entre ellos, la tabla se salía de la hoja. */
+    @Test
+    void laTablaAnchaDeLaCertificacionCabeEnLaHoja() throws Exception {
+        PlantillaDocumentoIA certificacion = PlantillaDocumentoIA.CATALOGO.get("CERTIFICACION_CUMPLIMIENTO");
+        Tabla ancha = new Tabla(List.of(300f, 273f), List.of(Fila.de(Celda.de("a"), Celda.de("b"))), 0, true, 3f);
+        try (XWPFDocument d = abrir(generar(certificacion, List.of(ancha)))) {
+            long sangria = ((BigInteger) d.getTables().getLast().getCTTbl().getTblPr().getTblInd().getW()).longValue();
+            long izquierda = ((BigInteger) d.getDocument().getBody().getSectPr().getPgMar().getLeft()).longValue();
+            assertThat(izquierda + sangria).isBetween(300L, 600L);
+        }
+    }
+
     @Test
     void laFotoVaEnSuCeldaSinPasarDelAnchoYSuFilaNoSeParte() throws Exception {
         try (XWPFDocument d = abrir(generar(INFORME, List.of(new Tabla(List.of(156.6f, 156.6f), List.of(
