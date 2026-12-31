@@ -228,6 +228,8 @@ public final class FidelidadDeRedaccion {
                         ? "decía lo contrario de sus notas"
                 : !sinPendientesDadosPorHechos(corregido, recortadas)
                         ? "daba por hecho lo que sus notas dejan pendiente"
+                : !sinHechosDadosPorPendientes(corregido, recortadas)
+                        ? "dejaba pendiente lo que sus notas dan por hecho"
                 : !sinAfirmacionesAgregadas(corregido, recortadas)
                         ? "afirmaba sobre plazos, cumplimiento o calidad algo que sus notas no dicen"
                 : !sinNombresAgregados(corregido, recortadas, datos)
@@ -718,9 +720,118 @@ public final class FidelidadDeRedaccion {
                 return false;
             }
         }
+        // «faltan 5 de las 20 mesas» redactado «de las 20 mesas faltan 5»: el
+        // partitivo vuelto dice lo mismo con el total delante, y el orden de
+        // las cifras se mira como si estuviera derecho. Con la parte y el
+        // total cambiados («de las 5 mesas faltan 20») ya no es lo mismo
+        // (sonda del 31-12-2026).
+        List<String[]> partitivos = partitivos(notasSinReferencias.toString(), false);
+        for (String[] vuelto : partitivos(redaccionSinReferencias.toString(), true)) {
+            for (String[] derecho : partitivos) {
+                if (vuelto[0].equals(derecho[1]) && vuelto[1].equals(derecho[0])) {
+                    return false;
+                }
+                if (vuelto[0].equals(derecho[0]) && vuelto[1].equals(derecho[1])) {
+                    enderezar(deRedaccion, derecho[0], derecho[1]);
+                }
+            }
+        }
         List<String> ordenNotas = deNotas.stream().distinct().toList();
         List<String> ordenRedaccion = deRedaccion.stream().distinct().filter(ordenNotas::contains).toList();
         return ordenNotas.equals(ordenRedaccion);
+    }
+
+    /** El fin de una frase: un punto que no está entre dos cifras, o «;», «!», «?», un salto de renglón. */
+    private static final Pattern FIN_DE_FRASE = Pattern.compile("(?<!\\d)\\.|\\.(?!\\d)|[;!?\\n]");
+
+    /** Las palabras que pueden ir entre el total y la parte de un partitivo vuelto: la cosa y el verbo. */
+    private static final int PALABRAS_ENTRE_TOTAL_Y_PARTE = 4;
+
+    /**
+     * Los partitivos de un texto normalizado, cada uno como {parte, total}:
+     * derechos («5 de las 20», «cinco de los veinte») o, con {@code vueltos},
+     * con el total delante y la parte al final de la misma frase («de las 20
+     * mesas faltan 5»), con a lo sumo {@value #PALABRAS_ENTRE_TOTAL_Y_PARTE}
+     * palabras sin cifras en medio.
+     */
+    private static List<String[]> partitivos(String texto, boolean vueltos) {
+        List<String[]> r = new ArrayList<>();
+        for (String frase : FIN_DE_FRASE.split(texto)) {
+            List<String[]> f = fichasConValores(frase);
+            for (int k = 0; k + 2 < f.size(); k++) {
+                if (!vueltos && f.get(k)[0] != null && esDeArticulo(f, k + 1) && k + 3 < f.size()
+                        && f.get(k + 3)[0] != null) {
+                    r.add(new String[]{f.get(k)[0], f.get(k + 3)[0]});
+                }
+                if (vueltos && esDeArticulo(f, k) && f.get(k + 2)[0] != null) {
+                    for (int j = k + 3; j < f.size() && j <= k + 3 + PALABRAS_ENTRE_TOTAL_Y_PARTE; j++) {
+                        if (f.get(j)[0] != null) {
+                            if (j > k + 3) {
+                                r.add(new String[]{f.get(j)[0], f.get(k + 2)[0]});
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return r;
+    }
+
+    /** ¿Van en {@code k} y {@code k + 1} un «de» y un «los» o «las»? */
+    private static boolean esDeArticulo(List<String[]> f, int k) {
+        return k + 1 < f.size() && "de".equals(f.get(k)[1])
+                && ("los".equals(f.get(k + 1)[1]) || "las".equals(f.get(k + 1)[1]));
+    }
+
+    /**
+     * Las fichas de una frase normalizada en orden, cada una {valor, null}
+     * si es una cifra o un número en letras («veinte», «treinta y cinco»), o
+     * {null, palabra} si no.
+     */
+    private static List<String[]> fichasConValores(String frase) {
+        List<String> fs = new ArrayList<>();
+        Matcher m = FICHA_CON_NUMEROS.matcher(frase);
+        while (m.find()) {
+            fs.add(m.group());
+        }
+        List<String[]> r = new ArrayList<>();
+        int i = 0;
+        while (i < fs.size()) {
+            String f = fs.get(i);
+            if (!Character.isDigit(f.charAt(0)) && !esPalabraNumerica(f)) {
+                r.add(new String[]{null, f});
+                i++;
+                continue;
+            }
+            StringBuilder numero = new StringBuilder(f);
+            i++;
+            if (!Character.isDigit(f.charAt(0))) {
+                List<String> secuencia = new ArrayList<>(List.of(f));
+                while (i < fs.size() && (esPalabraNumerica(fs.get(i)) || uneDecenaYUnidad(fs, i, secuencia))) {
+                    if (!fs.get(i).equals("y")) {
+                        secuencia.add(fs.get(i));
+                    }
+                    numero.append(' ').append(fs.get(i));
+                    i++;
+                }
+            }
+            for (String v : valoresEnOrden(numero.toString())) {
+                r.add(new String[]{v, null});
+            }
+        }
+        return r;
+    }
+
+    /** Pone la parte delante del total donde la lista los trae juntos al revés. */
+    private static void enderezar(List<String> valores, String parte, String total) {
+        for (int k = 0; k + 1 < valores.size(); k++) {
+            if (valores.get(k).equals(total) && valores.get(k + 1).equals(parte)) {
+                valores.set(k, parte);
+                valores.set(k + 1, total);
+                return;
+            }
+        }
     }
 
     /**
@@ -2595,6 +2706,57 @@ public final class FidelidadDeRedaccion {
         }
         return sinPendientesSinCifrasDadosPorHechos(redactado, notas)
                 && sinFaltantesDadosPorPresentes(redactado, notas, true);
+    }
+
+    /**
+     * Lo contrario de {@link #sinPendientesDadosPorHechos}: ¿deja la redacción
+     * pendiente una cifra que las notas dan por hecha? «Llegaron 15 sillas»
+     * redactado «faltan 15 sillas», o «se entregaron 15 de las 20 sillas»
+     * redactado «de las 20 sillas faltan 15 por entregar»: las cifras son las
+     * mismas y nada se niega, y las pasaba como fieles (sonda del
+     * 31-12-2026).
+     *
+     * <p>Una cifra está hecha en las notas si va en una cláusula en pretérito
+     * plural o con «ya», «fue», «quedaron», sin nada que la deje pendiente ni
+     * la niegue, y en ninguna otra cláusula pendiente. El total de un
+     * partitivo no cuenta como lo que falta: «llegaron 15 de las 20 sillas»
+     * redactado «de las 20 sillas faltan 5» es fiel.
+     */
+    public static boolean sinHechosDadosPorPendientes(String redactado, String notas) {
+        Set<String> hechas = new HashSet<>();
+        Set<String> pendientes = new HashSet<>();
+        for (List<String> clausula : clausulasConCifras(notas)) {
+            List<String> fs = fichas(clausula.get(0));
+            List<String> cifras = clausula.subList(1, clausula.size());
+            boolean dejaPendiente = dejaPendienteConCifras(fs)
+                    || fs.stream().anyMatch(f -> SIGUE_PENDIENTE_PALABRAS.contains(f) || quedaPorHacer(f));
+            boolean hecha = fs.stream().anyMatch(f -> PRETERITO_PLURAL.matcher(f).matches()
+                    || HECHO_PALABRAS.contains(f));
+            if (dejaPendiente) {
+                pendientes.addAll(cifras);
+            } else if (hecha) {
+                hechas.addAll(cifras);
+            }
+        }
+        hechas.removeAll(pendientes);
+        if (hechas.isEmpty()) {
+            return true;
+        }
+        for (List<String> clausula : clausulasConCifras(redactado)) {
+            if (!dejaPendienteConCifras(fichas(clausula.get(0)))) {
+                continue;
+            }
+            Set<String> totales = new HashSet<>();
+            for (boolean vueltos : new boolean[]{false, true}) {
+                partitivos(clausula.get(0), vueltos).forEach(p -> totales.add(p[1]));
+            }
+            for (String cifra : clausula.subList(1, clausula.size())) {
+                if (hechas.contains(cifra) && !totales.contains(cifra)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
