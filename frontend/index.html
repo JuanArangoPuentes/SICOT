@@ -25,6 +25,10 @@
          pestaña quedaba con el icono genérico. Lo cubre `img-src 'self'` de la
          CSP de nginx: sale del mismo origen. -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
+    <!-- La letra de toda la interfaz. Sin adelantarla, el navegador solo la
+         descubre después de bajar y leer la hoja de estilos, y la pantalla de
+         acceso se pinta dos veces. -->
+    <link rel="preload" href="/fuentes/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:title" content="SICOT — Centro Tecnológico del Mobiliario (SENA)" />
     <meta
       property="og:description"
