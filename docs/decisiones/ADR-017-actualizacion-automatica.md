@@ -113,6 +113,12 @@ publicada, **comprueba la firma** contra la clave pública escrita en
 `tauri.conf.json` e instala. Sin firma válida no instala nada: ni un instalador
 subido por otra persona ni una descarga interceptada se aplican.
 
+*(31-12-2026)* Mac y Linux quedan como Android: avisan y dan la dirección. El
+actualizador necesitaría su propio paquete firmado para cada uno, y en Mac una
+cuenta de Apple, que es de pago. La versión publicada se consulta en la API de
+GitHub y no en `latest.json`: ese archivo no trae la cabecera CORS y el aviso de
+Android no salía nunca.
+
 En Android **no se instala nada automáticamente**, y no por falta de ganas:
 Android solo permite instalar un APK con la autorización explícita de quien
 tiene el teléfono, y el actualizador de Tauri no existe para esa plataforma.
