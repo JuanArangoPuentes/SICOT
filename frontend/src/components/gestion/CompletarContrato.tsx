@@ -219,7 +219,7 @@ const TITULO = { fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', 
 const OPCION = {
   display: 'flex',
   gap: 10,
-  alignItems: 'baseline',
+  alignItems: 'center',
   padding: '4px 0',
   fontSize: 13,
   lineHeight: 1.45,

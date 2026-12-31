@@ -132,60 +132,90 @@ número, objeto, supervisor, estado, valor, vigencia y las acciones.
 
 1. Pulse **Cargar nueva ficha** en la barra lateral. Se abre **Cargar nueva
    ficha de contrato**.
-2. Pulse el recuadro **Haga clic para seleccionar uno o varios documentos**.
-   Acepta **PDF o Word (.docx), hasta 6 archivos y 20 MB entre todos**. Si los
-   que eligió pasan de 20 MB, SICOT lo dice ahí mismo, con cuánto suman, y no
-   empieza a leerlos: cargue menos archivos (la designación y el acta bastan).
-3. **Qué cargar.** Lo recomendado es el acto de designación (GCCON-F-032) y, si
-   ya lo tiene, el Acta de Inicio firmada: de ahí salen el enlace del SECOP, el
-   apoyo a la supervisión, la fecha de inicio, el registro presupuestal y el
-   correo del contratista. Puede cargar el correo de asignación completo
-   (designación, notificación, formatos), pero el Manual de Supervisión y los
-   formatos en blanco no aportan datos.
-4. SICOT muestra **Analizando N documentos…**. Si el documento rotula sus datos
-   (como el Acta de Inicio GCCON-F-018), la lectura es inmediata; si no, el
-   Copiloto IA completa el objeto y el tipo y **puede tardar unos minutos**. No
-   cierre la ventana mientras tanto.
-5. Aparece **ANÁLISIS DEL COPILOTO IA — DATOS PROPUESTOS** con las
-   **CARACTERÍSTICAS DETECTADAS** y las **ETAPAS DEL PROCESO (GCCON-P-010)**.
-   Estos datos vienen del documento, no de un catálogo: revíselos. Pulse
-   **Continuar a confirmación →**. Si no se pudo leer ningún dato, SICOT lo dice
-   y pasa directo a la confirmación para que los escriba a mano.
-6. En la confirmación, revise y corrija cada campo: **ID Contrato**, **Objeto**,
-   **Proveedor / Contratista**, **NIT o CC del contratista**, **Representante
-   legal**, **Valor**, **Vigencia (dd/mm/aaaa – dd/mm/aaaa)**, **Lugar de
-   ejecución**, **Número de registro presupuestal**, **Plazo de ejecución**,
-   **Fecha de aprobación de las garantías**, **Correo del contratista**,
-   **Teléfono del contratista**, **Apoyo a la supervisión**, **Fecha de la
-   designación** y **Enlace del proceso en SECOP II**; además **Tipo de
-   contrato**, **Centro de costo** y **Supervisor asignado**.
-7. Pulse **✓ Confirmar y cargar**. Verá **Contrato creado.** y cuántos
-   documentos quedaron adjuntos al contrato. Si alguno no se pudo adjuntar, la
-   ventana se queda abierta con el aviso («Se adjuntaron 1 de 2 documentos…») y
-   un botón **Cerrar**: el contrato sí quedó creado.
+2. Oprima el recuadro **Elija los documentos o arrástrelos aquí**, o suelte los
+   archivos encima. Acepta **PDF o Word (.docx), hasta 6 archivos y 20 MB entre
+   todos**. Si alguno no sirve, SICOT dice cuál y por qué antes de empezar.
+3. **Qué cargar.** El **Acta de Inicio** firmada (GCCON-F-018) y, si la tiene,
+   la **Designación** (GCCON-F-032). También sirven el contrato y la
+   notificación al supervisor. Si todavía no tiene ningún documento, pulse
+   **Escribir los datos a mano**.
+4. SICOT muestra **Analizando N documentos…** y los segundos que lleva. Casi
+   siempre son unos pocos. Si el documento no dice claramente el objeto o el
+   tipo de contrato, puede tardar hasta un minuto y medio. **Cancelar** vuelve a
+   la elección de archivos.
+5. SICOT dice **qué documento es cada archivo**:
+   - **✓ Acta de Inicio (GCCON-F-018 V.06)**: lo reconoció y tomó sus datos.
+   - **⚠ Parece una factura electrónica…**: no sirve para registrar el
+     contrato. Pulse **Elegir otro archivo**.
+   - **⚠ No pudimos leerlo porque…**: es una imagen escaneada, tiene contraseña
+     o está dañado. SICOT le dice qué hacer y qué datos quedan por escribir.
+
+   Si está bien, pulse **Revisar los datos**.
+6. Compare los datos con el documento. Los que llevan **\*** son obligatorios:
+   **Número de contrato**, **Objeto** y **Valor**. Cada campo dice de dónde
+   salió: **leído del acta**, **del SECOP II**, **no venía en los documentos** o
+   **cambiado por usted**.
+7. Debajo del formulario está la lista de archivos que se guardarán con el
+   contrato. Con **×** quita uno. Si SICOT no pudo leer alguno, dígale en
+   **¿Qué documento es?** si es el Acta de Inicio o la Designación: así el
+   supervisor la encuentra en su paso.
+8. Pulse **Crear el contrato**. Verá **Contrato creado.** y cuántos documentos
+   quedaron adjuntos. Si alguno no entró, la ventana lo nombra y ofrece
+   **Reintentar**: el contrato sí quedó creado.
 
 Lo que deba saber:
 
-- **La designación no trae valor, plazo ni fechas.** SICOT los busca en los
-  datos abiertos del SECOP II con el número del contrato y le dice qué datos
-  vinieron de ahí. Lo leído del documento siempre gana.
+- **Traer los datos del SECOP.** Con el número del contrato escrito, este botón
+  llena los campos vacíos con lo que publica el SECOP II. No cambia lo que ya
+  estaba escrito, y dice qué llenó y qué no se publica (por ejemplo, la fecha de
+  inicio y el registro presupuestal). Es la forma rápida de registrar un
+  contrato cuya acta es un escaneo.
+- **Si el documento y el SECOP II no coinciden** en el valor, el NIT, la fecha de
+  terminación o el tipo, el campo muestra los dos. Queda el del documento
+  mientras usted no pulse **Usar el del SECOP II**.
+- **La designación no trae valor, plazo ni fechas.** SICOT los busca en el SECOP
+  II con el número del contrato.
 - **El teléfono del contratista** no viene en ningún documento del contrato:
   SICOT lo toma del registro de proveedores del SECOP II cuando lo encuentra.
-- **Un PDF escaneado (una imagen) todavía no se puede leer.** Diligencie esos
-  datos a mano en la confirmación.
-- Los archivos quedan adjuntos al contrato aunque no aporten datos.
+- **Un PDF escaneado (una imagen) todavía no se puede leer**, pero sí queda
+  guardado con el contrato.
+- **De una factura, una póliza o un informe no se toman datos**, aunque los
+  cargue junto con el acta.
+- **Si el contrato ya está en SICOT**, la ventana lo dice y ofrece agregarle los
+  documentos en vez de crearlo dos veces (apartado 3.2).
 - **El valor** se puede escribir con puntos o comas de miles y con el signo de
-  pesos («$ 48.000.000», «48,000,000»): SICOT lee la cifra. Si no es un número
-  mayor que cero, lo dice antes de guardar.
-- **Una fecha mal escrita o que no existe** (31/02/2026) se dice antes de
-  guardar, con el campo al que pertenece; no se descarta en silencio.
-- **Si el servidor rechaza un dato** (por ejemplo, un número de contrato que ya
-  existe), el motivo aparece en la ventana y lo escrito se conserva para
-  corregirlo y volver a confirmar.
-- **Un toque fuera de la ventana no la cierra**, para no perder lo corregido a
-  mano. Se cierra con **×** o con la tecla Escape.
+  pesos; debajo del campo se ve en pesos la cifra que SICOT entendió.
+- **Una fecha incompleta o que no existe** se dice antes de guardar, junto a su
+  campo.
+- **Si el servidor rechaza un dato**, el motivo aparece en la ventana y lo
+  escrito se conserva.
+- **Un toque fuera de la ventana no la cierra**. Se cierra con **×** o con la
+  tecla Escape. **Empezar de nuevo con otros archivos** pide confirmación si ya
+  escribió algo.
 
-### 3.2 Designar al supervisor
+### 3.2 Agregar el acta u otro documento a un contrato que ya existe
+
+Lo habitual es registrar el contrato con la designación y que el acta firmada
+llegue días después.
+
+1. En la fila del contrato, pulse **Cargar acta u otro documento** y elija el
+   archivo. En un contrato finalizado o cancelado el botón no aparece.
+2. SICOT muestra lo que trae el documento:
+   - **Datos que el contrato no tenía**: vienen marcados. Desmarque los que no
+     quiera guardar.
+   - **Datos que no coinciden**: «Hoy: …» y «El acta dice: …». Queda el de hoy
+     mientras usted no elija el otro.
+3. Pulse **Guardar en el contrato**. Los datos aceptados y el archivo quedan
+   guardados. Si no aceptó ningún dato, el botón dice **Guardar solo los
+   archivos**.
+
+Si el documento es de otro contrato, SICOT lo dice y no guarda nada. Si no
+encuentra el número en el archivo, le pide que lo compruebe usted.
+
+El acta queda como **Acta de Inicio (cargada por Gestión)**. El supervisor la ve
+en su paso 2.1 y puede usarla sin volver a subirla.
+
+### 3.3 Designar al supervisor
 
 Si el supervisor nombrado en la designación ya es usuario de SICOT, queda
 preseleccionado. Para asignarlo o cambiarlo después:
@@ -212,17 +242,18 @@ datos.** La clave no se vuelve a mostrar; si cierra la ventana sin copiarla,
 habrá que restablecerla desde Administración. SICOT no envía mensajes de texto
 (SMS).
 
-### 3.3 Corregir los datos de un contrato
+### 3.4 Corregir los datos de un contrato
 
 1. Pulse **Editar** en la fila del contrato. Se abre **Corregir <número>**.
-2. Cambie lo necesario y pulse **Guardar los cambios**.
+2. Cambie lo necesario y pulse **Guardar los cambios**. **Traer los datos del
+   SECOP** también sirve aquí: llena solo lo que esté vacío.
 
 Se guarda exactamente lo que escriba: lo que deje vacío queda vacío y aparecerá
 como pendiente en los documentos que se generen. Lo que no toque se conserva
 tal cual. El supervisor no se cambia desde esta ventana, y un toque fuera de
 ella no la cierra (use **×** o Escape).
 
-### 3.4 Activar un contrato
+### 3.5 Activar un contrato
 
 Un contrato nace en **Borrador**. SICOT lo pasa a **Activo** solo cuando el
 supervisor cierra el sub-paso 2.1 (Acta de Inicio firmada y evidencia de que la
@@ -298,6 +329,11 @@ ese correo y cargue en el sub-paso las dos piezas con **Cargar**:
 
 - **Acta de Inicio firmada** (PDF).
 - **Evidencia de que la devolvió** (pantallazo o PDF del correo enviado).
+
+Si Gestión ya cargó el acta, el sub-paso se lo dice con la fecha. Pulse **Ver**
+para revisarla y **Usar esta, ya está firmada** si es la que usted firmó: no hay
+que subirla otra vez. Si se equivocó de archivo, pulse **Cargar otra**: el
+sub-paso muestra el más reciente y el anterior queda guardado en el contrato.
 
 El sub-paso no se cierra sin las dos; lo exige el servidor, no solo la pantalla.
 Al cerrarlo, el contrato queda **Activo**. Cada pieza admite hasta 20 MB: si el
