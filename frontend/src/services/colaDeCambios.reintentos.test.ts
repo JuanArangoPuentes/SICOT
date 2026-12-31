@@ -311,4 +311,3 @@ describe('los reintentos solos de la cola', () => {
     expect(cola.cambiosDeLaCola()).toHaveLength(0)
   })
 })
-
