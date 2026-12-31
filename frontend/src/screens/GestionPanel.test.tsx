@@ -33,6 +33,8 @@ vi.mock('@/services/usuarioService', () => ({
 }))
 vi.mock('@/services/documentoService', () => ({
   extraerDatosContrato: vi.fn(),
+  getDatosDelSecop: vi.fn(),
+  getFormatos: vi.fn(),
   subirDocumento: vi.fn(),
 }))
 
@@ -50,6 +52,7 @@ describe('GestionPanel', () => {
     localStorage.clear()
     vi.mocked((await import('@/services/contratoService')).getContratos).mockResolvedValue([])
     vi.mocked((await import('@/services/usuarioService')).getUsuarios).mockResolvedValue([])
+    vi.mocked((await import('@/services/documentoService')).getFormatos).mockResolvedValue([])
   })
 
   it('consulta los contratos reales al montar', async () => {
@@ -120,7 +123,7 @@ describe('GestionPanel', () => {
     const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
     expect(input.accept).toContain('.docx')
     fireEvent.change(input, { target: { files: [new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' })] } })
-    fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+    fireEvent.click(await screen.findByText('Revisar los datos'))
 
     await waitFor(() => expect(screen.getByDisplayValue('Compraventa')).toBeInTheDocument())
   })
@@ -153,11 +156,10 @@ describe('GestionPanel', () => {
     fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
     const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' })] } })
-    fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+    fireEvent.click(await screen.findByText('Revisar los datos'))
 
     await waitFor(() => expect(screen.getByDisplayValue('Tres (03) meses')).toBeInTheDocument())
-    // La fecha se muestra como la escribe el Centro, no en ISO.
-    expect(screen.getByDisplayValue('12/01/2027')).toBeInTheDocument()
+    expect(screen.getByLabelText('Fecha de aprobación de las garantías')).toHaveValue('2027-01-12')
   })
 
   /**
@@ -230,7 +232,7 @@ describe('GestionPanel', () => {
       const { container } = montar()
       fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
       elegirArchivo(container)
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      fireEvent.click(await screen.findByText('Revisar los datos'))
       await waitFor(() => expect(screen.getByDisplayValue('Tres (03) meses')).toBeInTheDocument())
 
       // Se deja esa ficha sin cargar y se abre otra.
@@ -240,11 +242,11 @@ describe('GestionPanel', () => {
 
       expect(await screen.findByText(/Diligencie los datos a mano/)).toBeInTheDocument()
       expect(screen.queryByDisplayValue('Tres (03) meses')).not.toBeInTheDocument()
-      expect(screen.queryByDisplayValue('12/01/2027')).not.toBeInTheDocument()
+      expect(screen.queryByDisplayValue('2027-01-12')).not.toBeInTheDocument()
       expect(screen.queryByDisplayValue('CO1.PCCNTR.9100457')).not.toBeInTheDocument()
     })
 
-    it('no carga el contrato sin ID, sin objeto o sin un valor mayor que cero, y dice qué falta', async () => {
+    it('no crea el contrato sin número, sin objeto o sin un valor mayor que cero, y dice qué falta', async () => {
       const { extraerDatosContrato } = await import('@/services/documentoService')
       const { crearContrato } = await import('@/services/contratoService')
       vi.mocked(extraerDatosContrato).mockResolvedValue(FICHA)
@@ -252,23 +254,23 @@ describe('GestionPanel', () => {
       const { container } = montar()
       fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
       elegirArchivo(container)
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      fireEvent.click(await screen.findByText('Revisar los datos'))
       const id = await screen.findByDisplayValue(FICHA.idContrato)
       const objeto = screen.getByDisplayValue(FICHA.objeto)
       const valor = screen.getByDisplayValue(FICHA.valor)
 
       fireEvent.change(id, { target: { value: '  ' } })
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
-      expect(await screen.findByText('El ID del contrato es obligatorio.')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
+      expect(await screen.findByText('El número del contrato es obligatorio.')).toBeInTheDocument()
 
       fireEvent.change(id, { target: { value: FICHA.idContrato } })
       fireEvent.change(objeto, { target: { value: '' } })
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
       expect(await screen.findByText('El objeto del contrato es obligatorio.')).toBeInTheDocument()
 
       fireEvent.change(objeto, { target: { value: FICHA.objeto } })
       fireEvent.change(valor, { target: { value: 'sin valor' } })
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
       expect(await screen.findByText('El valor debe ser un número mayor que cero.')).toBeInTheDocument()
       expect(crearContrato).not.toHaveBeenCalled()
     })
@@ -288,9 +290,9 @@ describe('GestionPanel', () => {
       expect(extraerDatosContrato).not.toHaveBeenCalled()
     })
 
-    // La fecha de las garantías escrita en otro formato se descartaba sin
-    // aviso, y una fecha que no existe llegaba al servidor (22-12-2026).
-    it('no carga el contrato con la fecha de las garantías mal escrita, y dice cuál revisar', async () => {
+    // Un campo de fecha a medias («31/02/2027») se entrega vacío: sin mirar si
+    // el navegador lo marca, el contrato se guardaba sin ella y sin avisar.
+    it('no crea el contrato con una fecha incompleta o que no existe, y dice cuál revisar', async () => {
       const { extraerDatosContrato } = await import('@/services/documentoService')
       const { crearContrato } = await import('@/services/contratoService')
       vi.mocked(extraerDatosContrato).mockResolvedValue(FICHA)
@@ -298,29 +300,15 @@ describe('GestionPanel', () => {
       const { container } = montar()
       fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
       elegirArchivo(container)
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
-      const garantias = await screen.findByDisplayValue('12/01/2027')
+      fireEvent.click(await screen.findByText('Revisar los datos'))
+      const garantias = await screen.findByLabelText('Fecha de aprobación de las garantías')
+      Object.defineProperty(garantias, 'validity', { value: { badInput: true } })
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
 
-      fireEvent.change(garantias, { target: { value: '2027-01-12' } })
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
-      expect(
-        await screen.findByText('Escriba la fecha de aprobación de las garantías como dd/mm/aaaa.'),
-      ).toBeInTheDocument()
-
-      fireEvent.change(garantias, { target: { value: '31/02/2027' } })
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
-      expect(
-        await screen.findByText(
-          'El 31/02/2027 no existe en el calendario: revise la fecha de aprobación de las garantías.',
-        ),
-      ).toBeInTheDocument()
-
-      fireEvent.change(garantias, { target: { value: '12/01/2027' } })
-      fireEvent.change(screen.getByDisplayValue(/15\/01\/2027/), { target: { value: '15/01/2027 – 31/04/2027' } })
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
-      expect(
-        await screen.findByText('El 31/04/2027 no existe en el calendario: revise la vigencia.'),
-      ).toBeInTheDocument()
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Revise la fecha de aprobación de las garantías: está incompleta o no existe en el calendario.',
+      )
+      expect(garantias).toHaveFocus()
       expect(crearContrato).not.toHaveBeenCalled()
     })
 
@@ -339,10 +327,10 @@ describe('GestionPanel', () => {
       const { container } = montar()
       fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
       elegirArchivo(container)
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      fireEvent.click(await screen.findByText('Revisar los datos'))
       await screen.findByDisplayValue('Tres (03) meses')
       vi.mocked(getContratos).mockRejectedValue(new TypeError('Failed to fetch'))
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
 
       expect(await screen.findByText('Contrato creado.')).toBeInTheDocument()
       expect(screen.queryByText('No se pudo crear el contrato.')).not.toBeInTheDocument()
@@ -379,9 +367,9 @@ describe('GestionPanel', () => {
       const { container } = montar()
       fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
       elegirDosArchivos(container)
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      fireEvent.click(await screen.findByText('Revisar los datos'))
       await screen.findByDisplayValue('Tres (03) meses')
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
 
       expect(await screen.findByText(/Se adjuntaron 1 de 2 documentos/)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
@@ -401,9 +389,9 @@ describe('GestionPanel', () => {
       const { container } = montar()
       fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
       elegirDosArchivos(container)
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      fireEvent.click(await screen.findByText('Revisar los datos'))
       await screen.findByDisplayValue('Tres (03) meses')
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
 
       expect(await screen.findByText(/2 documentos adjuntos al contrato/)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument()
@@ -425,15 +413,82 @@ describe('GestionPanel', () => {
       const { container } = montar()
       fireEvent.click((await screen.findAllByText(/Cargar nueva ficha/))[0])
       elegirDosArchivos(container)
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      fireEvent.click(await screen.findByText('Revisar los datos'))
       await screen.findByDisplayValue('Tres (03) meses')
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
 
       expect(await screen.findByText(/Se adjuntaron 1 de 2 documentos/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Invitar a Alex Fernando Zapata Rios' }))
 
       expect(await screen.findByLabelText('Invitar a uno nuevo por su correo')).toBeChecked()
       expect(screen.getByPlaceholderText('Nombre y apellidos')).toHaveValue('Alex Fernando Zapata Rios')
+    })
+  })
+
+  /**
+   * El acta firmada llega días después de registrar el contrato con la
+   * designación, y hasta el 31-12-2026 no tenía por dónde entrar.
+   */
+  describe('cargar un documento en un contrato que ya existe', () => {
+    it('lo ofrece en cada contrato, menos en los cerrados', async () => {
+      const { getContratos } = await import('@/services/contratoService')
+      vi.mocked(getContratos).mockResolvedValue([
+        contrato({ id: 1, numeroContrato: 'CTMA-2026-0001', estado: 'BORRADOR' }),
+        contrato({ id: 2, numeroContrato: 'CTMA-2026-0002', estado: 'ACTIVO' }),
+        contrato({ id: 3, numeroContrato: 'CTMA-2026-0003', estado: 'FINALIZADO' }),
+        contrato({ id: 4, numeroContrato: 'CTMA-2026-0004', estado: 'CANCELADO' }),
+      ])
+
+      montar()
+
+      expect(await screen.findAllByRole('button', { name: /^Cargar acta u otro documento/ })).toHaveLength(2)
+      fireEvent.click(screen.getByRole('button', { name: 'Cargar acta u otro documento en CTMA-2026-0002' }))
+      expect(screen.getByRole('dialog', { name: 'Cargar documentos de CTMA-2026-0002' })).toBeInTheDocument()
+    })
+
+    it('si la designación nombra a un supervisor con cuenta, lo deja elegido para asignarlo', async () => {
+      const { getContratos } = await import('@/services/contratoService')
+      const { getUsuarios } = await import('@/services/usuarioService')
+      const { extraerDatosContrato, subirDocumento } = await import('@/services/documentoService')
+      vi.mocked(getContratos).mockResolvedValue([
+        contrato({ numeroContrato: 'CO1.PCCNTR.7986334', supervisorId: null, supervisorNombre: null }),
+      ])
+      vi.mocked(getUsuarios).mockResolvedValue([
+        {
+          id: 3,
+          nombre: 'Alex Fernando Zapata',
+          email: 'supervisor@soy.sena.edu.co',
+          telefono: null,
+          rol: 'SUPERVISOR',
+          activo: true,
+          fechaCreacion: '2026-01-01T00:00:00Z',
+        },
+      ])
+      vi.mocked(subirDocumento).mockResolvedValue(undefined as never)
+      vi.mocked(extraerDatosContrato).mockResolvedValue({
+        idContrato: 'CO1.PCCNTR.7986334',
+        objeto: null,
+        proveedor: null,
+        nit: null,
+        representanteLegal: null,
+        valor: null,
+        vigenciaInicio: null,
+        vigenciaFin: null,
+        lugarEjecucion: null,
+        registroPresupuestal: null,
+        tipoContrato: null,
+        supervisorDesignado: 'Alex Fernando Zapata Rios',
+      })
+
+      const { container } = montar()
+      fireEvent.click(await screen.findByRole('button', { name: /^Cargar acta u otro documento/ }))
+      const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [new File(['%PDF'], 'd.pdf', { type: 'application/pdf' })] } })
+      fireEvent.click(await screen.findByRole('button', { name: 'Guardar solo los archivos' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Asignar a Alex Fernando Zapata Rios' }))
+
+      expect(screen.getByLabelText('Uno que ya trabaja en SICOT')).toBeChecked()
+      expect(screen.getByDisplayValue('Alex Fernando Zapata')).toHaveValue('3')
     })
   })
 
@@ -756,10 +811,10 @@ describe('GestionPanel', () => {
       fireEvent.change(input, {
         target: { files: [new File(['%PDF'], 'designacion.pdf', { type: 'application/pdf' })] },
       })
-      fireEvent.click(await screen.findByText(/Continuar a confirmación/))
+      fireEvent.click(await screen.findByText('Revisar los datos'))
       expect(await screen.findByText(/no coincide con ningún supervisor activo de SICOT/)).toBeInTheDocument()
       expect(screen.queryByText(/pídale al Administrador/)).not.toBeInTheDocument()
-      fireEvent.click(screen.getByText(/Confirmar y cargar/))
+      fireEvent.click(screen.getByRole('button', { name: 'Crear el contrato' }))
 
       expect(await screen.findByLabelText('Invitar a uno nuevo por su correo')).toBeChecked()
       expect(screen.getByPlaceholderText('Nombre y apellidos')).toHaveValue('Alex Fernando Zapata Rios')
@@ -1033,13 +1088,15 @@ describe('GestionPanel', () => {
       fireEvent.change(input, { target: { files: [new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' })] } })
 
       // Con la extracción caída se llega directo a la revisión manual.
-      fireEvent.change(await screen.findByLabelText('ID Contrato'), { target: { value: 'CO1.PCCNTR.1' } })
-      expect(screen.getByLabelText('ID Contrato')).toHaveValue('CO1.PCCNTR.1')
+      fireEvent.change(await screen.findByLabelText('Número de contrato'), { target: { value: 'CO1.PCCNTR.1' } })
+      expect(screen.getByLabelText('Número de contrato')).toHaveValue('CO1.PCCNTR.1')
       for (const nombre of [
         'Objeto',
-        'Proveedor / Contratista',
+        'Contratista',
         'Valor',
-        'Vigencia (dd/mm/aaaa – dd/mm/aaaa)',
+        'Inicio de la vigencia',
+        'Fin de la vigencia',
+        'Fecha del registro presupuestal',
         'Enlace del proceso en SECOP II',
         'Tipo de contrato',
         'Centro de costo',
@@ -1049,7 +1106,7 @@ describe('GestionPanel', () => {
       }
 
       fireEvent.click(screen.getByRole('dialog').parentElement!)
-      expect(screen.getByLabelText('ID Contrato')).toHaveValue('CO1.PCCNTR.1')
+      expect(screen.getByLabelText('Número de contrato')).toHaveValue('CO1.PCCNTR.1')
     })
   })
 })
