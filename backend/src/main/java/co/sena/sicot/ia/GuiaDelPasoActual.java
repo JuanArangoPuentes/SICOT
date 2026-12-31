@@ -299,6 +299,33 @@ public class GuiaDelPasoActual {
     private static final Pattern POR_QUE = Pattern.compile("^ (?:por que|porque) ");
 
     /**
+     * «¿Por qué no puedo cerrar este paso?», «¿por qué no me deja firmar?»: la
+     * causa la sabe SICOT, porque es él quien no deja. Hasta el 31-12-2026 iba al
+     * modelo, que no conoce las reglas de cierre y se las inventaba.
+     */
+    private static final Pattern POR_QUE_NO_ME_DEJA = Pattern.compile(
+            "^ (?:(?:por que|porque) )?no (?:me |se )?(?:puedo|puede|deja|permite|dejan) "
+                    + "(?:cerrar|marcar|completar|terminar|finalizar|firmar|pasar|avanzar|continuar|seguir)"
+                    + "[a-z]*(?= )");
+
+    /**
+     * «Me equivoqué, ¿cómo lo corrijo?», «marqué el 2.3 por error», «¿cómo
+     * reabro un sub-paso?». Tiene que hablar del recorrido o no nombrar nada: la
+     * errata en un documento o en el valor del contrato es otra cosa.
+     */
+    private static final Pattern ME_EQUIVOQUE = Pattern.compile(
+            "(?<= )(?:me equivoque|por error|sin querer|por equivocacion|reabr[a-z]+|volver a abrir|vuelvo a abrir"
+                    + "|desmarc[a-z]+|deshac[a-z]+|deshago)(?= )");
+    private static final Pattern DE_OTRA_COSA = Pattern.compile(
+            "(?<= )(?:contrasena|clave|documento|informe|acta|certificacion|valor|nit|fecha|fechas|correo|foto|fotos"
+                    + "|observacion|observaciones|contratista|factura)(?= )");
+
+    static final String COMO_SE_CORRIGE = "Un sub-paso cerrado por error se puede volver a abrir: ábralo en el "
+            + "recorrido del contrato, pulse «Corregir» y confirme con «Abrir para corregir». No se borra nada de lo "
+            + "que ya cargó o registró, y la corrección queda anotada en Registros. Los que terminan en un documento "
+            + "firmado (3.4, 4.3, 5.3 y 6.3) no se reabren: la firma no se deshace.";
+
+    /**
      * El número de un sub-paso: «2.3» queda «2 3» al normalizar. Solo
      * sub-pasos posibles del GCCON-P-010 (paso 1 a 6).
      */
@@ -330,6 +357,9 @@ public class GuiaDelPasoActual {
         // tengo que hacer exactamente en el paso en el que está ahora?" cabe.
         if (p.largo() > 200 || p.tienePalabra("si")) {
             return false;
+        }
+        if (preguntaPorQueNoLeDeja(p) || preguntaComoSeCorrige(p)) {
+            return true;
         }
         if (OTRO_TEMA.stream().anyMatch(p::tienePalabra) || p.coincide(VENCIMIENTO)
                 || p.coincide(PREGUNTA_POR_UN_OBJETO) || p.coincide(POR_QUE)) {
@@ -375,6 +405,14 @@ public class GuiaDelPasoActual {
             return true;
         }
         return pideExplicacion(p) && deMas <= (nombraUnPasoPorNumero ? 2 : 1);
+    }
+
+    private static boolean preguntaPorQueNoLeDeja(PreguntaNormalizada p) {
+        return p.coincide(POR_QUE_NO_ME_DEJA) && p.largo() <= 100;
+    }
+
+    private static boolean preguntaComoSeCorrige(PreguntaNormalizada p) {
+        return p.coincide(ME_EQUIVOQUE) && !p.coincide(DE_OTRA_COSA) && p.largo() <= 100;
     }
 
     /** ¿La pregunta pide que le expliquen algo, dicho de cualquiera de las formas corrientes? */
@@ -431,6 +469,12 @@ public class GuiaDelPasoActual {
             return Optional.empty();
         }
         PreguntaNormalizada p = PreguntaNormalizada.de(pregunta);
+        if (preguntaComoSeCorrige(p)) {
+            return Optional.of(comoSeCorrige(p, etapas));
+        }
+        if (preguntaPorQueNoLeDeja(p)) {
+            return porQueNoLeDeja(p, etapas);
+        }
         Optional<MatchResult> sub = p.buscar(SUBPASO);
         if (sub.isPresent()) {
             return Optional.of(sobreElSubpaso(sub.get().group(1) + "." + sub.get().group(2), etapas));
@@ -444,12 +488,9 @@ public class GuiaDelPasoActual {
         boolean porNombre = !p.contieneAlguna(SENALES) && !p.esExactamenteAlguna(PREGUNTAS_COMPLETAS);
         Optional<SubpasoPorNombre> nombrado = porNombre ? subpasoPorNombre(p) : Optional.empty();
         if (nombrado.isPresent()) {
-            for (EtapaResponse etapa : etapas) {
-                for (SubetapaResponse s : etapa.subEtapas() == null ? List.<SubetapaResponse>of() : etapa.subEtapas()) {
-                    if (PreguntaNormalizada.normalizar(s.nombre()).contains(nombrado.get().enElNombreDelSubpaso())) {
-                        return Optional.of(sobreElSubpaso(s.codigo(), etapas));
-                    }
-                }
+            Optional<String> codigo = codigoPorNombre(p, etapas);
+            if (codigo.isPresent()) {
+                return Optional.of(sobreElSubpaso(codigo.get(), etapas));
             }
             // Un contrato sin ese sub-paso (los de antes del 15-10-2026): lo
             // que nombra la pregunta no está aquí, y contestar el paso en curso
@@ -469,6 +510,98 @@ public class GuiaDelPasoActual {
             return Optional.of(sobreElPaso(paso.getAsInt(), etapas, enCurso, pideExplicacion(p)));
         }
         return delPasoActual(etapas, enCurso);
+    }
+
+    private static ChatResponse comoSeCorrige(PreguntaNormalizada p, List<EtapaResponse> etapas) {
+        Optional<UnSubpaso> nombrado = p.buscar(SUBPASO).flatMap(m -> ubicar(m.group(1) + "." + m.group(2), etapas));
+        return nombrado
+                .map(u -> ChatResponse.delSistema(COMO_SE_CORRIGE + " Con el botón de abajo abre el %s."
+                        .formatted(u.sub().codigo()), AccionesDelCopiloto.abrirSubpaso(u.etapa().numero(), u.sub())))
+                .orElseGet(() -> ChatResponse.delSistema(COMO_SE_CORRIGE));
+    }
+
+    /**
+     * Qué falta para que SICOT deje cerrar o firmar: lo que exige el sub-paso
+     * (los mismos tres controles que hace el servidor) y las dos reglas del
+     * recorrido.
+     */
+    private Optional<ChatResponse> porQueNoLeDeja(PreguntaNormalizada p, List<EtapaResponse> etapas) {
+        Optional<UnSubpaso> cual = p.buscar(SUBPASO).flatMap(m -> ubicar(m.group(1) + "." + m.group(2), etapas))
+                .or(() -> subpasoDelDocumento(p, etapas).flatMap(codigo -> ubicar(codigo, etapas)))
+                .or(() -> enCurso(etapas).map(e -> new UnSubpaso(e, pendientes(e).get(0))));
+        if (cual.isEmpty()) {
+            return Optional.of(ChatResponse.delSistema("No le queda nada por cerrar: todos los sub-pasos del contrato "
+                    + "ya están completados."));
+        }
+        EtapaResponse etapa = cual.get().etapa();
+        SubetapaResponse sub = cual.get().sub();
+        List<SubetapaResponse> pendientes = pendientes(etapa);
+        StringBuilder sb = new StringBuilder();
+        if (sub.estado() == EstadoSubetapa.COMPLETADA) {
+            sb.append("El %s (%s) ya está completado.".formatted(sub.codigo(), sub.nombre()));
+        } else {
+            sb.append("Va en el %s: %s. ".formatted(sub.codigo(), sub.nombre())).append(loQueExige(sub));
+        }
+        if (pendientes.size() > 1) {
+            sb.append("\n\nEl paso %d se cierra cuando estén completados todos sus sub-pasos. Le faltan:\n"
+                    .formatted(etapa.numero()));
+            listar(sb, pendientes);
+        }
+        sb.append("\n\nSi al pulsar el botón salió un aviso en rojo, es el motivo exacto: está en la misma fila del "
+                + "sub-paso.");
+        return Optional.of(ChatResponse.delSistema(sb.toString(),
+                AccionesDelCopiloto.abrirSubpaso(etapa.numero(), sub)));
+    }
+
+    /** Lo que el servidor exige para dejar cerrar ese sub-paso, si exige algo. */
+    private static String loQueExige(SubetapaResponse sub) {
+        if (FichaDeDocumentoFormal.ACTA_FIRMADA_Y_ENVIO.equals(sub.documentosRequeridos())) {
+            return "SICOT no lo deja cerrar hasta que estén cargadas las dos cosas: el acta firmada (PDF) y la "
+                    + "evidencia del envío, cada una con su botón «Cargar».";
+        }
+        if (FichaDeDocumentoFormal.delSubpaso(sub.codigo()).isPresent()) {
+            return "Se cierra al firmar su documento con «Firmar documento». Para firmar, el Administrador tiene que "
+                    + "haberle asignado una firma electrónica a su cuenta.";
+        }
+        if ("Contacto con el contratista y acuerdo de entregas".equals(sub.nombre())) {
+            return "SICOT no lo deja cerrar sin al menos una fecha en «Fechas de entrega acordadas».";
+        }
+        if (SUBPASOS_CON_EVIDENCIA_FOTOGRAFICA.contains(sub.codigo())) {
+            return "Pide las fotos de la entrega: cárguelas con «Cargar evidencia». Si de verdad no hay fotos, SICOT "
+                    + "le pregunta si lo cierra sin ellas.";
+        }
+        return "No exige cargar nada: cuando lo haya verificado, pulse «Marcar completado».";
+    }
+
+    private record UnSubpaso(EtapaResponse etapa, SubetapaResponse sub) {
+    }
+
+    private static Optional<UnSubpaso> ubicar(String codigo, List<EtapaResponse> etapas) {
+        for (EtapaResponse e : etapas) {
+            for (SubetapaResponse s : e.subEtapas() == null ? List.<SubetapaResponse>of() : e.subEtapas()) {
+                if (codigo.equals(s.codigo())) {
+                    return Optional.of(new UnSubpaso(e, s));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * El sub-paso que nombra un texto por lo que se hace en él («la factura»,
+     * «las fotos»), en este contrato.
+     */
+    static Optional<String> codigoPorNombre(PreguntaNormalizada p, List<EtapaResponse> etapas) {
+        Optional<SubpasoPorNombre> nombrado = subpasoPorNombre(p);
+        if (nombrado.isEmpty()) {
+            return Optional.empty();
+        }
+        return etapas.stream()
+                .flatMap(e -> e.subEtapas() == null ? java.util.stream.Stream.<SubetapaResponse>empty()
+                        : e.subEtapas().stream())
+                .filter(s -> PreguntaNormalizada.normalizar(s.nombre()).contains(nombrado.get().enElNombreDelSubpaso()))
+                .map(SubetapaResponse::codigo)
+                .findFirst();
     }
 
     /** La respuesta sobre el paso en curso, como texto. */

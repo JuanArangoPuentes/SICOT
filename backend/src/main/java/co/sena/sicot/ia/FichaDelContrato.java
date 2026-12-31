@@ -54,7 +54,8 @@ public class FichaDelContrato {
 
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    enum Tema { RESUMEN, VALOR, FECHAS, PLAZO, ATRASO, ALERTAS, CONTRATISTA, OBJETO, SUPERVISOR, NUMERO, ENTREGAS }
+    enum Tema { RESUMEN, VALOR, FECHAS, PLAZO, ATRASO, ALERTAS, CONTRATISTA, OBJETO, SUPERVISOR, NUMERO, ENTREGAS,
+        APOYO, LUGAR, REGISTRO_PRESUPUESTAL, ENLACE_SECOP }
 
     private static final Set<String> RESUMEN = PreguntaNormalizada.normalizarTodas(
             "resume el contrato", "resume este contrato", "resúmeme el contrato", "resumen del contrato",
@@ -103,6 +104,25 @@ public class FichaDelContrato {
             "objeto del contrato", "cuál es el objeto", "de qué es el contrato", "qué se contrató");
     private static final Set<String> SUPERVISOR = PreguntaNormalizada.normalizarTodas(
             "quién es el supervisor", "supervisor del contrato", "quién supervisa");
+    // Los cuatro siguientes están en el contrato desde V20 y hasta el 31-12-2026
+    // se los preguntaba al modelo, que no los recibe: contestaba que no los sabía
+    // después de un minuto. Son frases de dato, no de concepto: «¿qué hace el
+    // apoyo a la supervisión?» y «¿qué es el CRP?» no entran.
+    private static final Set<String> APOYO = PreguntaNormalizada.normalizarTodas(
+            "quién es el apoyo", "quién es mi apoyo", "quién es la persona de apoyo", "nombre del apoyo",
+            "cuál es el apoyo", "quién me apoya", "quién apoya la supervisión", "quién está de apoyo");
+    private static final Set<String> LUGAR = PreguntaNormalizada.normalizarTodas(
+            "lugar de entrega", "lugar de la entrega", "lugar de las entregas", "lugar de ejecución",
+            "dónde es la entrega", "dónde son las entregas", "dónde se entrega", "dónde se entregan",
+            "dónde entrega el contratista", "dónde se ejecuta", "dónde se recibe la entrega", "dónde van a entregar");
+    private static final Set<String> REGISTRO_PRESUPUESTAL = PreguntaNormalizada.normalizarTodas(
+            "cuál es el registro presupuestal", "número del registro presupuestal", "número de registro presupuestal",
+            "fecha del registro presupuestal", "fecha de registro presupuestal", "cuál es el crp", "número del crp",
+            "número de crp", "cuál es el rp", "número del rp", "número de rp", "cuál es el compromiso presupuestal");
+    private static final Set<String> ENLACE_SECOP = PreguntaNormalizada.normalizarTodas(
+            "enlace del secop", "enlace al secop", "enlace de secop", "link del secop", "link al secop",
+            "link de secop", "enlace del contrato", "link del contrato", "enlace del proceso", "link del proceso",
+            "url del secop");
     private static final Set<String> NUMERO = PreguntaNormalizada.normalizarTodas(
             "número del contrato", "número de contrato", "cuál es el número");
 
@@ -136,12 +156,15 @@ public class FichaDelContrato {
     }
 
     /**
-     * ¿Pregunta por las fechas de entrega acordadas? El Copiloto lo mira antes
-     * que la guía del paso: la guía reconoce «fechas de entrega» como el nombre
-     * del 2.4 y contestaría cómo se acuerdan, cuando lo que se pide es cuáles son.
+     * ¿Pregunta por un dato que lleva el mismo nombre que un sub-paso? El
+     * Copiloto lo mira antes que la guía del paso: ella reconoce «fechas de
+     * entrega» como el 2.4 y «registro presupuestal» como el 5.2, y contestaría
+     * cómo se hacen cuando lo que se pide es cuáles son.
      */
-    public boolean preguntaPorEntregas(String pregunta) {
-        return reconocer(pregunta).contains(Tema.ENTREGAS);
+    public boolean preguntaPorUnDatoDeUnSubpaso(String pregunta) {
+        Set<Tema> temas = reconocer(pregunta);
+        return temas.contains(Tema.ENTREGAS) || temas.contains(Tema.REGISTRO_PRESUPUESTAL)
+                || temas.contains(Tema.ENLACE_SECOP);
     }
 
     /** Los temas del contrato que pregunta el mensaje; vacío si no es para esta clase. */
@@ -184,6 +207,18 @@ public class FichaDelContrato {
         }
         if (p.contieneAlgunaFrase(ENTREGAS)) {
             temas.add(Tema.ENTREGAS);
+        }
+        if (p.contieneAlgunaFrase(APOYO)) {
+            temas.add(Tema.APOYO);
+        }
+        if (p.contieneAlgunaFrase(LUGAR)) {
+            temas.add(Tema.LUGAR);
+        }
+        if (p.contieneAlgunaFrase(REGISTRO_PRESUPUESTAL)) {
+            temas.add(Tema.REGISTRO_PRESUPUESTAL);
+        }
+        if (p.contieneAlgunaFrase(ENLACE_SECOP)) {
+            temas.add(Tema.ENLACE_SECOP);
         }
         return temas;
     }
@@ -241,6 +276,28 @@ public class FichaDelContrato {
         if (temas.contains(Tema.SUPERVISOR)) {
             lineas.add("Supervisor: %s.".formatted(contrato.getSupervisor() == null
                     ? "sin asignar" : oNoRegistrado(contrato.getSupervisor().getNombre())));
+        }
+        if (temas.contains(Tema.APOYO)) {
+            lineas.add("Apoyo a la supervisión: %s.".formatted(
+                    sinPuntoFinal(oNoRegistrado(contrato.getApoyoSupervision()))));
+        }
+        if (temas.contains(Tema.LUGAR)) {
+            lineas.add("Lugar de ejecución y entrega: %s.".formatted(
+                    sinPuntoFinal(oNoRegistrado(contrato.getLugarEjecucion()))));
+        }
+        if (temas.contains(Tema.REGISTRO_PRESUPUESTAL)) {
+            lineas.add("Registro presupuestal (CRP): %s. Fecha: %s.".formatted(
+                    oNoRegistrado(contrato.getNumeroRegistroPresupuestal()),
+                    fecha(contrato.getFechaRegistroPresupuestal())));
+        }
+        if (temas.contains(Tema.ENLACE_SECOP)) {
+            // El enlace que registra Gestión suele ser el del aviso público del
+            // proceso, no el del contrato (21-12-2026): se dice, para que nadie
+            // busque ahí la oferta económica.
+            lineas.add("Enlace del SECOP II que registró Gestión: %s".formatted(
+                    oNoRegistrado(contrato.getEnlaceSecop())));
+            lineas.add("Suele abrir el aviso público del proceso. Para abrir el contrato, "
+                    + CargaEnSecop.PARA_ABRIR_EL_CONTRATO + ".");
         }
         if (temas.contains(Tema.ENTREGAS)) {
             lineas.add(entregas(contrato.getId() == null ? List.of() : entregasDelContrato.apply(contrato.getId()),

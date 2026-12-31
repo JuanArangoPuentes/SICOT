@@ -11,7 +11,7 @@
 // bitácora de auditoría); no hay elementos de ejemplo. Donde el backend no
 // tiene un dato todavía, la pantalla lo dice en vez de inventarlo.
 
-import { IconArrowRight, IconBell, IconCheck, IconClock, IconContract, IconInbox } from '@/components/icons'
+import { AvatarIcon, IconArrowRight, IconBell, IconCheck, IconClock, IconContract, IconInbox } from '@/components/icons'
 import type { Step } from '@/types/domain'
 import type { ContratoResponse, CronogramaResponse } from '@/services/api/types'
 import type { Registro } from '@/components/Registros'
@@ -202,6 +202,7 @@ export default function Bandeja({
   registros,
   onIrAContrato,
   onAbrirCopiloto,
+  avatarId = 'bot',
   onIrARegistros,
   onContinuarPaso,
 }: {
@@ -233,6 +234,8 @@ export default function Bandeja({
    * había plegado el panel, llegaba a la vista sin copiloto (22-12-2026).
    */
   onAbrirCopiloto?: () => void
+  /** El avatar que el supervisor eligió para su Copiloto, el mismo de la conversación. */
+  avatarId?: string
   /** A la vista Registros — opcional porque no todo lugar que monta la Bandeja tiene esa vista. */
   onIrARegistros?: () => void
   onContinuarPaso: (stepId: number) => void
@@ -448,7 +451,7 @@ export default function Bandeja({
           </div>
 
           {/* ── Cronograma ── */}
-          <div className="card" style={{ flex: '1 1 300px', maxWidth: 400, padding: '20px 22px', minWidth: 0 }}>
+          <div className="card bandeja-lado" style={{ flex: '1 1 300px', padding: '20px 22px', minWidth: 0 }}>
             <div
               style={{
                 display: 'flex',
@@ -739,25 +742,13 @@ export default function Bandeja({
 
           {/* ── Columna derecha: copiloto + actividad reciente ── */}
           <div
-            style={{ flex: '1 1 300px', maxWidth: 380, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}
+            className="bandeja-lado"
+            style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}
           >
             <div className="card" style={{ padding: '18px 20px', borderColor: 'var(--accent-line)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                <span
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 10,
-                    background: 'var(--accent-soft)',
-                    color: 'var(--accent)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    fontSize: 15,
-                  }}
-                >
-                  🤖
+                <span className="copiloto-avatar copiloto-avatar-grande" aria-hidden="true">
+                  <AvatarIcon id={avatarId} size={18} />
                 </span>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 600 }}>Copiloto SICOT</div>

@@ -69,6 +69,22 @@ public class OrdenDelSupervisor {
             "quiero", "quisiera", "necesito", "vamos a", "copiloto", "oye", "hola", "bueno", "listo", "okay", "ok",
             "ahora", "entonces", "ya", "y");
 
+    /**
+     * «Ya firmé el acta», «listo, ya les envié el correo», «ya quedó cargada»:
+     * cuenta lo que hizo, no ordena nada. Se mira antes de quitar la cortesía,
+     * que se lleva el «ya» y, sin tildes, dejaba «firme el acta»: hasta el
+     * 31-12-2026 el Copiloto contestaba que él no puede firmar.
+     */
+    private static final Pattern YA_LO_HICE = Pattern.compile(
+            "^(?:(?:listo|bueno|hola|buenas|ok|okay|entonces|pues|copiloto|y) )*ya "
+                    + "(?:(?:me|te|se|lo|la|los|las|le|les) )*"
+                    + "(?:(?:he|hemos) [a-z]+"
+                    + "|(?:esta|estan|quedo|quedaron) (?:firmad|cargad|subid|adjunt|complet|list|hech|enviad|revisad"
+                    + "|verificad|marcad|registrad)[a-z]*"
+                    + "|hice|hicimos|firme|firmamos|cargue|subi|adjunte|marque|complete|cerre|termine|acabe|tome"
+                    + "|envie|mande|devolvi|respondi|verifique|revise|compare|contacte|llame|hable|acorde|registre"
+                    + "|recibi|avise|notifique|fui|descargue|publique)(?: .*)?$");
+
     /** Con estas, una orden con «?» sigue siendo una petición: «¿me puedes abrir el paso 3?». */
     private static final Set<String> PETICION_EN_PREGUNTA = Set.of(
             "me puedes", "me podrias", "me puede", "me podria", "puedes", "podrias", "puede", "podria",
@@ -176,7 +192,11 @@ public class OrdenDelSupervisor {
         if (etapas == null || etapas.isEmpty()) {
             return Optional.empty();
         }
+        Contexto ctx = new Contexto(etapas, documentos, cronograma);
         String resto = p.toString();
+        if (!pregunta.contains("?") && YA_LO_HICE.matcher(resto).matches()) {
+            return Optional.of(loQueYaHizo(p, ctx));
+        }
         boolean esPeticion = false;
         for (boolean quito = true; quito; ) {
             quito = false;
@@ -212,14 +232,13 @@ public class OrdenDelSupervisor {
             return Optional.empty();
         }
         PreguntaNormalizada objeto = PreguntaNormalizada.de(espacio < 0 ? "" : resto.substring(espacio + 1));
-        Contexto ctx = new Contexto(etapas, documentos, cronograma);
         return switch (verbo) {
             case GENERAR, FIRMAR -> generarOFirmar(verbo, objeto, ctx);
             case MARCAR -> marcar(objeto, ctx);
             case ABRIR -> abrir(objeto, ctx);
             case DESCARGAR -> descargar(objeto, ctx);
             case CARGAR -> cargar(objeto, ctx);
-            case CAMBIAR -> cambiar(objeto);
+            case CAMBIAR -> cambiar(objeto, ctx);
         };
     }
 
@@ -234,6 +253,57 @@ public class OrdenDelSupervisor {
     // ─────────────────────────────────────────────────────────────────────
     // Cada verbo
     // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * Lo que el supervisor dice que ya hizo, casi siempre por fuera de SICOT:
+     * dónde se registra y con qué botón, o que ya consta y qué sigue.
+     */
+    private ChatResponse loQueYaHizo(PreguntaNormalizada p, Contexto ctx) {
+        List<EtapaResponse> etapas = ctx.etapas();
+        Optional<Ubicado> siguiente = primerPendiente(etapas);
+        if (siguiente.isEmpty()) {
+            return ChatResponse.delSistema("Y así consta en SICOT: todos los sub-pasos están completados.");
+        }
+        Ubicado u = subpasoNombrado(p, etapas)
+                .or(() -> delDocumentoNombrado(p, etapas))
+                .or(() -> FOTOS.stream().anyMatch(p::tienePalabra) && ENVIO.stream().noneMatch(p::tienePalabra)
+                        ? deFotosPendiente(etapas) : Optional.empty())
+                .or(() -> GuiaDelPasoActual.codigoPorNombre(p, etapas).flatMap(codigo -> ubicar(codigo, etapas)))
+                .orElseGet(siguiente::get);
+        String nombre = "%s: %s".formatted(u.sub().codigo(), u.sub().nombre());
+        if (u.sub().estado() == EstadoSubetapa.COMPLETADA) {
+            Ubicado s = siguiente.get();
+            return ChatResponse.delSistema(("Así consta en SICOT: el %s ya está completado. Lo que sigue es el %s: %s. "
+                    + "Con el botón de abajo lo abre.").formatted(nombre, s.sub().codigo(), s.sub().nombre()),
+                    AccionesDelCopiloto.abrirSubpaso(s.etapa().numero(), s.sub()));
+        }
+        return ChatResponse.delSistema(("Bien. Falta que conste en SICOT, donde el %s sigue abierto. %s Con el botón "
+                + "de abajo lo abre.").formatted(nombre, GuiaDelPasoActual.comoSeRegistra(u.sub())),
+                AccionesDelCopiloto.abrirSubpaso(u.etapa().numero(), u.sub()));
+    }
+
+    /** «El acta» a secas puede ser la de inicio o la de recibo: la que todavía no se ha cerrado. */
+    private static Optional<Ubicado> delDocumentoNombrado(PreguntaNormalizada p, List<EtapaResponse> etapas) {
+        List<FichaDeDocumentoFormal.Documento> documentos = FichaDeDocumentoFormal.nombrados(p);
+        if (documentos.isEmpty()) {
+            documentos = FichaDeDocumentoFormal.candidatosDeUnNombreAbreviado(p);
+        }
+        List<Ubicado> donde = documentos.stream()
+                .map(d -> d.subpaso() != null ? ubicar(d.subpaso(), etapas)
+                        : FichaDeDocumentoFormal.dondeSeCarga(d, etapas).map(f -> new Ubicado(f.etapa(), f.sub())))
+                .flatMap(Optional::stream)
+                .toList();
+        return donde.stream().filter(u -> u.sub().estado() != EstadoSubetapa.COMPLETADA).findFirst()
+                .or(() -> donde.stream().findFirst());
+    }
+
+    private static Optional<Ubicado> deFotosPendiente(List<EtapaResponse> etapas) {
+        return GuiaDelPasoActual.SUBPASOS_CON_EVIDENCIA_FOTOGRAFICA.stream().sorted()
+                .map(codigo -> ubicar(codigo, etapas))
+                .flatMap(Optional::stream)
+                .filter(u -> u.sub().estado() != EstadoSubetapa.COMPLETADA)
+                .findFirst();
+    }
 
     private Optional<ChatResponse> generarOFirmar(Verbo verbo, PreguntaNormalizada objeto, Contexto ctx) {
         Optional<Ubicado> sub = subpasoNombrado(objeto, ctx.etapas());
@@ -380,7 +450,13 @@ public class OrdenDelSupervisor {
         return Optional.empty();
     }
 
-    private Optional<ChatResponse> cambiar(PreguntaNormalizada objeto) {
+    private Optional<ChatResponse> cambiar(PreguntaNormalizada objeto, Contexto ctx) {
+        Optional<Ubicado> sub = subpasoNombrado(objeto, ctx.etapas());
+        if (sub.isPresent()) {
+            return Optional.of(ChatResponse.delSistema(GuiaDelPasoActual.COMO_SE_CORRIGE
+                            + " Con el botón de abajo abre el %s.".formatted(sub.get().sub().codigo()),
+                    AccionesDelCopiloto.abrirSubpaso(sub.get().etapa().numero(), sub.get().sub())));
+        }
         if (CONTRASENA.stream().anyMatch(objeto::tienePalabra)) {
             // El menú y los campos son los de CambiarContrasenaModal.tsx.
             return Optional.of(ChatResponse.delSistema("Yo no puedo cambiar su contraseña: abra el menú de su "

@@ -140,6 +140,10 @@ identifica al contratista. SICOT lo guarda en los datos del contrato y con él
 toma el teléfono y el correo del contratista del registro de proveedores del
 SECOP II.
 
+**Nota de entrada.** Comprobante que expide el almacén del Centro cuando
+ingresa los bienes recibidos. El Informe de Supervisión la cita con su número y
+su fecha.
+
 **Ordenador del gasto.** Funcionario que designa al supervisor (GCCON-F-032) y
 firma el Oficio de Pago (GRF-F-089).
 

@@ -191,22 +191,7 @@ export default function VerificacionSecop({
           </div>
 
           {datos.documentos.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                Documentos del expediente ({datos.documentos.length}). Las cantidades y especificaciones están en la
-                oferta económica y el estudio previo:
-              </span>
-              {datos.documentos.map((d) => (
-                <span key={`${d.nombre}-${d.url}`} style={{ fontSize: 11.5 }}>
-                  {d.url ? <EnlaceExterno href={d.url}>{d.nombre}</EnlaceExterno> : d.nombre}
-                  <span style={{ color: 'var(--text-muted)' }}>
-                    {' '}
-                    · {d.tamanoBytes != null ? formatBytes(d.tamanoBytes) : 'tamaño sin dato'}
-                    {d.fechaCarga ? ` · ${formatFecha(d.fechaCarga)}` : ''}
-                  </span>
-                </span>
-              ))}
-            </div>
+            <DocumentosDelExpediente documentos={datos.documentos} />
           ) : (
             datos.avisoDocumentos && (
               <span style={{ fontSize: 11.5, color: 'var(--alert-leve)' }}>{datos.avisoDocumentos}</span>
@@ -239,6 +224,57 @@ export default function VerificacionSecop({
  * mismo orden. Solo compara los que el SECOP publica: «no publicado» no es una
  * diferencia, pero tampoco es una coincidencia.
  */
+/** Lo que se abre para revisar el 2.3 y pedir el 2.4, por su nombre en el expediente. */
+const LO_QUE_SE_REVISA =
+  /oferta|econ[oó]mic|estudio|previo|ficha|t[eé]cnic|especificaci|anexo|contrato|minuta|p[oó]liza|garant[ií]a/i
+
+type DocumentoSecop = VerificacionSecopResponse['documentos'][number]
+
+/** Los que se muestran sin pulsar nada. */
+const A_LA_VISTA = 6
+
+/**
+ * Los documentos del expediente, los que sirven para este paso primero.
+ *
+ * El expediente del Lote 4 trae 110 archivos y salían todos, en el orden del
+ * SECOP: la oferta económica y el estudio previo, que son los que hay que mirar,
+ * quedaban perdidos en una lista de varias pantallas (revisión del 31-12-2026).
+ */
+function DocumentosDelExpediente({ documentos }: { documentos: DocumentoSecop[] }) {
+  const [todos, setTodos] = useState(false)
+  const sirve = (d: DocumentoSecop) => LO_QUE_SE_REVISA.test(d.nombre)
+  const ordenados = [...documentos.filter(sirve), ...documentos.filter((d) => !sirve(d))]
+  const visibles = todos ? ordenados : ordenados.slice(0, A_LA_VISTA)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+        Documentos del expediente ({documentos.length}). Las cantidades y especificaciones están en la oferta económica
+        y el estudio previo:
+      </span>
+      {visibles.map((d) => (
+        <span key={`${d.nombre}-${d.url}`} style={{ fontSize: 12, overflowWrap: 'anywhere' }}>
+          {d.url ? <EnlaceExterno href={d.url}>{d.nombre}</EnlaceExterno> : d.nombre}
+          <span style={{ color: 'var(--text-muted)' }}>
+            {' '}
+            · {d.tamanoBytes != null ? formatBytes(d.tamanoBytes) : 'tamaño sin dato'}
+            {d.fechaCarga ? ` · ${formatFecha(d.fechaCarga)}` : ''}
+          </span>
+        </span>
+      ))}
+      {ordenados.length > A_LA_VISTA && (
+        <button
+          type="button"
+          aria-expanded={todos}
+          onClick={() => setTodos((antes) => !antes)}
+          style={{ ...BOTON, ...BOTON_SECUNDARIO, alignSelf: 'flex-start' }}
+        >
+          {todos ? 'Ver menos documentos' : `Ver los ${ordenados.length} documentos`}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function queSeComparo(f: FichaSecop): { comparados: string[]; sinPublicar: string[] } {
   const campos: [string, unknown][] = [
     ['valor', f.valor],

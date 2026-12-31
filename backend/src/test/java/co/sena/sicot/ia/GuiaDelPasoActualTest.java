@@ -5,8 +5,11 @@ import co.sena.sicot.dto.etapa.SubetapaResponse;
 import co.sena.sicot.dto.ia.ChatResponse;
 import co.sena.sicot.entity.enums.EstadoEtapa;
 import co.sena.sicot.entity.enums.EstadoSubetapa;
+import co.sena.sicot.service.EtapasDelProceso;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Optional;
@@ -372,8 +375,8 @@ class GuiaDelPasoActualTest {
         assertThat(r.respuesta()).isEqualTo("""
                 Sub-paso 4.2: Verificar factura electrónica, del paso 4: RECEPCIÓN — Acta de Recibo.
 
-                Qué es: Revisar la factura electrónica de venta del contratista y comprobar que está validada en \
-                la DIAN.
+                Qué es: Revisar la factura electrónica de venta (FEV) del contratista y comprobar que está validada \
+                en la DIAN.
 
                 Para qué sirve: Va antes del Acta de Recibo a Satisfacción (4.3) y del trámite de pago del paso 5: \
                 es la factura que respalda lo que se recibe.
@@ -439,7 +442,7 @@ class GuiaDelPasoActualTest {
         assertThat(guia.puedeResponder("¿me toca firmar el oficio de pago?")).isFalse();
         assertThat(guia.puedeResponder("¿en qué paso se firma el informe?")).isFalse();
         assertThat(guia.puedeResponder("¿en qué etapa va el F-031?")).isFalse();
-        assertThat(guia.puedeResponder("¿por qué no puedo firmar?")).isFalse();
+        assertThat(guia.puedeResponder("¿por qué me toca firmar a mí?")).isFalse();
         // Por dónde va el contrato sí es la pregunta de la guía.
         assertThat(guia.puedeResponder("¿en qué paso se encuentra el contrato?")).isTrue();
         assertThat(guia.puedeResponder("¿en qué etapa está el contrato?")).isTrue();
@@ -719,5 +722,46 @@ class GuiaDelPasoActualTest {
     @DisplayName("en la pregunta de siempre, un nombre de sub-paso no cambia de qué se habla")
     void enLaPreguntaDeSiempreUnNombreNoCambiaElTema() {
         assertThat(delProcesoReal("¿qué me falta? ya tomé las fotos").respuesta()).startsWith("Está en el paso 2");
+    }
+
+    /**
+     * La causa la sabe SICOT, porque es él quien no deja. Iba al modelo, que no
+     * conoce las reglas de cierre y se las inventaba (31-12-2026).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"¿Por qué no puedo cerrar este paso?", "¿por qué no me deja marcar el 2.1?",
+            "no me deja cerrar el paso", "¿Por qué no se puede completar?", "no puedo avanzar"})
+    void porQueNoMeDejaDiceLoQueFalta(String pregunta) {
+        var etapas = EtapasDelProceso.deUnContratoNuevo();
+
+        assertThat(guia.puedeResponder(pregunta)).as(pregunta).isTrue();
+        ChatResponse r = guia.responder(pregunta, etapas).orElseThrow();
+        assertThat(r.respuesta()).contains("el acta firmada (PDF) y la evidencia del envío")
+                .contains("El paso 2 se cierra cuando estén completados todos sus sub-pasos");
+        assertThat(r.accion().subpaso()).isEqualTo("2.1");
+    }
+
+    @Test
+    void porQueNoPuedoFirmarUnDocumentoHablaDeEseDocumento() {
+        var etapas = EtapasDelProceso.deUnContratoNuevo();
+
+        ChatResponse r = guia.responder("¿por qué no puedo firmar el informe de supervisión?", etapas).orElseThrow();
+        assertThat(r.respuesta()).contains("3.4").contains("firma electrónica");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"me equivoqué, ¿cómo lo corrijo?", "marqué el 2.3 por error", "¿cómo reabro un paso?",
+            "lo cerré sin querer"})
+    void unSubpasoCerradoPorErrorSeCorrige(String pregunta) {
+        assertThat(guia.puedeResponder(pregunta)).as(pregunta).isTrue();
+        assertThat(guia.responder(pregunta, EtapasDelProceso.deUnContratoNuevo()).orElseThrow()
+                .respuesta()).contains("Abrir para corregir").contains("la firma no se deshace");
+    }
+
+    /** La errata en un documento o en un dato no se corrige reabriendo un sub-paso: ese caso es del modelo. */
+    @ParameterizedTest
+    @ValueSource(strings = {"me equivoqué en el valor de la factura", "el contratista entregó por error otra cosa"})
+    void unaEquivocacionEnOtraCosaNoEsDeLaGuia(String pregunta) {
+        assertThat(guia.puedeResponder(pregunta)).as(pregunta).isFalse();
     }
 }

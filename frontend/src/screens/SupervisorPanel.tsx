@@ -1562,6 +1562,7 @@ export default function SupervisorPanel({
       {tab === 'bandeja' && (
         <Bandeja
           nombre={usuario.nombre}
+          avatarId={prefs.avatarId}
           contrato={contrato}
           steps={steps}
           // Se pasa calculado, no se recalcula dentro: es la misma cifra que la

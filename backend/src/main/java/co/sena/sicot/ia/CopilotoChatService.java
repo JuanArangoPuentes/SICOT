@@ -640,10 +640,10 @@ public class CopilotoChatService {
         }
         // «¿Cuáles son las fechas de entrega?» pide el dato, no cómo se acuerdan:
         // va antes que la guía, que reconoce «fechas de entrega» como el 2.4.
-        if (fichaDelContrato.preguntaPorEntregas(pregunta)) {
-            Optional<ChatResponse> entregas = fichaDelContrato.responder(pregunta, contrato, cronograma);
-            if (entregas.isPresent()) {
-                return Optional.of(new Atajo(Ruta.FICHA_DEL_CONTRATO, entregas.get()));
+        if (fichaDelContrato.preguntaPorUnDatoDeUnSubpaso(pregunta)) {
+            Optional<ChatResponse> dato = fichaDelContrato.responder(pregunta, contrato, cronograma);
+            if (dato.isPresent()) {
+                return Optional.of(new Atajo(Ruta.FICHA_DEL_CONTRATO, dato.get()));
             }
         }
         if (guiaDelPasoActual.puedeResponder(pregunta)) {

@@ -119,7 +119,11 @@ export function itemsDeLaBandeja(datos: DatosDeLaBandeja, acciones: AccionesDeLa
         severidad: 'leve',
         categoria: 'Tarea',
         titulo: `Falta ${esDocIa ? 'firmar' : 'completar'}: ${ss.id} ${ss.label}`,
-        detalle: `Paso ${pasoEnCurso.id} — ${pasoEnCurso.title}. Responsable: ${ss.responsible} · Documento: ${ss.document}.`,
+        // La mitad de los sub-pasos no pide ningún documento, y «· Documento: .»
+        // parecía un dato que se había perdido.
+        detalle:
+          `Paso ${pasoEnCurso.id} — ${pasoEnCurso.title}. Responsable: ${ss.responsible}` +
+          `${ss.document ? ` · Documento: ${ss.document}` : ''}.`,
         accionLabel: esDocIa ? 'Ir a firmar' : 'Abrir sub-paso',
         onAccion: () => irAlSubPaso(ss.id, pasoEnCurso.id),
       })

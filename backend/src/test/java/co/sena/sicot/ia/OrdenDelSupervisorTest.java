@@ -544,5 +544,55 @@ class OrdenDelSupervisorTest {
         assertThat(texto(interpretarEn("genera el acta de recibo", contratoAntiguoSinSubpasoDelActa(), List.of())))
                 .contains("pero este contrato no lo tiene registrado");
     }
-}
 
+    private ChatResponse responder(String mensaje) {
+        return orden.interpretar(mensaje, contratoEnElPaso3(), this::documentos, Optional::empty).orElseThrow();
+    }
+
+    /**
+     * «Ya firmé el acta» llegaba sin tilde y sin «ya» como «firme el acta», una
+     * orden, y el Copiloto contestaba que él no puede firmar (31-12-2026). Es
+     * alguien contando lo que hizo: hay que decirle dónde se registra.
+     */
+    @ParameterizedTest(name = "«{0}» → {1}")
+    @CsvSource({
+            "Ya firmé el informe de supervisión, 3.4",
+            "ya firme el informe de supervision, 3.4",
+            "Listo ya cargué las fotos, 3.2",
+            "ya las subí, 3.2",
+            "ya comparé la ficha técnica, 3.3",
+            "ya hice el 3.3, 3.3",
+            "ya firmé el acta de recibo, 4.3",
+            "ya he revisado todo, 3.2",
+            "ya quedó firmada el acta, 4.3",
+    })
+    void loQueCuentaQueYaHizoNoEsUnaOrden(String mensaje, String subpaso) {
+        ChatResponse r = responder(mensaje);
+
+        assertThat(r.respuesta()).as(mensaje).contains("Falta que conste en SICOT").doesNotContain("Yo no");
+        assertThat(r.accion().subpaso()).as(mensaje).isEqualTo(subpaso);
+    }
+
+    @Test
+    void siYaConstaLoDiceYSenalaLoQueSigue() {
+        ChatResponse r = responder("ya firmé el acta de inicio");
+
+        assertThat(r.respuesta()).contains("Así consta en SICOT").contains("Lo que sigue es el 3.2");
+        assertThat(r.accion().subpaso()).isEqualTo("3.2");
+    }
+
+    @Test
+    void preguntarSiYaSeHizoNoEsContarlo() {
+        assertThat(orden.interpretar("¿ya firmé el informe?", contratoEnElPaso3(), this::documentos, Optional::empty))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("«¿cómo corrijo el 3.1?» dice cómo se vuelve a abrir un sub-paso")
+    void corregirUnSubpaso() {
+        ChatResponse r = responder("¿cómo corrijo el 3.1?");
+
+        assertThat(r.respuesta()).contains("pulse «Corregir»").contains("Abrir para corregir");
+        assertThat(r.accion().subpaso()).isEqualTo("3.1");
+    }
+}

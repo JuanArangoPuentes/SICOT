@@ -172,7 +172,7 @@ class FichaDelContratoTest {
                 new EntregaAcordada(contrato, 1, LocalDate.of(2026, 9, 20), "Ítems 1 a 20"),
                 new EntregaAcordada(contrato, 2, LocalDate.of(2026, 10, 9), "Ítems 21 a 35")));
 
-        assertThat(conEntregas.preguntaPorEntregas("¿cuándo es la próxima entrega?")).isTrue();
+        assertThat(conEntregas.preguntaPorUnDatoDeUnSubpaso("¿cuándo es la próxima entrega?")).isTrue();
         String r = conEntregas.responder("¿cuándo es la próxima entrega?", contrato, cronograma)
                 .orElseThrow().respuesta();
 
@@ -195,8 +195,8 @@ class FichaDelContratoTest {
     @Test
     @DisplayName("cómo se acuerdan las entregas no es un dato: no lo toma la ficha")
     void comoSeAcuerdanNoEsUnDato() {
-        assertThat(ficha.preguntaPorEntregas("¿cómo acuerdo las fechas con el contratista?")).isFalse();
-        assertThat(ficha.preguntaPorEntregas("¿cuándo vence el contrato?")).isFalse();
+        assertThat(ficha.preguntaPorUnDatoDeUnSubpaso("¿cómo acuerdo las fechas con el contratista?")).isFalse();
+        assertThat(ficha.preguntaPorUnDatoDeUnSubpaso("¿cuándo vence el contrato?")).isFalse();
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -275,5 +275,40 @@ class FichaDelContratoTest {
 
         assertThat(responder("datos del contratista").respuesta())
                 .endsWith("Correo del contratista: ventas@supernova.example. Teléfono: 3001234567.");
+    }
+
+    /** Estaban en el contrato y se le preguntaban al modelo, que no los recibe (31-12-2026). */
+    @Test
+    @DisplayName("el apoyo, el lugar, el registro presupuestal y el enlace salen del contrato")
+    void losDatosQueYaTieneElContrato() {
+        contrato.setApoyoSupervision("Persona de Apoyo");
+        contrato.setLugarEjecucion("Itagüí, Centro Tecnológico del Mobiliario");
+        contrato.setNumeroRegistroPresupuestal("123726");
+        contrato.setFechaRegistroPresupuestal(LocalDate.of(2026, 10, 14));
+        contrato.setEnlaceSecop("https://www.secop.gov.co/proceso");
+
+        assertThat(responder("¿Quién es el apoyo a la supervisión?").respuesta())
+                .isEqualTo("Apoyo a la supervisión: Persona de Apoyo.");
+        assertThat(responder("¿dónde es la entrega?").respuesta())
+                .isEqualTo("Lugar de ejecución y entrega: Itagüí, Centro Tecnológico del Mobiliario.");
+        assertThat(responder("¿Cuál es el registro presupuestal?").respuesta())
+                .isEqualTo("Registro presupuestal (CRP): 123726. Fecha: 14/10/2026.");
+        assertThat(responder("deme el enlace del SECOP").respuesta())
+                .contains("https://www.secop.gov.co/proceso").contains("aviso público del proceso");
+    }
+
+    @Test
+    void loQueNoSeRegistroSeDiceYNoSeRellena() {
+        assertThat(responder("¿quién es el apoyo a la supervisión?").respuesta())
+                .isEqualTo("Apoyo a la supervisión: no registrado.");
+        assertThat(responder("¿cuál es el registro presupuestal?").respuesta())
+                .isEqualTo("Registro presupuestal (CRP): no registrado. Fecha: no registrada.");
+    }
+
+    @Test
+    void unaPreguntaDeConceptoNoPideElDato() {
+        assertThat(ficha.preguntaPorUnDatoDeUnSubpaso("¿qué es el CRP?")).isFalse();
+        assertThat(ficha.preguntaPorUnDatoDeUnSubpaso("¿cuál es el registro presupuestal?")).isTrue();
+        assertThat(ficha.reconocer("¿qué hace el apoyo a la supervisión?")).isEmpty();
     }
 }

@@ -1254,6 +1254,15 @@ input[type='radio'] {
   display: none;
 }
 
+/* La columna angosta de la Bandeja. El tope solo vale mientras va al lado de la
+   principal: cuando baja a su propia fila tiene que ocuparla entera, o deja
+   media pantalla vacía a su derecha (se veía en ventanas de unos 1200 px). */
+@media (min-width: 1240px) {
+  .bandeja-lado {
+    max-width: 400px;
+  }
+}
+
 /* La columna del Copiloto. */
 .copiloto-avatar {
   width: 24px;
