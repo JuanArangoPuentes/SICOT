@@ -27,7 +27,7 @@ import { useEffect, useState } from 'react'
 import AppShell, { type NavGroup } from '@/components/AppShell'
 import { Chip } from '@/components/ui'
 import { IconClipboardList, IconSignature, IconUsers } from '@/components/icons'
-import SeguimientoSupervisores, { ResumenSeguimiento } from '@/components/admin/SeguimientoSupervisores'
+import SeguimientoSupervisores from '@/components/admin/SeguimientoSupervisores'
 import { getSeguimiento } from '@/services/seguimientoService'
 import { useRefrescoEnVivo } from '@/hooks/useRefrescoEnVivo'
 import type { AuthResponse, SeguimientoResponse, SupervisorSeguimiento } from '@/services/api/types'
@@ -265,30 +265,21 @@ export default function AdminPanel({
       title={TITULO[tab].titulo}
       subtitle={TITULO[tab].sub}
     >
-      <div style={{ flex: 1, overflowY: 'auto', padding: 24, minWidth: 0 }}>
+      {/* El relleno se encoge con la pantalla: en un teléfono se sumaba a los
+          14 px del armazón y dejaba 284 px útiles de 360. */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: 'clamp(4px, 1.8vw, 24px)', minWidth: 0 }}>
         {errorAccion && <AvisoDeError texto={errorAccion} onCerrar={() => setErrorAccion('')} />}
 
         {/* ── Avance de los supervisores ── */}
         {tab === 'seguimiento' && (
-          <>
-            {seguimiento && (
-              <div className="card" style={{ padding: '16px 18px', marginBottom: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>Cómo van los contratos activos</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>
-                  Semáforo del cronograma de cada contrato, el mismo que ve su supervisor
-                </div>
-                <ResumenSeguimiento datos={seguimiento} />
-              </div>
-            )}
-            <SeguimientoSupervisores
-              datos={seguimiento}
-              error={errorSeguimiento}
-              cargando={cargandoSeguimiento}
-              onActualizar={cargarSeguimiento}
-              onAsignarFirma={asignarFirmaDesdeElAvance}
-              puedeAsignarFirma={puedeAsignarDesdeElAvance}
-            />
-          </>
+          <SeguimientoSupervisores
+            datos={seguimiento}
+            error={errorSeguimiento}
+            cargando={cargandoSeguimiento}
+            onActualizar={cargarSeguimiento}
+            onAsignarFirma={asignarFirmaDesdeElAvance}
+            puedeAsignarFirma={puedeAsignarDesdeElAvance}
+          />
         )}
 
         {/* ── Usuarios ── */}

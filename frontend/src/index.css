@@ -1449,3 +1449,243 @@ input[type='radio'] {
 .tabla-fila:focus-within {
   background: var(--accent-soft);
 }
+
+/* ── Avance de los supervisores (Administrador) ──────────────────────────────
+   La frase con su fecha, las cifras que filtran y una fila por contrato. La
+   forma de la tabla la decide el ancho del contenedor, no el de la ventana: la
+   barra lateral abierta le quita 190 px. */
+.frase-avance {
+  margin: 0;
+  /* La letra del texto y no la de los títulos: es una frase con fechas y
+     cifras, y el «1» de Space Grotesk se confunde con una barra. */
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: clamp(17px, 1.2vw + 12px, 22px);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.cifras-avance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.cifra-avance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  text-align: left;
+}
+.cifra-avance-valor {
+  font-family: var(--font-ui);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.cifra-avance-rotulo {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+div.cifra-avance .cifra-avance-valor {
+  color: var(--text-muted);
+}
+button.cifra-avance,
+.aviso-avance {
+  cursor: pointer;
+  transition: background var(--t);
+}
+button.cifra-avance:hover,
+.aviso-avance:hover {
+  background: var(--accent-soft);
+}
+button.cifra-avance[aria-pressed='true'],
+.aviso-avance[aria-pressed='true'] {
+  background: var(--accent-soft);
+  /* El borde y no solo el fondo: el fondo suave casi no se distingue en una
+     pantalla con poco brillo. */
+  border-color: var(--accent);
+}
+.aviso-avance {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--alert-leve);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--alert-leve);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.tabla-avance {
+  container: tabla-avance / inline-size;
+  overflow: hidden;
+}
+.fila-avance {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    minmax(150px, 1.35fr) minmax(100px, 0.9fr) minmax(110px, 1fr) 92px 104px
+    84px minmax(150px, 1.5fr);
+  gap: 14px;
+  align-items: center;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.fila-avance:last-child {
+  border-bottom: none;
+}
+.fila-avance:not(.cabecera-avance):hover,
+.fila-avance:focus-within {
+  background: var(--accent-soft);
+}
+.cabecera-avance {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+.celda-contrato {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.abrir-avance {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  /* La regla general de 44 px del teléfono no hace falta aquí: el área que se
+     pulsa es la fila entera. */
+  min-height: 0 !important;
+}
+.abrir-avance::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.abrir-avance:focus-visible {
+  outline: none;
+}
+.abrir-avance:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tenue-avance {
+  color: var(--text-muted);
+}
+.celda-avance,
+.celda-estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.celda-estado {
+  font-weight: 600;
+}
+.punto-avance {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.barra-avance {
+  flex: 1;
+  min-width: 34px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.barra-avance > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.rotulo-avance {
+  display: none;
+}
+/* Se llega por programa desde la fila de la tabla: sin una marca no se sabe
+   cuál de las tarjetas es. */
+.tarjeta-avance {
+  scroll-margin-top: 12px;
+}
+.tarjeta-avance:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@container tabla-avance (max-width: 859px) {
+  /* Oculta a la vista pero no al lector de pantalla, que la necesita para decir
+     a qué columna corresponde cada dato. */
+  .cabecera-avance {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fila-avance:not(.cabecera-avance) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'contrato estado'
+      'supervisor avance'
+      'etapa quieto'
+      'falta falta';
+    gap: 5px 12px;
+    align-items: baseline;
+    padding: 13px 14px;
+  }
+  .celda-contrato {
+    grid-area: contrato;
+  }
+  .celda-supervisor {
+    grid-area: supervisor;
+  }
+  .celda-etapa {
+    grid-area: etapa;
+  }
+  .celda-avance {
+    grid-area: avance;
+    justify-self: end;
+    width: 118px;
+    text-align: right;
+  }
+  .celda-estado {
+    grid-area: estado;
+    justify-self: end;
+  }
+  .celda-quieto {
+    grid-area: quieto;
+    text-align: right;
+  }
+  .celda-falta {
+    grid-area: falta;
+  }
+  .fila-avance .rotulo-avance {
+    display: inline;
+    color: var(--text-muted);
+  }
+}

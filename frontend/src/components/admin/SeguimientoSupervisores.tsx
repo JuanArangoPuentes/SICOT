@@ -11,16 +11,28 @@
 
 import { useMemo, useState } from 'react'
 import { Chip, type ChipType } from '@/components/ui'
+import AvisoDeGuardado from '@/components/AvisoDeGuardado'
 import { IconAlertTriangle, IconUsers } from '@/components/icons'
-import { FORMAL_DOCS } from '@/data/contractFlow'
-import { formatCOP, formatFecha, formatFechaYHoraDelCentro } from '@/services/format'
+import { useGuardadoDeArchivo } from '@/hooks/useGuardadoDeArchivo'
+import { diasEnPalabras, formatCOP, formatFecha, formatFechaYHoraDelCentro } from '@/services/format'
+import { descargarInformeDeSeguimiento, nombreDelInforme } from '@/services/seguimientoService'
 import type {
   ContratoSeguimiento,
   EstadoContrato,
   SeguimientoResponse,
-  SemaforoCronograma,
   SupervisorSeguimiento,
 } from '@/services/api/types'
+import {
+  SEMAFORO,
+  estadoDocumentosFormales,
+  filasDelAvance,
+  pasoDelContrato,
+  porcentajeDelProceso,
+  supervisoresDelAvance,
+  type FiltroDelAvance,
+} from './filasDelAvance'
+import { ResumenDelAvance } from './ResumenDelAvance'
+import { TablaDeAvance, idDeLaFila, idDeLaTarjeta } from './TablaDeAvance'
 
 const ESTADO_CONTRATO: Record<EstadoContrato, { label: string; type: ChipType }> = {
   BORRADOR: { label: 'Borrador', type: 'pending' },
@@ -30,50 +42,22 @@ const ESTADO_CONTRATO: Record<EstadoContrato, { label: string; type: ChipType }>
   CANCELADO: { label: 'Cancelado', type: 'inactive' },
 }
 
-const SEMAFORO: Record<SemaforoCronograma, { label: string; color: string }> = {
-  VERDE: { label: 'A tiempo', color: 'var(--accent)' },
-  AMARILLO: { label: 'En riesgo', color: 'var(--alert-leve)' },
-  ROJO: { label: 'Atrasado', color: 'var(--alert-critica)' },
-  SIN_DATOS: { label: 'Sin datos de plazo', color: 'var(--text-muted)' },
-}
-
 function fechaYHora(iso: string | null | undefined) {
   return iso ? formatFechaYHoraDelCentro(iso) : '—'
 }
 
 /**
- * Estado de cada documento formal del supervisor en un contrato.
- *
- * «Paso cerrado sin documento» es el caso que más le importa al
- * Administrador: la subetapa se marcó completada, pero el documento que la
- * respalda no está en el expediente. Se distingue de «aún no corresponde» para
- * no alarmar por un paso al que el supervisor todavía no ha llegado.
+ * Avance del PROCESO, no de las entregas: cuenta sub-pasos cerrados. Un contrato
+ * con todo entregado puede ir al 40 % porque le faltan las actas, y uno al 90 %
+ * puede deber mercancía. Por eso se rotula así y al lado va la próxima entrega.
  */
-export function estadoDocumentosFormales(c: ContratoSeguimiento) {
-  const subetapas = new Map(c.etapas.flatMap((e) => e.subEtapas).map((s) => [s.codigo, s.estado]))
-  return FORMAL_DOCS.map((f) => {
-    const docs = c.documentos.filter((d) => d.subetapaCodigo === f.subStepId)
-    const estadoSub = subetapas.get(f.subStepId)
-    let estado: { label: string; type: ChipType }
-    if (docs.some((d) => d.firmado)) estado = { label: 'Firmado', type: 'signed' }
-    else if (docs.length > 0) estado = { label: 'Pendiente de firma', type: 'unassigned' }
-    else if (estadoSub === 'COMPLETADA') estado = { label: 'Paso cerrado sin documento', type: 'conflicto' }
-    // «Por generar» es el documento de la subetapa en la que va el supervisor.
-    // No se mira el estado EN_CURSO: en el flujo real casi ninguna subetapa lo
-    // tiene (el panel las cierra de PENDIENTE a COMPLETADA).
-    else if (c.subetapaEnCurso?.codigo === f.subStepId) estado = { label: 'Por generar', type: 'running' }
-    else estado = { label: 'Aún no corresponde', type: 'pending' }
-    return { ...f, estado }
-  })
-}
-
-function BarraDeAvance({ hechas, total }: { hechas: number; total: number }) {
-  const pct = total ? Math.round((hechas / total) * 100) : 0
+function BarraDeAvance({ c }: { c: ContratoSeguimiento }) {
+  const pct = porcentajeDelProceso(c)
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
         <span style={{ color: 'var(--text-secondary)' }}>
-          {hechas} de {total} subetapas completadas
+          Avance del proceso: {c.subetapasCompletadas} de {c.subetapasTotales} sub-pasos completados
         </span>
         <span style={{ fontWeight: 600 }}>{pct}%</span>
       </div>
@@ -82,7 +66,7 @@ function BarraDeAvance({ hechas, total }: { hechas: number; total: number }) {
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label="Avance del contrato"
+        aria-label="Avance del proceso"
         style={{ height: 8, borderRadius: 4, background: 'var(--border)', overflow: 'hidden' }}
       >
         <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent)' }} />
@@ -138,7 +122,7 @@ function DetalleContrato({ c }: { c: ContratoSeguimiento }) {
       }}
     >
       <div>
-        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Pasos y subetapas</div>
+        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Pasos y sub-pasos</div>
         {c.etapas.length === 0 && (
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             El contrato todavía no tiene etapas: se crean cuando el supervisor abre su panel.
@@ -167,7 +151,7 @@ function DetalleContrato({ c }: { c: ContratoSeguimiento }) {
                   <span
                     role="img"
                     aria-label={
-                      s.estado === 'COMPLETADA' ? 'Completada' : s.estado === 'EN_CURSO' ? 'En curso' : 'Pendiente'
+                      s.estado === 'COMPLETADA' ? 'Completado' : s.estado === 'EN_CURSO' ? 'En curso' : 'Pendiente'
                     }
                     style={{
                       width: 8,
@@ -213,7 +197,7 @@ function DetalleContrato({ c }: { c: ContratoSeguimiento }) {
           {c.documentos.map((d) => (
             <li key={d.id} style={{ fontSize: 12, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
               <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{d.nombre}</span>
-              {d.subetapaCodigo && <span style={{ color: 'var(--text-muted)' }}>· subetapa {d.subetapaCodigo}</span>}
+              {d.subetapaCodigo && <span style={{ color: 'var(--text-muted)' }}>· sub-paso {d.subetapaCodigo}</span>}
               <span style={{ color: 'var(--text-muted)' }}>· {fechaYHora(d.fechaSubida)}</span>
               {d.generadoPorIa && <Chip text="Copiloto IA" type="document" />}
               {d.firmado ? (
@@ -229,12 +213,43 @@ function DetalleContrato({ c }: { c: ContratoSeguimiento }) {
   )
 }
 
+/** La próxima entrega acordada, o por qué no hay ninguna que decir. */
+function textoDeLaEntrega(c: ContratoSeguimiento): string {
+  if (c.proximaEntrega) {
+    const { fecha, descripcion } = c.proximaEntrega
+    return descripcion ? `${formatFecha(fecha)} — ${descripcion}` : formatFecha(fecha)
+  }
+  if (c.entregasAcordadas === 0) return 'sin fechas de entrega acordadas'
+  return c.entregasAcordadas === 1
+    ? 'la fecha acordada ya pasó'
+    : `las ${c.entregasAcordadas} fechas acordadas ya pasaron`
+}
+
+function irA(id: string) {
+  const destino = document.getElementById(id)
+  if (!destino) return
+  // Primero el foco sin desplazar y después el desplazamiento: así el lector de
+  // pantalla y el teclado siguen desde ahí, y la tarjeta queda arriba y no
+  // apenas asomada en el borde de abajo, que es donde la deja `focus()`.
+  destino.focus({ preventScroll: true })
+  destino.scrollIntoView?.({ block: 'start' })
+}
+
 function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
   const [abierto, setAbierto] = useState(false)
-  const semaforo = c.cronograma ? SEMAFORO[c.cronograma.semaforo] : SEMAFORO.SIN_DATOS
+  // Solo un contrato activo corre contra su plazo; en los demás el motivo lo
+  // dice el mensaje del cronograma, más abajo.
+  const semaforo = c.estado === 'ACTIVO' ? SEMAFORO[c.cronograma?.semaforo ?? 'SIN_DATOS'] : null
   const formales = estadoDocumentosFormales(c)
   return (
-    <div className="card" style={{ padding: '14px 16px', minWidth: 0 }}>
+    <div
+      className="card tarjeta-avance"
+      id={idDeLaTarjeta(c.id)}
+      tabIndex={-1}
+      role="group"
+      aria-label={`Contrato ${c.numeroContrato}`}
+      style={{ padding: '14px 16px', minWidth: 0 }}
+    >
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 6 }}>
         <span
           style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--accent)', overflowWrap: 'anywhere' }}
@@ -242,13 +257,12 @@ function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
           {c.numeroContrato}
         </span>
         <Chip text={ESTADO_CONTRATO[c.estado].label} type={ESTADO_CONTRATO[c.estado].type} />
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
-          <span
-            aria-hidden
-            style={{ width: 9, height: 9, borderRadius: '50%', background: semaforo.color, display: 'inline-block' }}
-          />
-          {semaforo.label}
-        </span>
+        {semaforo && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
+            <span className="punto-avance" aria-hidden style={{ background: semaforo.color }} />
+            {semaforo.label}
+          </span>
+        )}
         {c.alertasSinLeer > 0 && (
           <span
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--alert-leve)' }}
@@ -263,7 +277,7 @@ function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
         {formatFecha(c.fechaFin)}
       </div>
 
-      <BarraDeAvance hechas={c.subetapasCompletadas} total={c.subetapasTotales} />
+      <BarraDeAvance c={c} />
       <div style={{ marginTop: 8 }}>
         <Etapas c={c} />
       </div>
@@ -280,15 +294,7 @@ function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
       >
         <div>
           <span style={{ color: 'var(--text-muted)' }}>Va en: </span>
-          {c.etapaActual != null ? (
-            <strong>
-              Paso {c.etapaActual} de {c.etapas.length || 6} — {c.etapaActualNombre}
-            </strong>
-          ) : c.subetapasTotales > 0 ? (
-            <strong>Todos los pasos completados</strong>
-          ) : (
-            <span>Sin etapas todavía</span>
-          )}
+          <strong>{pasoDelContrato(c)}</strong>
         </div>
         {c.subetapaEnCurso && (
           <div>
@@ -299,13 +305,22 @@ function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
         )}
         {c.cronograma && <div style={{ color: 'var(--text-secondary)' }}>{c.cronograma.mensaje}</div>}
         <div>
-          <span style={{ color: 'var(--text-muted)' }}>Última actividad: </span>
-          {c.ultimaActividad ? (
+          <span style={{ color: 'var(--text-muted)' }}>Próxima entrega acordada: </span>
+          {textoDeLaEntrega(c)}
+        </div>
+        <div>
+          {c.ultimaActividad && c.diasSinMovimiento !== null ? (
             <>
-              {fechaYHora(c.ultimaActividad.fecha)} — {c.ultimaActividad.descripcion ?? c.ultimaActividad.accion}
+              <strong>
+                {c.diasSinMovimiento === 0
+                  ? 'Se movió hoy'
+                  : `Sin movimiento hace ${diasEnPalabras(c.diasSinMovimiento)}`}
+              </strong>
+              . Lo último: {c.ultimaActividad.descripcion ?? c.ultimaActividad.accion}{' '}
+              <span style={{ color: 'var(--text-muted)' }}>({fechaYHora(c.ultimaActividad.fecha)})</span>
             </>
           ) : (
-            'ninguna registrada'
+            <strong>Nadie ha trabajado en este contrato todavía.</strong>
           )}
         </div>
       </div>
@@ -316,7 +331,7 @@ function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
           {formales.map((f) => (
             <span
               key={f.subStepId}
-              title={`${f.code} · subetapa ${f.subStepId}`}
+              title={`${f.code} · sub-paso ${f.subStepId}`}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
             >
               {f.name}: <Chip text={f.estado.label} type={f.estado.type} />
@@ -325,14 +340,25 @@ function TarjetaContrato({ c }: { c: ContratoSeguimiento }) {
         </div>
       </div>
 
-      <button
-        className="btn-ghost"
-        onClick={() => setAbierto((a) => !a)}
-        aria-expanded={abierto}
-        style={{ marginTop: 10, padding: '8px 12px', fontSize: 12, minHeight: 44 }}
-      >
-        {abierto ? 'Ocultar detalle' : 'Ver detalle del contrato'}
-      </button>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+        <button
+          type="button"
+          className="btn-ghost"
+          onClick={() => setAbierto((a) => !a)}
+          aria-expanded={abierto}
+          style={{ padding: '8px 12px', fontSize: 12, minHeight: 44 }}
+        >
+          {abierto ? 'Ocultar detalle' : 'Ver detalle del contrato'}
+        </button>
+        <button
+          type="button"
+          className="btn-ghost"
+          onClick={() => irA(idDeLaFila(c.id))}
+          style={{ padding: '8px 12px', fontSize: 12, minHeight: 44 }}
+        >
+          Volver a la tabla
+        </button>
+      </div>
       {abierto && <DetalleContrato c={c} />}
     </div>
   )
@@ -425,66 +451,6 @@ function TarjetaSupervisor({
   )
 }
 
-/** Cifras del seguimiento para la cabecera del avance de los supervisores. */
-export function resumenSeguimiento(datos: SeguimientoResponse) {
-  const contratos = [...datos.supervisores.flatMap((s) => s.contratos), ...datos.contratosSinSupervisor]
-  const activos = contratos.filter((c) => c.estado === 'ACTIVO')
-  const por = (sem: SemaforoCronograma) => activos.filter((c) => c.cronograma?.semaforo === sem).length
-  return {
-    verde: por('VERDE'),
-    amarillo: por('AMARILLO'),
-    rojo: por('ROJO'),
-    sinDatos: activos.length - por('VERDE') - por('AMARILLO') - por('ROJO'),
-    sinSupervisor: datos.contratosSinSupervisor.length,
-    supervisoresSinFirma: datos.supervisores.filter((s) => !s.firmaVigente && s.contratos.length > 0).length,
-    pasosSinDocumento: contratos.reduce(
-      (n, c) => n + estadoDocumentosFormales(c).filter((f) => f.estado.type === 'conflicto').length,
-      0,
-    ),
-  }
-}
-
-/** Resumen que encabeza el avance de los supervisores: cuántos contratos van bien y qué hay que atender. */
-export function ResumenSeguimiento({ datos }: { datos: SeguimientoResponse }) {
-  const r = resumenSeguimiento(datos)
-  const cifras = [
-    { label: 'A tiempo', valor: r.verde, color: 'var(--accent)' },
-    { label: 'En riesgo', valor: r.amarillo, color: 'var(--alert-leve)' },
-    { label: 'Atrasados', valor: r.rojo, color: 'var(--alert-critica)' },
-    { label: 'Sin datos de plazo', valor: r.sinDatos, color: 'var(--text-muted)' },
-  ]
-  const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
-  const avisos = [
-    r.sinSupervisor > 0 && `${plural(r.sinSupervisor, 'contrato abierto', 'contratos abiertos')} sin supervisor`,
-    r.supervisoresSinFirma > 0 &&
-      `${plural(r.supervisoresSinFirma, 'supervisor', 'supervisores')} con contratos y sin firma electrónica`,
-    r.pasosSinDocumento > 0 && `${plural(r.pasosSinDocumento, 'paso cerrado', 'pasos cerrados')} sin su documento`,
-  ].filter((a): a is string => Boolean(a))
-  return (
-    <>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
-        {cifras.map((c) => (
-          <div key={c.label} style={{ borderLeft: `3px solid ${c.color}`, paddingLeft: 10 }}>
-            <div style={{ fontSize: 24, fontWeight: 700, color: c.color }}>{c.valor}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{c.label}</div>
-          </div>
-        ))}
-      </div>
-      {avisos.length > 0 ? (
-        <ul style={{ margin: '14px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--alert-leve)' }}>
-          {avisos.map((a) => (
-            <li key={a}>{a}</li>
-          ))}
-        </ul>
-      ) : (
-        <div style={{ marginTop: 14, fontSize: 12, color: 'var(--text-muted)' }}>
-          Todos los contratos abiertos tienen supervisor, y todos los supervisores con contratos tienen firma.
-        </div>
-      )}
-    </>
-  )
-}
-
 export default function SeguimientoSupervisores({
   datos,
   error,
@@ -502,46 +468,30 @@ export default function SeguimientoSupervisores({
   /** Si la cuenta de ese supervisor admite una firma desde aquí (activa y conocida). */
   puedeAsignarFirma?: (s: SupervisorSeguimiento) => boolean
 }) {
-  const [filtro, setFiltro] = useState('')
-  const f = filtro.trim().toLowerCase()
-  const coincide = (c: ContratoSeguimiento) =>
-    c.numeroContrato.toLowerCase().includes(f) || c.objeto.toLowerCase().includes(f)
-  const supervisores = useMemo(() => {
-    if (!datos) return []
-    if (!f) return datos.supervisores
-    return datos.supervisores.filter(
-      (s) => s.nombre.toLowerCase().includes(f) || s.email.toLowerCase().includes(f) || s.contratos.some(coincide),
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datos, f])
-  // El buscador filtraba los supervisores pero no los contratos sin
-  // supervisor: buscar un contrato que no lo tenía no lo encontraba.
-  const sinSupervisor = datos ? (f ? datos.contratosSinSupervisor.filter(coincide) : datos.contratosSinSupervisor) : []
+  const [busqueda, setBusqueda] = useState('')
+  const [filtro, setFiltro] = useState<FiltroDelAvance>(null)
+  const [descargando, setDescargando] = useState(false)
+  const informe = useGuardadoDeArchivo()
+
+  const filas = useMemo(() => (datos ? filasDelAvance(datos, filtro, busqueda) : []), [datos, filtro, busqueda])
+  const supervisores = datos ? supervisoresDelAvance(datos, filas, filtro, busqueda) : []
+  const sinSupervisor = filas.filter((f) => f.supervisor === null).map((f) => f.contrato)
+  const total = datos ? datos.ordenDeAtencion.length : 0
+  const seFiltra = filtro !== null || busqueda.trim() !== ''
+
+  const descargar = async () => {
+    if (descargando) return
+    setDescargando(true)
+    await informe.guardar(nombreDelInforme(), descargarInformeDeSeguimiento)
+    setDescargando(false)
+  }
+  const verTodos = () => {
+    setFiltro(null)
+    setBusqueda('')
+  }
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-        <input
-          type="search"
-          value={filtro}
-          onChange={(e) => setFiltro(e.target.value)}
-          placeholder="Buscar supervisor, correo o contrato"
-          aria-label="Buscar supervisor, correo o contrato"
-          style={{ flex: '1 1 240px', minWidth: 0, fontSize: 16, padding: '9px 12px' }}
-        />
-        <button
-          className="btn-ghost"
-          onClick={onActualizar}
-          disabled={cargando}
-          style={{ padding: '9px 14px', fontSize: 12, minHeight: 44 }}
-        >
-          {cargando ? 'Actualizando…' : 'Actualizar'}
-        </button>
-        {datos && (
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Datos de las {fechaYHora(datos.generadoEn)}</span>
-        )}
-      </div>
-
       {error && (
         <div
           role="alert"
@@ -557,19 +507,88 @@ export default function SeguimientoSupervisores({
         </div>
       )}
 
+      {datos && <ResumenDelAvance resumen={datos.resumen} filtro={filtro} onFiltrar={setFiltro} />}
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <input
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar supervisor, contrato o contratista"
+          aria-label="Buscar supervisor, contrato o contratista"
+          style={{ flex: '1 1 240px', minWidth: 0, fontSize: 16, padding: '9px 12px' }}
+        />
+        {total > 0 && (
+          <button
+            type="button"
+            className="btn-green"
+            onClick={() => void descargar()}
+            disabled={descargando}
+            style={{ padding: '9px 14px', fontSize: 12.5, minHeight: 44 }}
+          >
+            {descargando ? 'Preparando el informe…' : 'Descargar informe (PDF)'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn-ghost"
+          onClick={onActualizar}
+          disabled={cargando}
+          style={{ padding: '9px 14px', fontSize: 12.5, minHeight: 44 }}
+        >
+          {cargando ? 'Actualizando…' : 'Actualizar'}
+        </button>
+        {datos && (
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Datos del {fechaYHora(datos.generadoEn)}</span>
+        )}
+      </div>
+      <AvisoDeGuardado aviso={informe.aviso} error={informe.error} />
+
       {!datos && !error && (
         <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Consultando el avance de los supervisores…</div>
       )}
 
+      {seFiltra && total > 0 && (
+        <div role="status" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', fontSize: 12.5 }}>
+          <span>
+            {filas.length === 0
+              ? 'Ningún contrato coincide con lo que busca.'
+              : `Se muestran ${filas.length} de ${total} contratos. El informe en PDF los trae todos.`}
+          </span>
+          <button type="button" className="btn-ghost" onClick={verTodos} style={{ padding: '6px 12px', fontSize: 12 }}>
+            Ver todos
+          </button>
+        </div>
+      )}
+
+      {filas.length > 0 && <TablaDeAvance filas={filas} onAbrir={(id) => irA(idDeLaTarjeta(id))} />}
+
+      {datos && datos.supervisores.length > 0 && total === 0 && (
+        <div className="card" style={{ padding: '24px 16px', textAlign: 'center' }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>No hay contratos abiertos</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+            Cuando Gestión registre un contrato y le asigne supervisor, su avance se verá aquí.
+          </div>
+        </div>
+      )}
+
+      {(supervisores.length > 0 || sinSupervisor.length > 0) && (
+        <h2 style={{ fontSize: 15, margin: '8px 0 0' }}>Detalle por supervisor</h2>
+      )}
+
       {sinSupervisor.length > 0 && (
-        <section className="card" style={{ padding: 16, borderColor: 'var(--alert-leve)' }}>
-          <div
-            style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, fontWeight: 600, marginBottom: 10 }}
+        <section
+          className="card"
+          aria-label="Contratos abiertos sin supervisor"
+          style={{ padding: 16, borderColor: 'var(--alert-leve)' }}
+        >
+          <h3
+            style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, fontWeight: 600, margin: '0 0 6px' }}
           >
             <IconAlertTriangle size={16} /> Contratos abiertos sin supervisor ({sinSupervisor.length})
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -4, marginBottom: 10 }}>
-            Incluye los asignados a una cuenta que ya no tiene el rol Supervisor.
+          </h3>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
+            Gestión les asigna supervisor desde su panel. Incluye los de una cuenta que ya no tiene el rol Supervisor.
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
             {sinSupervisor.map((c) => (
@@ -587,10 +606,6 @@ export default function SeguimientoSupervisores({
             Créelos en «Usuarios» con el rol Supervisor, o Gestión los invita por correo al asignarles un contrato.
           </div>
         </div>
-      )}
-
-      {datos && datos.supervisores.length > 0 && supervisores.length === 0 && sinSupervisor.length === 0 && (
-        <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Ningún supervisor coincide con «{filtro}».</div>
       )}
 
       {supervisores.map((s) => (

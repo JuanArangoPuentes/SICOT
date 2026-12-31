@@ -513,7 +513,8 @@ export default function Bandeja({
               </>
             ) : (
               <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                {cronograma?.mensaje ?? 'Todavía no hay datos suficientes para calcular el cronograma de este contrato.'}
+                {cronograma?.mensaje ??
+                  'Todavía no hay datos suficientes para calcular el cronograma de este contrato.'}
               </p>
             )}
 

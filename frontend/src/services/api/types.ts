@@ -691,6 +691,13 @@ export interface UltimaActividad {
   descripcion: string | null
 }
 
+/** Una fecha acordada con el contratista (sub-paso 2.4), no una entrega hecha. */
+export interface ProximaEntrega {
+  numero: number
+  fecha: string
+  descripcion: string | null
+}
+
 export interface ContratoSeguimiento {
   id: number
   numeroContrato: string
@@ -709,7 +716,15 @@ export interface ContratoSeguimiento {
   etapas: EtapaResponse[]
   documentos: DocumentoResumen[]
   alertasSinLeer: number
+  /** Lo último que hizo una persona; los avisos automáticos de SICOT no cuentan. */
   ultimaActividad: UltimaActividad | null
+  /** Días calendario desde `ultimaActividad`; null si nadie ha hecho nada en él. */
+  diasSinMovimiento: number | null
+  entregasAcordadas: number
+  /** La primera entrega acordada que no ha pasado; null si no hay o todas pasaron. */
+  proximaEntrega: ProximaEntrega | null
+  /** Lo pendiente ahora mismo, de lo más urgente a lo menos. */
+  queFalta: string[]
 }
 
 export interface SupervisorSeguimiento {
@@ -722,9 +737,28 @@ export interface SupervisorSeguimiento {
   contratos: ContratoSeguimiento[]
 }
 
+/** Las cifras del avance, contadas por el servidor: son las mismas del informe en PDF. */
+export interface ResumenDelSeguimiento {
+  corte: string
+  frase: string
+  activos: number
+  aTiempo: number
+  enRiesgo: number
+  atrasados: number
+  sinDatos: number
+  suspendidos: number
+  borradores: number
+  sinSupervisor: number
+  supervisoresSinFirma: number
+  pasosSinDocumento: number
+}
+
 export interface SeguimientoResponse {
   supervisores: SupervisorSeguimiento[]
   contratosSinSupervisor: ContratoSeguimiento[]
+  resumen: ResumenDelSeguimiento
+  /** Los contratos por id, de lo que más atención pide a lo que menos. */
+  ordenDeAtencion: number[]
   generadoEn: string
 }
 

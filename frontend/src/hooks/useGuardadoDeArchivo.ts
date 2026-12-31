@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ApiError } from '@/services/api/client'
+import { motivoDelFalloDeDescarga } from '@/services/falloDeDescarga'
 import type { ResultadoGuardado } from '@/services/guardarArchivo'
 
 /**
@@ -30,8 +31,10 @@ export function useGuardadoDeArchivo() {
       // en el teléfono, y elegir otra carpeta es lo único que la persona puede
       // cambiar.
       setError(
-        err instanceof ApiError
-          ? err.message
+        // Sin respuesta del servidor no hay carpeta que elegir: el aviso de
+        // siempre mandaba a buscar el problema en el teléfono.
+        err instanceof ApiError || err instanceof TypeError
+          ? motivoDelFalloDeDescarga(err, `«${nombre}»`)
           : `No se pudo guardar «${nombre}». Intente de nuevo y, si vuelve a fallar, elija otra carpeta.`,
       )
     }

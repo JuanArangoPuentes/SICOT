@@ -169,9 +169,13 @@ describe('Bandeja', () => {
       expect(screen.queryByText('Plazo transcurrido')).not.toBeInTheDocument()
     })
 
-    it('con semáforo SIN_DATOS tampoco pinta barras', () => {
-      montar({ cronograma: cronograma({ semaforo: 'SIN_DATOS' }) })
-      expect(screen.getByText(/no hay datos suficientes/i)).toBeInTheDocument()
+    // El motivo lo dice el servidor: un contrato suspendido tampoco se evalúa,
+    // y «no hay datos suficientes» ahí era falso.
+    it('con semáforo SIN_DATOS tampoco pinta barras, y dice el motivo del servidor', () => {
+      montar({
+        cronograma: cronograma({ semaforo: 'SIN_DATOS', mensaje: 'El contrato está suspendido: su plazo no corre.' }),
+      })
+      expect(screen.getByText('El contrato está suspendido: su plazo no corre.')).toBeInTheDocument()
       expect(screen.queryByText('AL DÍA')).not.toBeInTheDocument()
     })
 
