@@ -109,6 +109,16 @@ describe("URL de SICOT", () => {
     assert.equal(config.soloLectura, true);
     assert.equal(config.timeoutMs, 30_000);
     assert.throws(() => leerConfiguracion({ ...base, SICOT_MCP_TIMEOUT_MS: "-1" }), /SICOT_MCP_TIMEOUT_MS/);
+    // "-1" es un entero (rama ms <= 0); "abc" no lo es (la otra rama del OR).
+    assert.throws(() => leerConfiguracion({ ...base, SICOT_MCP_TIMEOUT_MS: "abc" }), /SICOT_MCP_TIMEOUT_MS/);
+    // Un valor válido sí debe llegar a usarse, no solo a no fallar.
+    assert.equal(leerConfiguracion({ ...base, SICOT_MCP_TIMEOUT_MS: "5000" }).timeoutMs, 5000);
+  });
+
+  it("leerConfiguracion exige correo y contraseña", () => {
+    assert.throws(() => leerConfiguracion({ SICOT_PASSWORD: "x" }), /SICOT_EMAIL/);
+    assert.throws(() => leerConfiguracion({ SICOT_EMAIL: "a@b.co" }), /SICOT_PASSWORD/);
+    assert.throws(() => leerConfiguracion({}), /SICOT_EMAIL/);
   });
 });
 
@@ -154,5 +164,71 @@ describe("errores del backend", () => {
     } finally {
       clearTimeout(vivo);
     }
+  });
+});
+
+describe("cliente de SICOT: sesión y respuestas", () => {
+  it("si el login falla, el error dice el código y el mensaje del backend", async () => {
+    const fetchFalso = (async () =>
+      new Response(JSON.stringify({ message: "Credenciales inválidas" }), { status: 401 })) as typeof fetch;
+    const sicot = crearClienteSicot({ apiUrl: "http://localhost:8080", email: "a", password: "mala", timeoutMs: 1000 }, fetchFalso);
+    await assert.rejects(sicot("/api/contratos"), /No se pudo autenticar contra SICOT \(401: Credenciales inválidas\)/);
+  });
+
+  it("si el token expira (401), vuelve a iniciar sesión una vez y reintenta la misma petición", async () => {
+    const respuestas = [
+      new Response(JSON.stringify({ token: "primero" }), { status: 200 }), // login inicial
+      new Response(null, { status: 401 }), // el recurso: el token ya no sirve
+      new Response(JSON.stringify({ token: "segundo" }), { status: 200 }), // se vuelve a iniciar sesión
+      new Response(JSON.stringify({ id: 1 }), { status: 200 }), // el recurso, ahora sí
+    ];
+    const vistas: string[] = [];
+    const fetchFalso = (async (url: string | URL) => {
+      vistas.push(String(url));
+      return respuestas.shift()!;
+    }) as typeof fetch;
+    const sicot = crearClienteSicot({ apiUrl: "http://localhost:8080", email: "a", password: "b", timeoutMs: 1000 }, fetchFalso);
+    const resultado = await sicot("/api/contratos/1");
+    assert.deepEqual(resultado, { id: 1 });
+    assert.equal(vistas.filter((u) => u.endsWith("/api/auth/login")).length, 2, "debe iniciar sesión dos veces");
+  });
+
+  it("si el recurso vuelve a dar 401 después de reintentar, no entra en bucle: lo deja como error", async () => {
+    const respuestas = [
+      new Response(JSON.stringify({ token: "t1" }), { status: 200 }),
+      new Response(null, { status: 401 }),
+      new Response(JSON.stringify({ token: "t2" }), { status: 200 }),
+      new Response(null, { status: 401 }), // sigue sin servir, ni con la cuenta ni con el token
+    ];
+    const fetchFalso = (async () => respuestas.shift()!) as typeof fetch;
+    const sicot = crearClienteSicot({ apiUrl: "http://localhost:8080", email: "a", password: "b", timeoutMs: 1000 }, fetchFalso);
+    await assert.rejects(sicot("/api/contratos/1"), (e: unknown) => e instanceof Object && (e as Error).message.includes("401"));
+  });
+
+  it("una respuesta 204 no intenta leer un cuerpo que no existe", async () => {
+    const respuestas = [new Response(JSON.stringify({ token: "t" }), { status: 200 }), new Response(null, { status: 204 })];
+    const fetchFalso = (async () => respuestas.shift()!) as typeof fetch;
+    const sicot = crearClienteSicot({ apiUrl: "http://localhost:8080", email: "a", password: "b", timeoutMs: 1000 }, fetchFalso);
+    assert.equal(await sicot("/api/alertas/1/leida", { method: "PATCH" }), undefined);
+  });
+
+  it("arma la URL con los parámetros de consulta, omitiendo los que son undefined", async () => {
+    let urlPedida: string | undefined;
+    const respuestas = [new Response(JSON.stringify({ token: "t" }), { status: 200 }), new Response(JSON.stringify([]), { status: 200 })];
+    const fetchFalso = (async (url: string | URL) => {
+      if (String(url).includes("/api/contratos")) urlPedida = String(url);
+      return respuestas.shift()!;
+    }) as typeof fetch;
+    const sicot = crearClienteSicot({ apiUrl: "http://localhost:8080", email: "a", password: "b", timeoutMs: 1000 }, fetchFalso);
+    await sicot("/api/contratos", { query: { estado: "ACTIVO", supervisorId: undefined } });
+    assert.equal(urlPedida, "http://localhost:8080/api/contratos?estado=ACTIVO");
+  });
+
+  it("un error de red que no es de tiempo agotado se propaga tal cual, sin reescribirlo", async () => {
+    const fetchFalso = (async () => {
+      throw new Error("ECONNREFUSED: el backend no está escuchando");
+    }) as typeof fetch;
+    const sicot = crearClienteSicot({ apiUrl: "http://localhost:8080", email: "a", password: "b", timeoutMs: 1000 }, fetchFalso);
+    await assert.rejects(sicot("/api/contratos"), /ECONNREFUSED/);
   });
 });
