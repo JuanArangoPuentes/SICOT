@@ -275,7 +275,7 @@ export default function VistaDocumentos({
     setAvisoDescarga(null)
     descargarDocumento(contrato.id, doc.id, doc.nombre)
       .then((resultado) => {
-        if (resultado === 'guardado') setAvisoDescarga(`«${doc.nombre}» quedó guardado en el teléfono.`)
+        if (resultado === 'guardado') setAvisoDescarga(`«${doc.nombre}» quedó guardado donde usted eligió.`)
       })
       .catch((err) => {
         console.error('No se pudo descargar el documento:', err)
@@ -405,7 +405,7 @@ export default function VistaDocumentos({
             style={{
               padding: '10px 16px',
               borderBottom: '1px solid var(--border)',
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: 700,
               color: 'var(--text-muted)',
               letterSpacing: '0.08em',
@@ -547,7 +547,7 @@ export default function VistaDocumentos({
         <div>
           <div
             style={{
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: 700,
               color: 'var(--text-muted)',
               letterSpacing: '0.09em',

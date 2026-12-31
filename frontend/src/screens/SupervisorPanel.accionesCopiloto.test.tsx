@@ -147,7 +147,7 @@ describe('SupervisorPanel — los botones que ofrece el Copiloto', () => {
     await preguntarYPulsar(/descargar el acta/i)
 
     expect(descargarDocumento).toHaveBeenCalledExactlyOnceWith(1, 7, 'Acta de Inicio')
-    expect(screen.getByText('«Acta de Inicio» quedó guardado en el teléfono.')).toBeInTheDocument()
+    expect(screen.getByText('«Acta de Inicio» quedó guardado donde usted eligió.')).toBeInTheDocument()
   })
 
   it('un segundo toque mientras baja no abre otro «Guardar como»', async () => {

@@ -171,10 +171,9 @@ export default function ActaFirmadaYEnvio({ contratoId, subetapaApiId, documento
   )
 
   return (
-    <div style={{ paddingLeft: 26, display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
       <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-        Contratación le envía el Acta de Inicio por correo. Fírmela, devuélvala respondiendo ese mismo correo y cargue
-        aquí las dos cosas:
+        Cargue aquí las dos cosas; sin ellas el sub-paso no se puede cerrar:
       </span>
       <input
         ref={campoActa}

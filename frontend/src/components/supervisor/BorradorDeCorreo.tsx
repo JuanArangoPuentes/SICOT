@@ -215,7 +215,7 @@ export default function BorradorDeCorreo({
     `mailto:${destinatarios}?subject=${encodeURIComponent(b.asunto)}` + `&body=${encodeURIComponent(b.cuerpo)}`
 
   return (
-    <div style={{ paddingLeft: 26, display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className="btn-green" style={BOTON} onClick={() => setAbierto((a) => !a)}>
           {abierto ? 'Ocultar el borrador' : (etiqueta ?? 'Ver el borrador del correo')}

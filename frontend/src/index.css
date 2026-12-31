@@ -481,9 +481,9 @@ input[type='radio'] {
 }
 
 .rail-section {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);
   padding: 16px 18px 7px;
@@ -721,7 +721,7 @@ input[type='radio'] {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1667,7 +1667,7 @@ input[type='radio'] {
   .tabla-fila > *[data-col]::before {
     content: attr(data-col);
     flex: 0 0 35%;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.06em;
     line-height: 1.5;
@@ -1751,7 +1751,7 @@ input[type='radio'] {
   .tabla-adaptable .tabla-fila > *[data-col]::before {
     content: attr(data-col);
     flex: 0 0 35%;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.06em;
     line-height: 1.5;

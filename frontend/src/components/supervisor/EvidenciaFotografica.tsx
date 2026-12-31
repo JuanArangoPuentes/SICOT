@@ -122,7 +122,7 @@ export default function EvidenciaFotografica({ contratoId, subetapaApiId, codigo
     const captura = describirCaptura(documento)
     const sinUbicacion = documento.capturaLatitud == null || documento.capturaLongitud == null
     return (
-      <div style={{ fontSize: 11.5, color: 'var(--accent)', paddingLeft: 26 }}>
+      <div style={{ fontSize: 11.5, color: 'var(--accent)' }}>
         Evidencia cargada: {documento.nombre}.{' '}
         {captura && <span style={{ color: 'var(--text-secondary)' }}>{captura}. </span>}
         {sinUbicacion && origen === 'galeria' && (
@@ -154,7 +154,7 @@ export default function EvidenciaFotografica({ contratoId, subetapaApiId, codigo
   }
 
   return (
-    <div style={{ paddingLeft: 26, display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {/*
         `image/*` y no `image/jpeg,image/png`, a propósito. En la app de Android,
         wry solo abre la cámara si la lista de tipos contiene literalmente

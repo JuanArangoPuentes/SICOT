@@ -61,7 +61,7 @@ export default function VerificacionSecop({
     consultar()
   }, [consultar])
 
-  const caja: React.CSSProperties = { paddingLeft: 26, display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }
+  const caja: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }
 
   if (estado.fase === 'consultando') {
     return (

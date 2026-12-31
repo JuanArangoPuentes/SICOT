@@ -1390,7 +1390,7 @@ export default function SupervisorPanel({
         descargarDocumento(contrato.id, doc.id, doc.nombre)
           .then((resultado) => {
             if (resultado === 'guardado')
-              agregarAlChat({ role: 'ai', text: `«${doc.nombre}» quedó guardado en el teléfono.` })
+              agregarAlChat({ role: 'ai', text: `«${doc.nombre}» quedó guardado donde usted eligió.` })
           })
           .catch((e) => {
             // El mismo motivo que en la vista Documentos: «intente de nuevo» solo
@@ -1787,7 +1787,7 @@ export default function SupervisorPanel({
                             <span
                               style={{
                                 marginLeft: 8,
-                                fontSize: 10.5,
+                                fontSize: 11,
                                 fontWeight: 700,
                                 letterSpacing: '0.06em',
                                 color: 'var(--on-accent)',

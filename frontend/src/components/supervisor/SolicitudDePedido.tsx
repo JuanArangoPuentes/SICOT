@@ -26,7 +26,6 @@ import { leerPegado, type ItemPegado } from './pegarSolicitudDePedido'
 import { BOTON, BOTON_SECUNDARIO } from './enlacesExternos'
 
 const CAJA: React.CSSProperties = {
-  paddingLeft: 26,
   display: 'flex',
   flexDirection: 'column',
   gap: 8,

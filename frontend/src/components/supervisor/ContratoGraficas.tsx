@@ -169,7 +169,7 @@ export default function ContratoGraficas({
             <CartesianGrid stroke="var(--border)" vertical={false} />
             <XAxis
               dataKey="name"
-              tick={{ fill: 'var(--text-muted)', fontSize: 10.5 }}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
               axisLine={{ stroke: 'var(--border)' }}
               tickLine={false}
               interval={0}

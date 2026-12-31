@@ -405,14 +405,14 @@ describe('VistaDocumentos', () => {
     expect(screen.getByText(/la foto no trae fecha ni ubicación en sus metadatos/i)).toBeInTheDocument()
   })
 
-  it('si el archivo quedó guardado en el teléfono, lo confirma', async () => {
+  it('si el archivo quedó guardado donde usted eligió, lo confirma', async () => {
     const documentos = await servicio()
     documentos.descargarDocumento.mockResolvedValue('guardado')
     await montar({ docsContrato: [documento()] })
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Descargar' })))
 
-    expect(screen.getByRole('status')).toHaveTextContent('«Acta de Inicio» quedó guardado en el teléfono.')
+    expect(screen.getByRole('status')).toHaveTextContent('«Acta de Inicio» quedó guardado donde usted eligió.')
   })
 
   it('en el navegador no pinta confirmación propia: la da el gestor de descargas', async () => {

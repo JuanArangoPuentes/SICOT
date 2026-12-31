@@ -53,7 +53,7 @@ export default function ContactoDelContratista({
   }
 
   return (
-    <div style={{ paddingLeft: 26, display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <span style={{ ...NOTA, color: 'var(--text-primary)' }}>
           Correo del contratista: <strong>{contrato.correoContratista ?? 'sin registrar'}</strong> · Teléfono:{' '}

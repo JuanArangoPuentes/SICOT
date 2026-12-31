@@ -35,7 +35,7 @@ function Dato({
     <div style={{ gridColumn: ancho ? '1 / -1' : undefined, minWidth: 0 }}>
       <div
         style={{
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: 700,
           letterSpacing: '0.09em',
           textTransform: 'uppercase',
@@ -93,7 +93,7 @@ export default function ContratoInfo({ contrato }: { contrato: ContratoResponse 
         <div style={{ minWidth: 0 }}>
           <div
             style={{
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: 700,
               letterSpacing: '0.1em',
               color: 'var(--text-muted)',
@@ -126,7 +126,7 @@ export default function ContratoInfo({ contrato }: { contrato: ContratoResponse 
         </div>
 
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.09em', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.09em', color: 'var(--text-muted)' }}>
             VALOR DEL CONTRATO
           </div>
           <div

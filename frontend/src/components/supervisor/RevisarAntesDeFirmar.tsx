@@ -124,9 +124,10 @@ export default function RevisarAntesDeFirmar({
     verBorrador(contratoId, documentoId, nombreArchivo)
       .then((resultado) => {
         // En el navegador la pestaña o el gestor de descargas ya lo muestran;
-        // en el teléfono el «Guardar como» se cierra sin ninguna otra señal.
+        // en el teléfono, y en la aplicación de Mac y Linux, el «Guardar como»
+        // se cierra sin ninguna otra señal.
         if (resultado === 'guardado') {
-          setAvisoBorrador('El borrador quedó guardado en el teléfono: ábralo con su lector de PDF y vuelva aquí.')
+          setAvisoBorrador('El borrador quedó guardado donde usted eligió: ábralo con su lector de PDF y vuelva aquí.')
         } else if (resultado === 'navegador') {
           setAvisoBorrador('El borrador se descargó: ábralo desde su carpeta de descargas.')
         }

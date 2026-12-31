@@ -103,7 +103,7 @@ describe('RevisarAntesDeFirmar', () => {
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Ver borrador completo (PDF)' })))
 
-    expect(screen.getByRole('status')).toHaveTextContent(/quedó guardado en el teléfono/i)
+    expect(screen.getByRole('status')).toHaveTextContent(/quedó guardado donde usted eligió/i)
   })
 
   it('con la redacción del Copiloto, la marca frente a las notas y deja usar las notas tal cual', () => {
