@@ -23,7 +23,7 @@ export function enAndroid(): boolean {
 }
 
 /** ¿El sistema operativo es Windows? */
-function enWindows(): boolean {
+export function enWindows(): boolean {
   return typeof navigator !== 'undefined' && /windows/i.test(navigator.userAgent)
 }
 
@@ -52,6 +52,11 @@ export function enWebInstalada(): boolean {
   // `standalone` es el modo propio de Safari en iPhone, anterior al estándar.
   if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return true
   return typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches
+}
+
+/** ¿Tiene sentido explicar cómo instalar SICOT? No, si ya es una aplicación. */
+export function sePuedeInstalarDesdeAqui(): boolean {
+  return !enAplicacionEmpaquetada() && !enWebInstalada()
 }
 
 /**

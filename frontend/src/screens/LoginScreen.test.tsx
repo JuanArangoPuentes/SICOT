@@ -94,6 +94,21 @@ describe('LoginScreen — entrar', () => {
     await act(async () => responder(SESION))
   })
 
+  it('explica cómo instalar SICOT, y no lo ofrece en la aplicación instalada', async () => {
+    const { unmount } = render(<LoginScreen onLogin={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar SICOT en este equipo' }))
+    expect(await screen.findByText(/SICOT queda con su icono/)).toBeInTheDocument()
+    unmount()
+
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    try {
+      render(<LoginScreen onLogin={vi.fn()} />)
+      expect(screen.queryByRole('button', { name: /Instalar SICOT/ })).not.toBeInTheDocument()
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+    }
+  })
+
   it('el ojo muestra y vuelve a ocultar la contraseña', () => {
     montar()
     const campo = screen.getByLabelText('Contraseña')

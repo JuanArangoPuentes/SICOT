@@ -406,6 +406,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     // Backgrounds & borders — explicit per theme
     r.setProperty('--bg-base', prefs.colorBackground)
     r.setProperty('--bg-rail', prefs.colorBgRail)
+    // La barra del navegador o de la ventana instalada, del color de la cabecera.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', prefs.colorBgRail)
     r.setProperty('--bg-card', prefs.colorBgCard)
     r.setProperty('--bg-elevated', prefs.colorBgElevated)
     r.setProperty('--bg-surface', prefs.colorBgSurface)

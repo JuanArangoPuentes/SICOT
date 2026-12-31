@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Settings from './Settings'
 import { PrefsProvider } from '@/prefs'
@@ -221,6 +221,21 @@ describe('Configuración guarda lo que se cambia', () => {
     fireEvent.change(screen.getByLabelText(/^Velocidad:/), { target: { value: '0' } })
     expect(guardadas().transitionMs).toBe(0)
     expect(screen.getByText('Velocidad: sin animaciones')).toBeInTheDocument()
+  })
+
+  it('dice cómo instalar SICOT, salvo en la aplicación ya instalada', async () => {
+    abrirEn('presets')
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar' }))
+    expect(await screen.findByText(/SICOT queda con su icono/)).toBeInTheDocument()
+    cleanup()
+
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+    try {
+      abrirEn('presets')
+      expect(screen.queryByRole('button', { name: 'Instalar' })).not.toBeInTheDocument()
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).standalone
+    }
   })
 
   it('el tamaño de la letra se elige entre tres y un tema no lo achica', () => {

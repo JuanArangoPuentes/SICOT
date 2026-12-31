@@ -1,14 +1,17 @@
 // Pantalla de inicio de sesión — autenticación real contra el backend SICOT.
 // Extraído 1:1 desde el App.tsx original de Figma Make — sin cambios visuales.
 
-import { useEffect, useState, type KeyboardEvent } from 'react'
-import { SenaLogo } from '@/components/ui'
+import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from 'react'
+import { Modal, SenaLogo } from '@/components/ui'
 import { login, loginSinConexion } from '@/services/authService'
 import { hayAccesoSinRedRecordado } from '@/services/accesoSinRed'
 import { ApiError, apiBase, esCorteDelCamino } from '@/services/api/client'
 import { cambiosGuardadosEnEsteEquipo } from '@/services/colaDeCambios'
-import { avisoTraficoSinCifrar, mensajeSinConexion } from '@/services/entorno'
+import { avisoTraficoSinCifrar, mensajeSinConexion, sePuedeInstalarDesdeAqui } from '@/services/entorno'
 import type { AuthResponse } from '@/services/api/types'
+
+// Aparte: la mayoría de las veces nadie la abre.
+const InstalarSicot = lazy(() => import('@/components/InstalarSicot'))
 
 // Colores del inicio de sesión — el panel de identidad usa la superficie más
 // oscura del tema (nunca negro puro) con el verde SENA como acento; el panel
@@ -45,6 +48,7 @@ export default function LoginScreen({
   const [showPw, setShowPw] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [verInstalacion, setVerInstalacion] = useState(false)
   // Lo que se hizo sin red y espera a que su dueño entre con conexión. Se dice
   // aquí porque es justo donde se decide entrar, y porque tras volver la red
   // es la pantalla a la que se llega (la sesión sin conexión no tiene token).
@@ -611,13 +615,44 @@ export default function LoginScreen({
             </p>
           )}
 
-          <div style={{ marginTop: 32, padding: '12px 0', borderTop: `1px solid var(--border)`, textAlign: 'center' }}>
-            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', color: s.textMuted }}>
+          {/* No sale en la aplicación ya instalada, ni en la de escritorio, ni en
+              el APK: ahí no hay nada que instalar. */}
+          {sePuedeInstalarDesdeAqui() && (
+            <p style={{ margin: '10px 0 0', textAlign: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setVerInstalacion(true)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: s.accent,
+                  fontFamily: 'inherit',
+                  fontSize: 13,
+                  textDecoration: 'underline',
+                  padding: '12px 8px',
+                  cursor: 'pointer',
+                }}
+              >
+                Instalar SICOT en este equipo
+              </button>
+            </p>
+          )}
+
+          <div style={{ marginTop: 20, padding: '12px 0', borderTop: `1px solid var(--border)`, textAlign: 'center' }}>
+            <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', color: s.textMuted }}>
               ACCESO RESTRINGIDO · SISTEMA INSTITUCIONAL
             </span>
           </div>
         </div>
       </div>
+
+      {verInstalacion && (
+        <Modal title="Instalar SICOT" onClose={() => setVerInstalacion(false)}>
+          <Suspense fallback={null}>
+            <InstalarSicot />
+          </Suspense>
+        </Modal>
+      )}
     </div>
   )
 }

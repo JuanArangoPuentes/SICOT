@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AVATARS, FONT_OPTIONS, PRESETS, TAMANOS_DE_LETRA, usePrefs, type PresetId, type Prefs } from '@/prefs'
 import { Field, Modal } from './ui'
 import { CLAVE_SERVIDOR, ORIGEN_COMPILADO, apiBase } from '@/services/api/client'
-import { avisoTraficoSinCifrar, enAplicacionEmpaquetada, queUsaLaDireccionVacia } from '@/services/entorno'
+import {
+  avisoTraficoSinCifrar,
+  enAplicacionEmpaquetada,
+  queUsaLaDireccionVacia,
+  sePuedeInstalarDesdeAqui,
+} from '@/services/entorno'
 import { AvatarIcon } from './icons'
 
-type Section = 'presets' | 'manual' | 'copiloto' | 'servidor'
+const InstalarSicot = lazy(() => import('./InstalarSicot'))
+
+type Section = 'presets' | 'manual' | 'copiloto' | 'servidor' | 'instalar'
 
 /** «200 ms» no le dice nada a quien no programa. */
 function velocidadEnPalabras(ms: number): string {
@@ -97,9 +104,10 @@ export default function Settings({
             ['manual', 'Personalizar'],
             ['copiloto', 'Mi Copiloto IA'],
             ['servidor', 'Servidor'],
+            ['instalar', 'Instalar'],
           ] as const
         )
-          .filter(([id]) => id !== 'servidor' || conServidor)
+          .filter(([id]) => (id !== 'servidor' || conServidor) && (id !== 'instalar' || sePuedeInstalarDesdeAqui()))
           .map(([id, label]) => (
             <button
               key={id}
@@ -283,6 +291,12 @@ export default function Settings({
             </button>
           )}
         </div>
+      )}
+
+      {section === 'instalar' && (
+        <Suspense fallback={null}>
+          <InstalarSicot />
+        </Suspense>
       )}
 
       {section === 'servidor' && conServidor && (
