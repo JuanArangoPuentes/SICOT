@@ -193,3 +193,54 @@ F	se instalaron 3 equipos, falta instalar 2	Se instalaron 3 equipos y queda pend
 I	se registró la entrega	No se registraron novedades en la entrega.
 F	llegaron 20 sillas, falta la factura	Llegaron las 20 sillas; falta la factura de las 20 sillas.
 F	se entregaron 20 sillas, pendiente el acta	Se entregaron 20 sillas y queda pendiente el acta de los 20 bienes.
+# 31-12-2026: lo hecho en singular o en participio tampoco puede quedar pendiente; lo contratado o por venir sí.
+I	llegó 1 equipo	Falta 1 equipo.
+I	se recibió 1 equipo	Queda pendiente 1 equipo.
+I	se pagó la factura por $2.500.000	Está pendiente el pago de la factura por $2.500.000.
+I	el contratista entregó 15 sillas	Faltan 15 sillas por entregar.
+I	el contratista entregó 15 sillas	El contratista dejó pendientes 15 sillas.
+I	entregó 15 de las 20 sillas	De las 20 sillas faltan 15.
+I	se instaló 1 equipo	Queda por instalar 1 equipo.
+I	se realizó el pago de $2.500.000	El pago de $2.500.000 está pendiente.
+I	15 sillas entregadas	Faltan 15 sillas.
+I	15 sillas recibidas	Quedan pendientes 15 sillas.
+I	pago de $2.500.000 realizado	Pago de $2.500.000 pendiente.
+I	se han entregado 15 sillas	Faltan 15 sillas.
+F	el contratista entregó 15 sillas	El contratista entregó 15 sillas.
+F	el contratista entregó 15 sillas, faltan 5	Se recibieron 15 sillas del contratista y quedan pendientes 5.
+F	entregó 15 de las 20 sillas	De las 20 sillas el contratista entregó 15.
+F	se pagó la factura por $2.500.000, falta el acta	Se pagó la factura por $2.500.000; queda pendiente el acta.
+F	entregó 20 sillas, pendiente la factura de las 20	Entregó 20 sillas; está pendiente la factura de las 20.
+F	entregó 5 sillas, falta entregar 5 mesas	Entregó 5 sillas y faltan 5 mesas.
+F	se instaló 1 equipo, falta 1	Se instaló 1 equipo y queda pendiente 1.
+F	el contratista entregó 15 sillas	El contratista entregó 15 sillas, que quedan en la bodega.
+I	el contratista entrego 15 sillas	Faltan 15 sillas por entregar.
+I	se recibio 1 equipo	Queda pendiente 1 equipo.
+F	contrató 15 sillas, no han llegado	Faltan por llegar las 15 sillas.
+F	se solicitó 15 sillas, no han llegado	Las 15 sillas solicitadas no han llegado y están pendientes.
+F	15 sillas contratadas, aún no llegan	Están pendientes 15 sillas contratadas.
+F	15 sillas serán entregadas mañana	Están pendientes 15 sillas, que serán entregadas mañana.
+F	quedó por entregar 1 mesa	Queda por entregar 1 mesa.
+F	quedaron por instalar 3 equipos	Quedan por instalar 3 equipos.
+F	pendiente el pago de $2.500.000	El pago de $2.500.000 está pendiente.
+F	se entregó 1 equipo, falta la factura	Se entregó 1 equipo y falta la factura del equipo.
+F	el contratista pagó $2.500.000, saldo pendiente $1.000.000	El contratista pagó $2.500.000 y queda pendiente un saldo de $1.000.000.
+I	el proveedor suministró 40 refrigerios	Quedan pendientes 40 refrigerios.
+I	se ejecutó el 80% del contrato	Falta por ejecutar el 80% del contrato.
+I	El contratista instaló 12 luminarias en el auditorio	Quedan por instalar 12 luminarias en el auditorio.
+I	fueron pagadas 3 facturas	Están pendientes 3 facturas.
+I	recibidas 8 carpas a satisfacción	Faltan 8 carpas.
+F	se ejecutó el 80% del contrato, falta el 20%	Se ejecutó el 80% del contrato y falta el 20%.
+F	se ejecutó el 80% del contrato	Se ejecutó el 80 % del contrato.
+F	el proveedor suministró 40 refrigerios, faltaron 10	El proveedor suministró 40 refrigerios y faltaron 10.
+F	falta el pago de 3 facturas	Está pendiente el pago de 3 facturas.
+F	el pago de 3 facturas está en trámite	El pago de 3 facturas está pendiente y en trámite.
+F	llegó el camión con 15 sillas, faltan las mesas	Llegó el camión con 15 sillas; faltan las mesas.
+F	se realizó la visita 2, falta el informe	Se realizó la visita 2 y falta el informe.
+F	se realizó la visita 2, falta el informe	Falta el informe de la visita 2, que se realizó.
+F	se pagó la factura 45, falta el soporte	Se pagó la factura 45; falta el soporte de la factura 45.
+F	entregó 15 sillas, faltan otras 15	Entregó 15 sillas y faltan otras 15.
+F	se entregó el informe de las 3 visitas, falta la firma	Se entregó el informe de las 3 visitas; falta la firma.
+F	debe ser pagada la factura por $500.000	Está pendiente el pago de la factura por $500.000.
+F	se realizó el pago 3, falta el soporte	Falta el soporte del pago 3, que se realizó.
+I	se realizó la visita 2	Falta la visita 2.
