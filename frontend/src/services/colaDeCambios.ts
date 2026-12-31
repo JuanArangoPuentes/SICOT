@@ -407,12 +407,20 @@ async function encolar(intencion: Intencion): Promise<Cambio> {
         enElServidor: undefined,
         intentosFallidos: 0,
       }
-      await elAlmacen().actualizar(actualizado)
+      // La lista en memoria primero: si la versión anterior está en camino, su
+      // respuesta la mira para saber que esta ya la reemplazó (ver
+      // `edicionPosterior`).
+      cambios = cambios.map((c) => (c.id === actualizado.id ? actualizado : c))
+      try {
+        await elAlmacen().actualizar(actualizado)
+      } catch (e) {
+        cambios = cambios.map((c) => (c === actualizado ? existente : c))
+        throw e
+      }
       // Lo que ahora dice ese pendiente lo acaba de escribir el supervisor en
       // esta sesión, como un cambio nuevo: queda aprobado para salir solo al
       // volver la red (ver `confirmados`).
       confirmados.add(actualizado.id)
-      cambios = cambios.map((c) => (c.id === actualizado.id ? actualizado : c))
       anunciar()
       return actualizado
     }
@@ -506,8 +514,38 @@ async function quitar(cambio: Cambio) {
  */
 async function guardarEstado(cambio: Cambio) {
   if (!cambios.some((c) => c.id === cambio.id)) return
-  await elAlmacen().actualizar(cambio)
   cambios = cambios.map((c) => (c.id === cambio.id ? cambio : c))
+  await elAlmacen().actualizar(cambio)
+}
+
+/**
+ * Lo que el supervisor volvió a guardar sobre este mismo cambio mientras se
+ * enviaba, o `null` si sigue siendo el que salió. Dos ediciones a la misma
+ * lista comparten un solo pendiente (ver {@link encolar}), así que la respuesta
+ * que llega puede ser la de una versión que él ya reemplazó: tratarla como la
+ * del pendiente borraba la edición nueva sin avisar, o la devolvía a la
+ * anterior si el servidor fallaba (31-12-2026).
+ */
+function edicionPosterior(enviado: Cambio): Cambio | null {
+  const ahora = cambios.find((c) => c.id === enviado.id)
+  if (!ahora || JSON.stringify(ahora.intencion) === JSON.stringify(enviado.intencion)) return null
+  return ahora
+}
+
+/**
+ * El servidor ya tiene la versión que salió. Si el supervisor la reemplazó
+ * mientras tanto, la nueva sigue pendiente y su base pasa a ser lo que se acaba
+ * de aplicar; con la base de antes se rechazaría como si otra persona hubiera
+ * cambiado la lista. Devuelve si queda algo por enviar de ese cambio.
+ */
+async function darPorEnviado(enviado: Cambio): Promise<boolean> {
+  const posterior = edicionPosterior(enviado)
+  if (!posterior) {
+    await quitar(enviado)
+    return false
+  }
+  await guardarEstado({ ...posterior, base: loQueDeja(enviado.intencion) ?? posterior.base })
+  return true
 }
 
 /**
@@ -555,11 +593,16 @@ async function reenviar(): Promise<ResultadoDelReenvio> {
     try {
       const comprobacion = await comprobarLaBase(cambio)
       if (comprobacion === 'ya-estaba') {
-        await quitar(cambio)
+        if (await darPorEnviado(cambio)) intentados.delete(cambio.id)
         resultado.enviados++
         continue
       }
       if (comprobacion !== 'enviar') {
+        // Se compara de nuevo con la edición nueva, que es la que él espera ver.
+        if (edicionPosterior(cambio)) {
+          intentados.delete(cambio.id)
+          continue
+        }
         await guardarEstado({
           ...cambio,
           estado: 'rechazado',
@@ -577,7 +620,7 @@ async function reenviar(): Promise<ResultadoDelReenvio> {
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
         headers: { [CABECERA_HECHO_SIN_CONEXION]: cambio.hechoEn },
       })
-      await quitar(cambio)
+      if (await darPorEnviado(cambio)) intentados.delete(cambio.id)
       resultado.enviados++
     } catch (e) {
       if (esCorteDelCamino(e)) {
@@ -597,7 +640,19 @@ async function reenviar(): Promise<ResultadoDelReenvio> {
         await quitar(cambio)
         continue
       }
-      if (e instanceof ApiError && (e.status >= 500 || e.esDemasiadasSolicitudes)) {
+      const fallaElServidor = e instanceof ApiError && (e.status >= 500 || e.esDemasiadasSolicitudes)
+      // El fallo fue de una versión que el supervisor ya reemplazó: ni se le
+      // cuenta a la nueva ni la rechaza. Si el servidor está fallando se espera
+      // como siempre; si revisó la anterior y dijo que no, sale la nueva.
+      if (edicionPosterior(cambio)) {
+        if (fallaElServidor) {
+          resultado.detenido = 'servidor'
+          break
+        }
+        intentados.delete(cambio.id)
+        continue
+      }
+      if (fallaElServidor) {
         const intentos = cambio.intentosFallidos + 1
         if (intentos < MAXIMO_DE_FALLOS_DEL_SERVIDOR) {
           await guardarEstado({ ...cambio, intentosFallidos: intentos })
